@@ -1,0 +1,70 @@
+// (c) Eduardo Doria and contributors
+// SPDX-License-Identifier: MIT
+
+#ifndef TextureRender_h
+#define TextureRender_h
+
+#include "Render.h"
+#include "sokol/SokolTexture.h"
+
+namespace doriax {
+
+    class DORIAX_API TextureRender{
+
+    public:
+        //***Backend***
+        SokolTexture backend;
+        //***
+
+        TextureRender();
+        TextureRender(const TextureRender& rhs);
+        TextureRender& operator=(const TextureRender& rhs);
+
+        virtual ~TextureRender();
+
+        bool createTexture(
+                const std::string& label, int width, int height,
+                ColorFormat colorFormat, TextureType type, int numFaces, void* data[], size_t size[],
+                TextureFilter minFilter, TextureFilter magFilter, TextureWrap wrapU, TextureWrap wrapV);
+
+        // creates a cubemap with custom (pre-filtered) mipmap data,
+        // data[level] must contain all 6 faces in one contiguous block
+        bool createTextureCubeWithMips(
+                const std::string& label, int width,
+                ColorFormat colorFormat, int numMipmaps, void* data[], size_t size[],
+                TextureFilter minFilter, TextureFilter magFilter, TextureWrap wrapU, TextureWrap wrapV);
+
+        bool createFramebufferTexture(
+                TextureType type, bool depth, bool shadowMap, int width, int height,
+                TextureFilter minFilter, TextureFilter magFilter, TextureWrap wrapU, TextureWrap wrapV,
+                ColorFormat colorFormat = ColorFormat::RGBA, int numMipmaps = 1);
+
+        bool createDynamicTexture(const std::string& label, int width, int height);
+        bool createDynamicTexture(const std::string& label, int width, int height, ColorFormat colorFormat,
+                TextureFilter filter, TextureWrap wrap);
+        void updateTexture(const void* data, size_t size);
+
+        void destroyTexture();
+
+        uint32_t getGLHandler() const;
+        const void* getMetalHandler() const;
+        const void* getD3D11Handler() const;
+        const void* getVulkanHandler() const;
+        const void* getVulkanImageHandler() const;
+
+        uint32_t getViewId() const;
+        static bool isViewValid(uint32_t viewId);
+
+        bool isCreated();
+
+        // of the data it was created from, which can be released by now
+        void setTransparent(bool transparent);
+        bool isTransparent() const;
+
+    private:
+        bool transparent = false;
+    };
+}
+
+
+#endif /* TextureRender_h */

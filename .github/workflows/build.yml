@@ -1,0 +1,32 @@
+name: RubyNeo build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  legacy-shell:
+    name: Standalone compatibility build
+    runs-on: ubuntu-24.04
+    container: quay.io/fedora/fedora:44
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf install -y git tar gzip cmake ninja-build gcc gcc-c++ pkgconf-pkg-config \
+            qt6-qtbase-devel libglvnd-devel zlib-ng-compat-devel libgit2-devel \
+            SDL3-devel mpg123-devel libvorbis-devel
+
+      - name: Check out RubyNeo
+        uses: actions/checkout@v4
+
+      - name: Configure and build
+        run: |
+          cmake --preset legacy
+          cmake --build --preset legacy --parallel
+
+      - name: Check the executable
+        run: |
+          ./build/legacy/bin/ruby_legacy_studio --version | grep -F 'deprecated legacy editor'
+          ./build/legacy/bin/ruby_legacy_studio --help

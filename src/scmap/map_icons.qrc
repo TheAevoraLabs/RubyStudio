@@ -1,0 +1,16 @@
+<RCC>
+    <qresource prefix="/map_icons">
+        <file>icons/ui_map_node.png</file>
+        <file>icons/ui_map_icon_town.png</file>
+        <file>icons/ui_map_icon_boss.png</file>
+        <file>icons/ui_map_icon_treasure.png</file>
+        <file>icons/ui_map_icon_portal.png</file>
+        <file>icons/ui_map_icon_portal_big.png</file>
+        <file>icons/ui_map_icon_locked.png</file>
+        <file>icons/ui_map_icon_checkmark.png</file>
+        <file>icons/ui_map_icon_quest.png</file>
+        <file>icons/ui_map_marker_selected.png</file>
+        <file>icons/ui_map_marker_hero.png</file>
+        <file>icons/ui_map_path.png</file>
+    </qresource>
+</RCC>

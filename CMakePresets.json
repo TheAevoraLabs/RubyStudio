@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "editor",
+      "displayName": "RubyGX ReCaver editor",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "ENABLE_RECAVER": "ON"
+      }
+    },
+    {
+      "name": "legacy",
+      "displayName": "Deprecated standalone editor",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/legacy",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENABLE_RECAVER": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "editor", "configurePreset": "editor" },
+    { "name": "legacy", "configurePreset": "legacy" }
+  ]
+}

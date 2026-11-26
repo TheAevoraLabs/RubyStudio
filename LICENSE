@@ -1,0 +1,44 @@
+AevoraOpenSource License (AOSL-1.0)
+Copyright (c) 2026 Aevora Labs (TheAevoraLabs) / Quantum Creeper.
+All rights reserved except as expressly granted below.
+
+1. Scope and Covered Software
+   This license applies strictly to the source-available RubyStudio editor shell
+   (also known internally as RubyShell / RubyNeo / in.aevora.neo) contained in
+   this repository ("the Shell").
+
+   This license DOES NOT grant any rights, source access, or copyleft coverage
+   over CaverEngine (ReCaver), its runtime libraries, shaders, assets, or SDKs.
+   CaverEngine is a separate, closed-source product governed by its own custom
+   proprietary license.
+
+2. Third-Party Copyleft Terms (GPLv3-Aligned)
+   Subject to Section 3, any third party may use, copy, modify, and distribute
+   the Shell in source or binary form under terms strictly aligned with the
+   GNU General Public License version 3 (GPLv3):
+     a) Modified versions of the Shell must be distributed under this same
+        AevoraOpenSource License with full corresponding source code made
+        available to recipients.
+     b) All copyright notices, license notices, and architectural attribution
+        to Aevora Labs must remain intact.
+     c) No additional restrictions may be placed on recipients' exercise of
+        these rights over the Shell itself.
+
+3. Aevora Labs Reserved Rights & Closed-Core Linking Exception
+   Notwithstanding Section 2:
+     a) Aevora Labs (TheAevoraLabs) retains All Rights Reserved authority over
+        the Shell, including the right to relicense, commercialize, or
+        distribute proprietary builds, plugins, and integrations without
+        obligation to disclose downstream proprietary components.
+     b) Linking, compiling, or embedding the Shell against CaverEngine (via
+        -DCAVER_ENGINE_PATH / RUBY_CAVER) does NOT constitute a combined work
+        that subjects CaverEngine to copyleft source disclosure.
+     c) Upstream CaverEngine remains the single source of truth; no fork or
+        redistribution of CaverEngine is permitted under this license.
+
+4. Disclaimer of Warranty
+   THE SHELL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+   AEVORA LABS OR ITS CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY ARISING FROM USE OF THE SHELL.

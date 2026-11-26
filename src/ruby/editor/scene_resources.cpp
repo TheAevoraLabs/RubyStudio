@@ -1,0 +1,178 @@
+#include "scene_resources.h"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QMap>
+
+namespace ruby {
+
+SceneResources::SceneResources() = default;
+SceneResources::~SceneResources() = default;
+
+bool SceneResources::prepare(const QString& scenePath, const QStringList& baseCandidates,
+                             const QString& projectResources, bool requireGameResources, QString& error) {
+    const QFileInfo scene(scenePath);
+    if (!scene.isFile()) {
+        error = QObject::tr("Cannot open %1").arg(scenePath);
+        return false;
+    }
+    const QString sceneDir = scene.absoluteDir().canonicalPath();
+    QString base;
+    for (const QString& candidate : baseCandidates) {
+        if (candidate.isEmpty()) continue;
+        QDir dir(candidate);
+        if (dir.exists("menu.scene") && dir.exists("game_common_atlas.atlas")) {
+            base = dir.canonicalPath();
+            break;
+        }
+    }
+    if (base.isEmpty() && requireGameResources) {
+        error = QObject::tr("Choose a game assets folder from Run > Game Assets, then launch the scene again.");
+        return false;
+    }
+    const QString project = projectResources.isEmpty() ? QString() : QDir(projectResources).canonicalPath();
+    const QString authoringDirectory = project.isEmpty() ? sceneDir : project;
+    if ((base.isEmpty() || sceneDir == base) && (project.isEmpty() || project == sceneDir)) {
+        m_staging.reset();
+        m_directory = sceneDir;
+        m_authoringDirectory = authoringDirectory;
+        return true;
+    }
+
+    auto staging = std::make_unique<QTemporaryDir>();
+    const QString resources = staging->filePath("assets/resources");
+    if (!staging->isValid() || !QDir().mkpath(resources)) {
+        error = QObject::tr("Cannot prepare the game's temporary resource directory.");
+        return false;
+    }
+    QMap<QString, QString> files;
+    auto includeTree = [&files](const QString& root, const QString& prefix) {
+        if (root.isEmpty()) return;
+        QDir dir(root);
+        QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            files.insert(prefix + dir.relativeFilePath(path), path);
+        }
+    };
+    if (!base.isEmpty()) {
+        const QDir assetDir = QFileInfo(base).dir();
+        includeTree(assetDir.filePath("fonts"), "fonts/");
+        includeTree(assetDir.filePath("music"), "music/");
+        includeTree(base, "resources/");
+    }
+    if (!project.isEmpty() && project != base) includeTree(project, "resources/");
+    // Loose scenes can sit beside local templates and models. Only traverse a
+    // designated resources tree, since a loose file can also live in HOME.
+    if (sceneDir != project && sceneDir != base) {
+        if (QFileInfo(sceneDir).fileName() == "resources")
+            includeTree(sceneDir, "resources/");
+        else {
+            includeTree(QDir(sceneDir).filePath("models"), "resources/models/");
+            QDirIterator ancillary(sceneDir, {"*.tex", "*.pvr", "*.png", "*.scl"}, QDir::Files);
+            while (ancillary.hasNext()) {
+                const QString path = ancillary.next();
+                files.insert("resources/" + QFileInfo(path).fileName(), path);
+            }
+        }
+    }
+    files.insert("resources/" + scene.fileName(), scene.absoluteFilePath());
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        const QString dest = staging->filePath("assets/" + it.key());
+        bool ready = QDir().mkpath(QFileInfo(dest).absolutePath());
+#ifdef Q_OS_UNIX
+        if (ready) ready = QFile::link(it.value(), dest);
+#else
+        if (ready) ready = QFile::copy(it.value(), dest);
+#endif
+        if (!ready) {
+            error = QObject::tr("Could not stage game resource %1").arg(it.key());
+            return false;
+        }
+    }
+    m_staging = std::move(staging);
+    m_directory = resources;
+    m_authoringDirectory = authoringDirectory;
+    return true;
+}
+
+QString SceneResources::publishModel(const QString& source, const QMap<QString, QString>& sidecars,
+                                    QStringList& created, QString& error) const {
+    const QDir output(m_authoringDirectory), staged(m_directory);
+    const QFileInfo input(source);
+    const auto extension = input.suffix().toLower();
+    if (m_authoringDirectory.isEmpty() || !input.isFile() ||
+        (extension != "pod" && extension != "glb")) {
+        error = QObject::tr("The model must be a readable GLB or POD file.");
+        return {};
+    }
+    const auto digest = [](const QString& path) {
+        QFile file(path);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? hash.result() : QByteArray();
+    };
+    const auto sameFile = [&](const QString& a, const QString& b) {
+        if (QFileInfo(a).canonicalFilePath() == QFileInfo(b).canonicalFilePath()) return true;
+        const auto first = digest(a);
+        return !first.isEmpty() && first == digest(b);
+    };
+    const QString stem = "models/" + input.completeBaseName();
+    QString key = stem;
+    const auto used = [&](const QString& path) {
+        return staged.exists(path + ".glb") || staged.exists(path + ".pod") ||
+               output.exists(path + ".glb") || output.exists(path + ".pod");
+    };
+    for (int suffix = 2; used(key); ++suffix)
+        key = stem + "_" + QString::number(suffix);
+    auto files = sidecars;
+    files.insert(key + "." + extension, source);
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        const QString relative = QDir::cleanPath(it.key());
+        if (relative.isEmpty() || relative != it.key() || QDir::isAbsolutePath(relative) ||
+            relative == ".." || relative.startsWith("../") || relative.contains('\\')) {
+            error = QObject::tr("Invalid model resource path %1.").arg(it.key());
+            break;
+        }
+        const auto target = output.filePath(relative);
+        const auto overlay = staged.filePath(relative);
+        if (QFile::exists(overlay)) {
+            if (sameFile(overlay, it.value())) continue;
+            error = QObject::tr("Model resource %1 conflicts with an existing file.").arg(relative);
+            break;
+        }
+        if (!QFile::exists(target)) {
+            if (!QDir().mkpath(QFileInfo(target).absolutePath()) || !QFile::copy(it.value(), target)) {
+                error = QObject::tr("Could not copy model resource %1.").arg(relative);
+                break;
+            }
+            created.append(target);
+        } else if (!sameFile(target, it.value())) {
+            error = QObject::tr("Model resource %1 conflicts with an existing file.").arg(relative);
+            break;
+        }
+        if (target != overlay) {
+            bool ready = QDir().mkpath(QFileInfo(overlay).absolutePath());
+#ifdef Q_OS_UNIX
+            if (ready) ready = QFile::link(target, overlay);
+#else
+            if (ready) ready = QFile::copy(target, overlay);
+#endif
+            if (!ready) {
+                error = QObject::tr("Could not stage model resource %1.").arg(relative);
+                break;
+            }
+            created.append(overlay);
+        }
+    }
+    if (error.isEmpty()) return key;
+    for (const auto& path : created)
+        QFile::remove(path);
+    created.clear();
+    return {};
+}
+
+}

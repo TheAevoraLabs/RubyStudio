@@ -1,0 +1,173 @@
+# Build the Linux ReCaver editor from source with the same C++ runtime as Qt.
+function(ruby_add_recaver_editor studio_target engine_root)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "The ReCaver editor requires Linux and Clang with GNU libstdc++. Use the editor preset in a fresh build directory, or the legacy preset for compatibility work.")
+    endif()
+    if(NOT EXISTS "${engine_root}/engine/caver/scene/Scene.h")
+        message(FATAL_ERROR "ReCaver source was not found at ${engine_root}. Set -DCAVER_ENGINE_PATH=/path/to/CaverEngine or use the legacy preset for compatibility work.")
+    endif()
+
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(RECAVER_SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    find_package(OpenGL REQUIRED COMPONENTS EGL)
+    find_package(OpenAL REQUIRED)
+    find_package(Threads REQUIRED)
+
+    set(engine "${engine_root}/engine")
+    set(thirdparty "${engine_root}/thirdparty")
+    set(compat "${engine_root}/linux/compat")
+    set(protobuf "${thirdparty}/protobuf/src")
+    set(lua "${thirdparty}/lua/src")
+    set(pvr "${thirdparty}/pvrtools")
+
+    # Keep generated messages first, as in the standalone Linux link.
+    file(GLOB proto_sources CONFIGURE_DEPENDS "${engine}/caver/proto/*.pb.cc")
+    file(GLOB_RECURSE engine_sources CONFIGURE_DEPENDS
+        "${engine}/caver/*.cpp"
+        "${engine}/platform/*.cpp"
+        "${engine}/desktop/*.cpp"
+    )
+    list(FILTER engine_sources EXCLUDE REGEX "/render/vulkan/")
+    list(FILTER engine_sources EXCLUDE REGEX "/physics/World3DSession\\.cpp$")
+    file(GLOB_RECURSE jolt_sources CONFIGURE_DEPENDS "${thirdparty}/jolt/Jolt/*.cpp")
+    file(GLOB lua_sources CONFIGURE_DEPENDS "${lua}/*.c")
+    list(FILTER lua_sources EXCLUDE REGEX "/(lua|luac|print)\\.c$")
+    set_source_files_properties(${lua_sources} PROPERTIES LANGUAGE CXX)
+    file(GLOB protobuf_sources CONFIGURE_DEPENDS
+        "${protobuf}/google/protobuf/*.cc"
+        "${protobuf}/google/protobuf/io/*.cc"
+        "${protobuf}/google/protobuf/stubs/*.cc"
+    )
+    list(FILTER protobuf_sources EXCLUDE REGEX "(test|unittest)")
+    set_source_files_properties("${protobuf}/google/protobuf/message.cc" PROPERTIES
+        COMPILE_OPTIONS "-include;istream;-include;ostream"
+    )
+    set_source_files_properties("${engine}/caver/scene/Scene.cpp" PROPERTIES
+        COMPILE_OPTIONS "-include;${engine}/caver/physics/World3DSession.h"
+    )
+
+    set(imgui "${PROJECT_SOURCE_DIR}/include/imGui")
+    set(imguizmo "${PROJECT_SOURCE_DIR}/include/ImGuizmo/ImGuizmo-master/src")
+    set(implot "${PROJECT_SOURCE_DIR}/include/ImPlot/implot-master")
+    foreach(required IN ITEMS "${imgui}/imgui.cpp" "${imguizmo}/ImGuizmo.cpp" "${implot}/implot.cpp")
+        if(NOT EXISTS "${required}")
+            message(FATAL_ERROR "RubyNeo's vendored viewport dependency is missing: ${required}. Restore the include directory from a complete RubyNeo checkout.")
+        endif()
+    endforeach()
+
+    add_library(recaver_editor OBJECT
+        ${proto_sources}
+        ${engine_sources}
+        "${compat}/android/asset_manager.cpp"
+        ${lua_sources}
+        ${protobuf_sources}
+        "${thirdparty}/etc1/etc1.cpp"
+        "${pvr}/PVRTModelPOD.cpp"
+        "${pvr}/PVRTString.cpp"
+        "${pvr}/PVRTResourceFile.cpp"
+        "${pvr}/PVRTDecompress.cpp"
+        "${pvr}/PVRTMatrixF.cpp"
+        "${pvr}/PVRTVector.cpp"
+        "${pvr}/PVRTVertex.cpp"
+        "${pvr}/PVRTError.cpp"
+        "${pvr}/PVRTMisc.cpp"
+        "${pvr}/PVRTGeometry.cpp"
+        "${pvr}/PVRTQuaternionF.cpp"
+        "${pvr}/PVRTTexture.cpp"
+        "${pvr}/PVRTTrans.cpp"
+        "${pvr}/PVRTTextureBuffer.cpp"
+        "${pvr}/OGLES/PVRTglesExt.cpp"
+        "${imgui}/imgui.cpp"
+        "${imgui}/imgui_draw.cpp"
+        "${imgui}/imgui_tables.cpp"
+        "${imgui}/imgui_widgets.cpp"
+        "${imgui}/backends/imgui_impl_opengl3.cpp"
+        "${imgui}/backends/imgui_impl_sdl2.cpp"
+        "${imguizmo}/ImGuizmo.cpp"
+        "${implot}/implot.cpp"
+        "${implot}/implot_items.cpp"
+    )
+    set_target_properties(recaver_editor PROPERTIES
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 14
+        CXX_STANDARD_REQUIRED ON
+    )
+    target_compile_definitions(recaver_editor PUBLIC
+        CAVER_DESKTOP=1
+        CAVER_DESKTOP_EXPERIMENTAL=1
+        CAVER_EXPT=1
+        CAVER_MOD_SUPPORT=1
+        RUBY_CAVER=1
+    )
+    target_compile_options(recaver_editor PRIVATE
+        -stdlib=libstdc++
+        -Wno-deprecated-declarations
+        -Wno-invalid-offsetof
+        -Wno-macro-redefined
+        -Wno-unused-parameter
+        -Wno-unused-variable
+    )
+    target_include_directories(recaver_editor SYSTEM PUBLIC
+        "${compat}"
+        "${engine}"
+        "${thirdparty}/boost"
+        "${protobuf}"
+    )
+    target_include_directories(recaver_editor SYSTEM PRIVATE
+        "${thirdparty}"
+        "${thirdparty}/desktop"
+        "${lua}"
+        "${pvr}"
+        "${pvr}/OGLES"
+        "${imgui}"
+        "${imguizmo}"
+        "${implot}"
+    )
+    target_link_libraries(recaver_editor PUBLIC
+        PkgConfig::RECAVER_SDL2
+        OpenGL::GL
+        OpenGL::EGL
+        OpenAL::OpenAL
+        ZLIB::ZLIB
+        Threads::Threads
+        ${CMAKE_DL_LIBS}
+    )
+    add_library(jolt_editor OBJECT
+        ${jolt_sources}
+        "${engine}/caver/physics/World3DSession.cpp"
+    )
+    set_target_properties(jolt_editor PROPERTIES
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+    )
+    target_compile_definitions(jolt_editor PRIVATE
+        CAVER_DESKTOP=1
+        CAVER_DESKTOP_EXPERIMENTAL=1
+        CAVER_EXPT=1
+        CAVER_MOD_SUPPORT=1
+        RUBY_CAVER=1
+    )
+    target_compile_options(jolt_editor PRIVATE
+        -std=gnu++17
+        -stdlib=libstdc++
+        -Wno-deprecated-declarations
+        -Wno-unused-parameter
+        -Wno-unused-variable
+    )
+    target_include_directories(jolt_editor SYSTEM PRIVATE
+        "${compat}"
+        "${engine}"
+        "${thirdparty}/boost"
+        "${thirdparty}/jolt"
+    )
+
+    target_link_libraries(${studio_target} PRIVATE recaver_editor jolt_editor)
+    target_link_options(${studio_target} PRIVATE
+        -stdlib=libstdc++
+        -rdynamic
+        LINKER:--allow-multiple-definition
+    )
+endfunction()
