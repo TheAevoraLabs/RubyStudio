@@ -10,19 +10,57 @@
 
 namespace ruby {
 
+namespace {
+
+QStringList looseResourceRoots(const QString& sceneDir, const QString& workspace) {
+    if (workspace.isEmpty()) return {};
+    const auto root = QDir(workspace).canonicalPath();
+    const auto relative = QDir(root).relativeFilePath(sceneDir);
+    if (root.isEmpty() || QDir::isAbsolutePath(relative) || relative == ".." || relative.startsWith("../"))
+        return {};
+
+    QStringList ancestors{sceneDir};
+    for (QDir dir(sceneDir); dir.absolutePath() != root && dir.cdUp(); )
+        ancestors.prepend(dir.absolutePath());
+
+    QStringList roots;
+    const auto add = [&roots](const QString& candidate) {
+        const auto path = QDir(candidate).canonicalPath();
+        if (path.isEmpty()) return;
+        roots.removeAll(path);
+        roots.append(path);
+    };
+    add(root);
+    for (const auto& ancestor : ancestors) {
+        const QDir dir(ancestor);
+        add(dir.filePath("assets/resources"));
+        add(dir.filePath("resources"));
+    }
+    add(sceneDir);
+    return roots;
+}
+
+} // namespace
+
 SceneResources::SceneResources() = default;
 SceneResources::~SceneResources() = default;
 
 bool SceneResources::prepare(const QString& scenePath, const QStringList& baseCandidates,
-                             const QString& projectResources, bool requireGameResources, QString& error) {
+                             const QString& projectResources, bool requireGameResources, QString& error,
+                             const QString& looseRoot) {
     const QFileInfo scene(scenePath);
     if (!scene.isFile()) {
         error = QObject::tr("Cannot open %1").arg(scenePath);
         return false;
     }
     const QString sceneDir = scene.absoluteDir().canonicalPath();
+    const auto layers = looseResourceRoots(sceneDir, looseRoot);
+    QStringList candidates{sceneDir};
+    for (auto it = layers.crbegin(); it != layers.crend(); ++it)
+        candidates.append(*it);
+    candidates.append(baseCandidates);
     QString base;
-    for (const QString& candidate : baseCandidates) {
+    for (const QString& candidate : candidates) {
         if (candidate.isEmpty()) continue;
         QDir dir(candidate);
         if (dir.exists("menu.scene") && dir.exists("game_common_atlas.atlas")) {
@@ -36,7 +74,8 @@ bool SceneResources::prepare(const QString& scenePath, const QStringList& baseCa
     }
     const QString project = projectResources.isEmpty() ? QString() : QDir(projectResources).canonicalPath();
     const QString authoringDirectory = project.isEmpty() ? sceneDir : project;
-    if ((base.isEmpty() || sceneDir == base) && (project.isEmpty() || project == sceneDir)) {
+    if (layers.size() <= 1 && (base.isEmpty() || sceneDir == base) &&
+        (project.isEmpty() || project == sceneDir)) {
         m_staging.reset();
         m_directory = sceneDir;
         m_authoringDirectory = authoringDirectory;
@@ -50,13 +89,23 @@ bool SceneResources::prepare(const QString& scenePath, const QStringList& baseCa
         return false;
     }
     QMap<QString, QString> files;
-    auto includeTree = [&files](const QString& root, const QString& prefix) {
+    const auto includeFile = [&](const QString& relative, const QString& path) {
+        files.insert(relative, path);
+        if (layers.isEmpty()) return;
+        const auto suffix = QFileInfo(relative).suffix();
+        const auto lower = suffix.toLower();
+        if (suffix != lower && (lower == "scl" || lower == "pod" || lower == "glb") &&
+            !QFileInfo(path.chopped(suffix.size()) + lower).isFile()) {
+            files.insert(relative.chopped(suffix.size()) + lower, path);
+        }
+    };
+    const auto includeTree = [&includeFile](const QString& root, const QString& prefix) {
         if (root.isEmpty()) return;
         QDir dir(root);
         QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QString path = it.next();
-            files.insert(prefix + dir.relativeFilePath(path), path);
+            includeFile(prefix + dir.relativeFilePath(path), path);
         }
     };
     if (!base.isEmpty()) {
@@ -68,12 +117,24 @@ bool SceneResources::prepare(const QString& scenePath, const QStringList& baseCa
     if (!project.isEmpty() && project != base) includeTree(project, "resources/");
     // Loose scenes can sit beside local templates and models. Only traverse a
     // designated resources tree, since a loose file can also live in HOME.
-    if (sceneDir != project && sceneDir != base) {
+    if (!layers.isEmpty()) {
+        for (const auto& layer : layers) {
+            const QDir dir(layer);
+            if (dir.dirName().compare("resources", Qt::CaseInsensitive) == 0) {
+                includeTree(layer, "resources/");
+                continue;
+            }
+            for (const auto& entry : dir.entryInfoList(QDir::Files | QDir::Readable))
+                includeFile("resources/" + entry.fileName(), entry.absoluteFilePath());
+            for (const auto* child : {"models", "textures", "libraries", "worlds", "scenes", "sounds"})
+                includeTree(dir.filePath(child), "resources/" + QString::fromLatin1(child) + "/");
+        }
+    } else if (sceneDir != project && sceneDir != base) {
         if (QFileInfo(sceneDir).fileName() == "resources")
             includeTree(sceneDir, "resources/");
         else {
             includeTree(QDir(sceneDir).filePath("models"), "resources/models/");
-            QDirIterator ancillary(sceneDir, {"*.tex", "*.pvr", "*.png", "*.scl"}, QDir::Files);
+            QDirIterator ancillary(sceneDir, {"*.tex", "*.pvr", "*.png", "*.scl", "*.glb", "*.pod"}, QDir::Files);
             while (ancillary.hasNext()) {
                 const QString path = ancillary.next();
                 files.insert("resources/" + QFileInfo(path).fileName(), path);
@@ -120,14 +181,29 @@ QString SceneResources::publishModel(const QString& source, const QMap<QString, 
         const auto first = digest(a);
         return !first.isEmpty() && first == digest(b);
     };
+    if (extension == "glb") {
+        // A model already visible through the scene's resource overlay needs
+        // no copy. Keep the spelling the engine will look up on disk.
+        for (const auto& root : {staged, output}) {
+            const auto relative = root.relativeFilePath(input.absoluteFilePath());
+            if (!QDir::isAbsolutePath(relative) && !relative.startsWith("../") &&
+                relative.endsWith(".glb") && staged.exists(relative) &&
+                sameFile(staged.filePath(relative), source))
+                return relative.chopped(4);
+        }
+    }
     const QString stem = "models/" + input.completeBaseName();
     QString key = stem;
     const auto used = [&](const QString& path) {
         return staged.exists(path + ".glb") || staged.exists(path + ".pod") ||
                output.exists(path + ".glb") || output.exists(path + ".pod");
     };
-    for (int suffix = 2; used(key); ++suffix)
+    for (int suffix = 2; used(key); ++suffix) {
+        const auto path = staged.filePath(key + ".glb");
+        if (extension == "glb" && QFileInfo(path).isFile() && sameFile(path, source))
+            return key;
         key = stem + "_" + QString::number(suffix);
+    }
     auto files = sidecars;
     files.insert(key + "." + extension, source);
     for (auto it = files.cbegin(); it != files.cend(); ++it) {

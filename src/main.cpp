@@ -979,6 +979,7 @@ int main(int argc, char* argv[]) {
     // When a project is created or opened, the Welcome Window exits, and RubyMainWindow launches.
     // When the project is closed via "Close Project", RubyMainWindow exits and the Welcome Hub reappears!
     QString current_target = cli_target;
+    bool open_as_folder = false;
     while (true) {
         if (current_target.isEmpty() && !ProjectManager::instance().has_project()) {
             QSettings settings;
@@ -994,6 +995,7 @@ int main(int argc, char* argv[]) {
                     break; // User cancelled or closed the Welcome Window
                 }
                 current_target = welcome.selected_project_path();
+                open_as_folder = welcome.open_as_folder();
             }
         }
 
@@ -1004,8 +1006,12 @@ int main(int argc, char* argv[]) {
         ruby::RubyMainWindow window;
         window.resize(1360, 840);
         if (!current_target.isEmpty()) {
-            window.open_external_file(current_target);
+            if (open_as_folder)
+                window.open_folder_workspace(current_target);
+            else
+                window.open_external_file(current_target);
             current_target.clear();
+            open_as_folder = false;
         }
         window.show();
         app.exec();

@@ -22,7 +22,7 @@ class WorldMeshPanel;
 class RecaverInspector final : public QWidget {
 public:
     explicit RecaverInspector(RecaverViewport* viewport, const QList<QAction*>& addActions,
-                              QAction* editSource, QWidget* parent);
+                              QAction* editSource, QAction* addCollision, QWidget* parent);
     void reload();
     void showComponents();
 private:
@@ -45,7 +45,7 @@ private:
     RecaverComponentsPanel* m_components;
     WorldMeshPanel* m_worldMesh;
     bool m_componentsDirty = true;
-    std::array<QDoubleSpinBox*, 5> m_fields{};
+    std::array<QDoubleSpinBox*, 7> m_fields{};
     std::array<QDoubleSpinBox*, 2> m_modelRotation{};
 };
 

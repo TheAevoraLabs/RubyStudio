@@ -15,6 +15,7 @@ class StudioWelcomeDialog : public QDialog {
 public:
     explicit StudioWelcomeDialog(QWidget* parent = nullptr);
     QString selected_project_path() const { return m_selected_project_path; }
+    bool open_as_folder() const { return m_open_as_folder; }
 
 private:
     void create_project();
@@ -25,6 +26,7 @@ private:
     void refresh_runtime();
 
     QString m_selected_project_path;
+    bool m_open_as_folder = false;
     QListWidget* m_projects = nullptr;
     QLineEdit* m_filter = nullptr;
     QLabel* m_assets = nullptr;

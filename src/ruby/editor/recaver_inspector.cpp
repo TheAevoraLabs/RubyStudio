@@ -21,14 +21,14 @@
 namespace ruby {
 
 RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QAction*>& addActions,
-                                     QAction* editSource, QWidget* parent)
+                                     QAction* editSource, QAction* addCollision, QWidget* parent)
     : QWidget(parent), m_viewport(viewport), m_objects(new QListWidget(this)),
       m_filter(new QLineEdit(this)), m_add(new QToolButton(this)),
       m_objectCount(new QLabel(this)), m_objectName(new QLabel(this)),
       m_transformPanel(new QWidget(this)), m_form(new QFormLayout),
       m_selectionHint(new QLabel(tr("Select a scene object to see its properties."), this)),
       m_details(new QScrollArea(this)), m_propertyTabs(new QTabWidget(this)),
-      m_components(new RecaverComponentsPanel(editSource, m_propertyTabs)),
+      m_components(new RecaverComponentsPanel(editSource, addCollision, m_propertyTabs)),
       m_worldMesh(new WorldMeshPanel(viewport, m_propertyTabs)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -118,25 +118,35 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    const QString labels[] = {tr("Position X"), tr("Position Y"), tr("Depth Z"), tr("Rotation Z"), tr("Scale")};
+    const QString labels[] = {
+        tr("Position X"), tr("Position Y"), tr("Depth Z"),
+        tr("Rotation X"), tr("Rotation Y"), tr("Rotation Z"), tr("Scale")
+    };
     for (size_t i = 0; i < m_fields.size(); ++i) {
         auto* field = new QDoubleSpinBox(this);
         m_fields[i] = field;
         field->setDecimals(6);
         field->setRange(-1e12, 1e12);
         field->setKeyboardTracking(false);
-        if (i == 3) field->setSuffix(QStringLiteral("°"));
+        if (i >= 3 && i < 6) {
+            field->setSuffix(QStringLiteral("°"));
+            field->setRange(-36000, 36000);
+        }
         m_form->addRow(labels[i], field);
         connect(field, &QDoubleSpinBox::editingFinished, this, [this, i]() {
             const int row = m_objects->currentRow();
-            QVector3D p;
-            float rotation, scale;
+            QVector3D p, rotation;
+            float scale;
             if (!m_viewport->objectTransform(row, &p, &rotation, &scale)) return;
             const float value = static_cast<float>(m_fields[i]->value());
-            if (i < 3) p[static_cast<int>(i)] = value;
-            else if (i == 3) rotation = qDegreesToRadians(value);
-            else scale = value;
-            m_viewport->setObjectTransform(row, p, rotation, scale);
+            if (i >= 3 && i < 6) {
+                rotation[static_cast<int>(i - 3)] = value;
+                m_viewport->setObjectRotation(row, rotation);
+            } else {
+                if (i < 3) p[static_cast<int>(i)] = value;
+                else scale = value;
+                m_viewport->setObjectTransform(row, p, scale);
+            }
             showTransform(row);
         });
     }
@@ -234,13 +244,14 @@ void RecaverInspector::refreshComponents() {
 }
 
 void RecaverInspector::showTransform(int row) {
-    QVector3D position;
-    float rotation = 0, scale = 1;
+    QVector3D position, rotation;
+    float scale = 1;
     const bool valid = row >= 0 && m_viewport->objectTransform(row, &position, &rotation, &scale);
     m_selectionHint->setVisible(!valid && m_propertyTabs->currentIndex() == 0);
     m_transformPanel->setVisible(valid);
     m_objectName->setText(valid ? m_viewport->objectName(row) : QString());
-    const double values[] = {position.x(), position.y(), position.z(), qRadiansToDegrees(rotation), scale};
+    const double values[] = {position.x(), position.y(), position.z(),
+                             rotation.x(), rotation.y(), rotation.z(), scale};
     for (size_t i = 0; i < m_fields.size(); ++i) {
         m_fields[i]->setEnabled(valid && !m_viewport->isSimulating());
         m_fields[i]->setValue(values[i]);

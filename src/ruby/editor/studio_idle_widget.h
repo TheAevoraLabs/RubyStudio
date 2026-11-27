@@ -16,6 +16,7 @@ public:
 signals:
     void newProjectRequested();
     void openProjectRequested();
+    void openFolderRequested();
     void searchEverywhereRequested();
     void openRecentProjectRequested(const QString& path);
 

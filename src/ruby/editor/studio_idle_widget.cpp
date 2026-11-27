@@ -32,9 +32,11 @@ StudioIdleWidget::StudioIdleWidget(QWidget* parent)
     auto* create = new QPushButton(tr("New Project…"), panel);
     create->setProperty("class", "primary");
     auto* open = new QPushButton(tr("Open Project…"), panel);
+    auto* folder = new QPushButton(tr("Open Folder…"), panel);
     auto* search = new QPushButton(tr("Find Files…"), panel);
     actions->addWidget(create);
     actions->addWidget(open);
+    actions->addWidget(folder);
     actions->addWidget(search);
     actions->addStretch();
     layout->addLayout(actions);
@@ -54,6 +56,7 @@ StudioIdleWidget::StudioIdleWidget(QWidget* parent)
 
     connect(create, &QPushButton::clicked, this, &StudioIdleWidget::newProjectRequested);
     connect(open, &QPushButton::clicked, this, &StudioIdleWidget::openProjectRequested);
+    connect(folder, &QPushButton::clicked, this, &StudioIdleWidget::openFolderRequested);
     connect(search, &QPushButton::clicked, this, &StudioIdleWidget::searchEverywhereRequested);
     connect(m_recent, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
         if (item) emit openRecentProjectRequested(item->data(Qt::UserRole).toString());

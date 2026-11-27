@@ -22,6 +22,24 @@ function(ruby_add_recaver_editor studio_target engine_root)
 
     # Keep generated messages first, as in the standalone Linux link.
     file(GLOB proto_sources CONFIGURE_DEPENDS "${engine}/caver/proto/*.pb.cc")
+    file(GLOB schema_files CONFIGURE_DEPENDS "${engine}/caver/proto/*.proto")
+    set(filerift_dir "${CMAKE_CURRENT_BINARY_DIR}/filerift")
+    set(filerift_descriptors "${filerift_dir}/FileRiftDescriptors.h")
+    set(filerift_embed "${engine_root}/tools/EmbedFileRiftDescriptors.cmake")
+    if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$" AND
+       EXISTS "${engine_root}/tools/bin/protoc-2.3.0")
+        set(filerift_protoc "${engine_root}/tools/bin/protoc-2.3.0")
+    else()
+        find_program(filerift_protoc NAMES protoc REQUIRED)
+    endif()
+    add_custom_command(OUTPUT "${filerift_descriptors}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${filerift_dir}"
+        COMMAND "${filerift_protoc}" "--proto_path=${engine}/caver/proto"
+            --include_imports "--descriptor_set_out=${filerift_dir}/schema.pb" ${schema_files}
+        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${filerift_dir}/schema.pb"
+            "-DOUTPUT=${filerift_descriptors}" -P "${filerift_embed}"
+        DEPENDS ${schema_files} "${filerift_embed}" "${filerift_protoc}"
+        VERBATIM)
     file(GLOB_RECURSE engine_sources CONFIGURE_DEPENDS
         "${engine}/caver/*.cpp"
         "${engine}/platform/*.cpp"
@@ -56,6 +74,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
     endforeach()
 
     add_library(recaver_editor OBJECT
+        "${filerift_descriptors}"
         ${proto_sources}
         ${engine_sources}
         "${compat}/android/asset_manager.cpp"
@@ -115,6 +134,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${protobuf}"
     )
     target_include_directories(recaver_editor SYSTEM PRIVATE
+        "${filerift_dir}"
         "${thirdparty}"
         "${thirdparty}/desktop"
         "${lua}"

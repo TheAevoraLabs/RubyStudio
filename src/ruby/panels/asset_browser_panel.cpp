@@ -542,9 +542,8 @@ void AssetBrowserPanel::update_column_widths() {
 }
 
 void AssetBrowserPanel::set_root_path(const QString& path) {
-    if (m_home_path.isEmpty() && !path.isEmpty()) {
+    if (!path.isEmpty())
         m_home_path = QDir::cleanPath(path);
-    }
     navigate_to(path, true);
 }
 

@@ -51,9 +51,11 @@ StudioWelcomeDialog::StudioWelcomeDialog(QWidget* parent) : QDialog(parent) {
     auto* actions = new QHBoxLayout;
     auto* create = new QPushButton(tr("New Project…"), projectPage);
     create->setProperty("class", "primary");
-    auto* openFolder = new QPushButton(tr("Open Project…"), projectPage);
+    auto* openProject = new QPushButton(tr("Open Project…"), projectPage);
+    auto* openFolder = new QPushButton(tr("Open Folder…"), projectPage);
     auto* openFile = new QPushButton(tr("Open File…"), projectPage);
     actions->addWidget(create);
+    actions->addWidget(openProject);
     actions->addWidget(openFolder);
     actions->addWidget(openFile);
     actions->addStretch();
@@ -97,7 +99,14 @@ StudioWelcomeDialog::StudioWelcomeDialog(QWidget* parent) : QDialog(parent) {
     pages->addTab(settingsPage, tr("Engine Settings"));
 
     connect(create, &QPushButton::clicked, this, &StudioWelcomeDialog::create_project);
-    connect(openFolder, &QPushButton::clicked, this, &StudioWelcomeDialog::open_project);
+    connect(openProject, &QPushButton::clicked, this, &StudioWelcomeDialog::open_project);
+    connect(openFolder, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getExistingDirectory(this, tr("Open Folder"));
+        if (path.isEmpty()) return;
+        m_open_as_folder = true;
+        m_selected_project_path = path;
+        accept();
+    });
     connect(openFile, &QPushButton::clicked, this, &StudioWelcomeDialog::open_file);
     connect(m_filter, &QLineEdit::textChanged, this, &StudioWelcomeDialog::refresh_projects);
     connect(m_projects, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {

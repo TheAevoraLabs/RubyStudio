@@ -13,7 +13,7 @@ namespace ruby {
 
 class RecaverComponentsPanel final : public QWidget {
 public:
-    explicit RecaverComponentsPanel(QAction* editSource, QWidget* parent = nullptr);
+    explicit RecaverComponentsPanel(QAction* editSource, QAction* addCollision, QWidget* parent = nullptr);
     void inspect(const std::optional<InspectedSceneObject>& object);
 
 private:

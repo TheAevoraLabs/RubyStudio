@@ -22,6 +22,8 @@ struct InspectedSceneObject {
     bool templateResolved = false;
     bool locked = false;
     bool hidden = false;
+    bool modelCollision = false;
+    bool canAddModelCollision = false;
     QByteArray bounds;
     QByteArray onLoad;
     QList<InspectedComponent> components;

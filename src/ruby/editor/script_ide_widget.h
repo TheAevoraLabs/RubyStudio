@@ -101,7 +101,6 @@ public:
 
     // Binary / Markup actions
     bool decode_current_binary(const QString& type = QString());
-    bool recode_current_markup(const QString& type = QString());
 
     // Embedded Lua chunks
     bool has_lua_chunks() const;

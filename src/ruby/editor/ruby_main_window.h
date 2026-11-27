@@ -82,6 +82,7 @@ public:
     // Open an external file (e.g. from CLI argument, file manager association, or drag & drop)
     // Automatically pivots Asset Browser root and opens document
     void open_external_file(const QString& file_path);
+    void open_folder_workspace(const QString& folder);
 
     bool should_return_to_welcome() const { return m_return_to_welcome; }
     ruby::viewport::Viewport3DWidget* viewport_3d() const { return m_viewport_3d; }
@@ -110,6 +111,7 @@ private:
 public slots:
     void onNewFile(const QString& target_dir = QString());
     void onOpenProject();
+    void onOpenFolder();
     void onOpenFile();
     void onImportResources(const QString& target_folder = QString());
     void save_project_session();
@@ -179,11 +181,13 @@ private:
     bool save_native_scene(const QString& path);
     void add_native_model(const QString& path, const QString& displayName);
     void onAddModel();
+    void onAddModelCollision();
     void refresh_native_template_palette();
     void add_native_template(const QString& name);
     std::weak_ptr<SceneResources> m_native_template_resources;
     QByteArray m_native_template_library;
     QAction* m_add_model_act = nullptr;
+    QAction* m_add_model_collision_act = nullptr;
 #endif
     std::shared_ptr<SceneResources> resources_for_scene(const QString& path, bool requireGameResources, QString& error) const;
     void start_game(const QString& scenePath);
@@ -428,6 +432,7 @@ private:
     QProcess* m_recaver_process = nullptr;
     std::shared_ptr<SceneResources> m_launch_resources;
 
+    QString m_folder_workspace;
     bool m_return_to_welcome = false;
 };
 

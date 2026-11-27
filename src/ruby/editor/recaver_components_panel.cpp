@@ -5,6 +5,7 @@
 
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -14,6 +15,7 @@ namespace {
 
 constexpr int SourceRole = Qt::UserRole;
 constexpr int SchemaRole = Qt::UserRole + 1;
+constexpr int CollisionRole = Qt::UserRole + 2;
 constexpr int FieldsPerPage = 128;
 
 void attachFields(QTreeWidgetItem* item, const QByteArray& bytes, const QString& schema) {
@@ -58,7 +60,7 @@ QString originText(ComponentOrigin origin) {
 
 }
 
-RecaverComponentsPanel::RecaverComponentsPanel(QAction* editSource, QWidget* parent)
+RecaverComponentsPanel::RecaverComponentsPanel(QAction* editSource, QAction* addCollision, QWidget* parent)
     : QWidget(parent), m_template(new QLabel(this)), m_hint(new QLabel(this)),
       m_tree(new QTreeWidget(this)), m_editSource(new QToolButton(this)) {
     auto* layout = new QVBoxLayout(this);
@@ -82,6 +84,22 @@ RecaverComponentsPanel::RecaverComponentsPanel(QAction* editSource, QWidget* par
     m_tree->setIndentation(13);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_tree->setColumnWidth(0, 155);
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this, addCollision](const QPoint& point) {
+        auto* item = m_tree->itemAt(point);
+        if (!item) return;
+        while (item->parent()) item = item->parent();
+        const auto status = item->data(0, CollisionRole);
+        if (!status.isValid()) return;
+        QMenu menu(this);
+        if (status.toInt() == 1) {
+            menu.addAction(addCollision);
+        } else {
+            const auto label = status.toInt() == 2 ? tr("Collision enabled") : tr("Add Collision");
+            menu.addAction(label)->setEnabled(false);
+        }
+        menu.exec(m_tree->viewport()->mapToGlobal(point));
+    });
     layout->addWidget(m_tree, 1);
     m_editSource->setDefaultAction(editSource);
     m_editSource->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -119,6 +137,8 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
         if (component.id) title += tr(" #%1").arg(*component.id);
         auto* item = new QTreeWidgetItem(m_tree, {title, originText(component.origin)});
         item->setToolTip(0, component.label.isEmpty() ? title : tr("%1 · %2").arg(title, component.label));
+        if (component.className == "Model" || component.className == "ModelComponent")
+            item->setData(0, CollisionRole, object->modelCollision ? 2 : int(object->canAddModelCollision));
         if (!component.source.isEmpty())
             attachFields(item, component.source, "Component");
         else

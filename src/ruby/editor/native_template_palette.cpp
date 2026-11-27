@@ -5,6 +5,7 @@
 #include "caver/proto/Scene.pb.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -54,11 +55,20 @@ Catalog readCatalog(const QByteArray& bytes, const QString& resources) {
         std::unordered_set<std::string> names;
         QSet<QString> imports;
         collectTemplates(library, QDir(resources), {}, names, imports, catalog);
-        std::stable_sort(catalog.entries.begin(), catalog.entries.end(), [](const auto& a, const auto& b) {
-            if (a.kind != b.kind) return a.kind < b.kind;
-            return a.name < b.name;
-        });
     }
+    QDirIterator models(resources, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+    while (models.hasNext()) {
+        const QFileInfo model(models.next());
+        const auto suffix = model.suffix().toLower();
+        if (suffix == "glb" || suffix == "pod")
+            catalog.entries.push_back({av::TemplateSourceEntry::Model, model.completeBaseName().toStdString(),
+                                       model.absoluteFilePath().toStdString()});
+    }
+    std::sort(catalog.entries.begin(), catalog.entries.end(), [](const auto& a, const auto& b) {
+        if (a.kind != b.kind) return a.kind < b.kind;
+        if (a.name != b.name) return a.name < b.name;
+        return a.source_path < b.source_path;
+    });
     return catalog;
 }
 
@@ -111,6 +121,10 @@ void RubyMainWindow::add_native_template(const QString& name) {
     if (!viewport || !viewport->hasScene() || viewport->isSimulating() ||
         scene_has_user_text_edits(m_docs[m_active_doc].path)) {
         set_status_indication(tr("Stop simulation and save scene text edits before adding a template."), "#F59E0B", 5000);
+        return;
+    }
+    if (!viewport->hasTemplate(name)) {
+        set_status_indication(tr("ReCaver could not resolve template %1.").arg(name), "#EF4444", 5000);
         return;
     }
     Caver::Proto::Scene single;

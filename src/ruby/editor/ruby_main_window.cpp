@@ -52,7 +52,7 @@
 #include <QInputDialog>
 #include "tools/scene_loader.h"      // av::scene_serialize / scene_save (structured edits)
 #include "tools/scene_workspace.h"   // swk::recompute_ground_mesh_geometry
-#include "tools/filerift.h"          // decode_protobuf — structured RAM → FileRift text
+#include "filerift_document.h"
 #include "studio/studio_theme.h"
 #include "scmap/scmap_editor_view.h"
 #include "scmap/scmap_inspector.h"
@@ -105,7 +105,8 @@
 namespace ruby {
 
 static QString filerift_type_for_path(const QString& path) {
-    return QString::fromStdString(::filerift::detect_filetype(path.toStdString()));
+    if (QFileInfo(path).suffix().compare("md", Qt::CaseInsensitive) == 0) return {};
+    return QString::fromStdString(ruby::filerift::DetectDocumentType(path.toStdString()));
 }
 
 RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -387,6 +388,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             this, &RubyMainWindow::onNewProject);
     connect(m_idle_widget, &ruby::editor::StudioIdleWidget::openProjectRequested,
             this, &RubyMainWindow::onOpenProject);
+    connect(m_idle_widget, &ruby::editor::StudioIdleWidget::openFolderRequested,
+            this, &RubyMainWindow::onOpenFolder);
     connect(m_idle_widget, &ruby::editor::StudioIdleWidget::searchEverywhereRequested,
             this, &RubyMainWindow::onSearchEverywhere);
     connect(m_idle_widget, &ruby::editor::StudioIdleWidget::openRecentProjectRequested,
@@ -728,6 +731,7 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     new_file_act->setToolTip("Create a new game asset or script (Ctrl+Alt+N)");
     file_menu->addAction(m_add_object_act);
     file_menu->addAction("&Open Mod Project...", QKeySequence(Qt::CTRL | Qt::Key_O), this, &RubyMainWindow::onOpenProject);
+    file_menu->addAction(tr("Open &Folder…"), this, &RubyMainWindow::onOpenFolder);
     file_menu->addAction("&Open File...", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O), this, &RubyMainWindow::onOpenFile);
     file_menu->addAction("&Import Assets/Resources...", QKeySequence(Qt::CTRL | Qt::Key_I), this, [this]() { onImportResources(); });
     file_menu->addAction("&Save Active Document", QKeySequence::Save, this, &RubyMainWindow::onSaveFile);
@@ -747,6 +751,8 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     edit_menu->addAction(m_add_object_act);
 #if AEVORA_HAS_RECAVER
     m_add_model_act = edit_menu->addAction(tr("Add &Model…"), this, &RubyMainWindow::onAddModel);
+    m_add_model_collision_act = edit_menu->addAction(tr("Add Collision"),
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D), this, &RubyMainWindow::onAddModelCollision);
 #endif
     edit_menu->addAction("&Duplicate Object", QKeySequence(Qt::CTRL | Qt::Key_D), this, &RubyMainWindow::onDuplicate);
     edit_menu->addAction("&Delete", QKeySequence::Delete, this, &RubyMainWindow::onDelete);
@@ -777,7 +783,7 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
         }
     });
 
-    proj_menu->addAction("&Close Current Project", this, &RubyMainWindow::onCloseProject);
+    proj_menu->addAction(tr("&Close Workspace"), this, &RubyMainWindow::onCloseProject);
     proj_menu->addSeparator();
     proj_menu->addAction(act_proj_struct);
     proj_menu->addAction(m_search_everywhere_act);
@@ -875,11 +881,88 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
             ruby::core::ProjectContext::instance().set_status("Failed to decode binary file.");
         }
     });
-    filerift_menu->addAction("Recode Markup to Binary Protobuf", [this]() {
-        if (m_script_ide->recode_current_markup()) {
-            ruby::core::ProjectContext::instance().set_status("Recoded FileRift markup to binary file.");
-        } else {
-            ruby::core::ProjectContext::instance().set_status("Failed to recode markup.");
+    filerift_menu->addAction("Export FileRift Markdown…", [this]() {
+        if (m_active_doc < 0 || m_active_doc >= m_docs.size()) return;
+        const auto path = m_docs[m_active_doc].path;
+        const auto type = filerift_type_for_path(path).toStdString();
+        try {
+            std::string markup;
+            if (m_script_ide->current_file_path() == path)
+                markup = m_script_ide->full_text().toStdString();
+            if (ruby::filerift::HasDocumentBanner(markup) && scene_has_user_text_edits(path)) {
+                ruby::filerift::EncodeDocument(markup, type);
+            } else {
+                QByteArray bytes;
+#if AEVORA_HAS_RECAVER
+                const auto tab = m_native_scenes.constFind(path);
+                if (tab != m_native_scenes.cend())
+                    bytes = tab->viewport->sceneBytes();
+#endif
+                if (bytes.isEmpty()) {
+                    QFile file(path);
+                    if (!file.open(QIODevice::ReadOnly))
+                        throw std::runtime_error(file.errorString().toStdString());
+                    bytes = file.readAll();
+                }
+                const auto raw = bytes.toStdString();
+                if (ruby::filerift::HasDocumentBanner(raw)) {
+                    if (!ruby::filerift::HasDocumentBanner(markup)) markup = raw;
+                    ruby::filerift::EncodeDocument(markup, type);
+                } else if (ruby::filerift::HasDocumentBanner(markup) &&
+                           m_script_ide->document()->isModified()) {
+                    ruby::filerift::EncodeDocument(markup, type);
+                } else {
+                    if (type.empty())
+                        throw std::runtime_error("Select a FileRift asset or a FileRift Markdown document.");
+                    markup = ruby::filerift::DecodeDocument(raw, type);
+                }
+            }
+            auto target = QFileDialog::getSaveFileName(this, tr("Export FileRift Markdown"),
+                path + ".filerift.md", tr("FileRift Markdown (*.md)"));
+            if (target.isEmpty()) return;
+            if (QFileInfo(target).suffix().compare("md", Qt::CaseInsensitive) != 0) target += ".md";
+            QSaveFile output(target);
+            const auto data = QByteArray::fromStdString(markup);
+            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.commit())
+                throw std::runtime_error(output.errorString().toStdString());
+            set_status_indication(tr("Exported %1").arg(QFileInfo(target).fileName()), "#38bdf8", 4000);
+        } catch (const std::exception& e) {
+            QMessageBox::warning(this, tr("FileRift export"), QString::fromUtf8(e.what()));
+        }
+    });
+    filerift_menu->addAction("Save FileRift as Binary…", [this]() {
+        if (m_active_doc < 0 || m_active_doc >= m_docs.size()) return;
+        const auto path = m_docs[m_active_doc].path;
+        if (m_script_ide->current_file_path() != path) return;
+        if (!filerift_type_for_path(path).isEmpty()) {
+            onSaveFile();
+            return;
+        }
+        const auto markup = m_script_ide->full_text().toStdString();
+        const auto type = ruby::filerift::DetectDocumentType({}, markup.substr(0, 2048));
+        if (type.empty()) {
+            set_status_indication(tr("Open a FileRift Markdown document to save it as binary."), "#f87171", 4000);
+            return;
+        }
+        try {
+            const auto bytes = ruby::filerift::EncodeDocument(markup, type);
+            if (bytes.empty() || ruby::filerift::DecodeDocument(bytes, type).empty())
+                throw std::runtime_error("FileRift could not validate the output binary.");
+            const auto extension = QString::fromStdString(type);
+            auto target = QFileDialog::getSaveFileName(this, tr("Save FileRift as Binary"),
+                QFileInfo(path).absolutePath() + "/" + QFileInfo(path).baseName() + "." + extension,
+                tr("FileRift binary (*.%1)").arg(extension));
+            if (target.isEmpty()) return;
+            if (QFileInfo(target).suffix().isEmpty()) target += "." + extension;
+            if (filerift_type_for_path(target) != extension)
+                throw std::runtime_error("The output extension does not match the FileRift schema.");
+            QSaveFile output(target);
+            const auto data = QByteArray::fromStdString(bytes);
+            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.commit())
+                throw std::runtime_error(output.errorString().toStdString());
+            set_status_indication(tr("Saved %1").arg(QFileInfo(target).fileName()), "#38bdf8", 4000);
+        } catch (const std::exception& e) {
+            QMessageBox::warning(this, tr("FileRift import"), QString::fromUtf8(e.what()));
         }
     });
     filerift_menu->addSeparator();
@@ -1892,7 +1975,9 @@ void RubyMainWindow::onNewProject() {
             QMessageBox::critical(this, tr("Project creation failed"), err);
             return;
         }
+        m_folder_workspace.clear();
         m_asset_browser->set_root_path(proj.local_path);
+        refresh_workspace_context();
         ruby::core::ProjectContext::instance().set_project_dir(proj.local_path.toStdString());
         ruby::git::RubyGit::init_or_open(proj.local_path);
         ruby::core::ProjectContext::instance().set_status("Created and opened project: " + proj.name);
@@ -1902,18 +1987,21 @@ void RubyMainWindow::onNewProject() {
 }
 
 void RubyMainWindow::onCloseProject() {
-    if (!ProjectManager::instance().has_project()) {
-        ruby::core::ProjectContext::instance().set_status("No project is currently open.", 3000);
+    auto& projects = ProjectManager::instance();
+    if (!projects.has_project() && m_folder_workspace.isEmpty()) {
+        set_status_indication(tr("No workspace is open."), QString(), 3000);
         return;
     }
+    const bool wasProject = projects.has_project();
     save_project_session();
-    if (!close_all_documents(true)) return;
-    ProjectManager::instance().close_project();
-    QSettings settings;
-    settings.remove("last_project_path");
-    m_asset_browser->set_root_path(QDir::homePath());
-    ruby::core::ProjectContext::instance().set_project_dir("");
-    ruby::core::ProjectContext::instance().set_status("Project closed.");
+    if (!close_all_documents(false)) return;
+    m_folder_workspace.clear();
+    if (wasProject) {
+        projects.close_project();
+        QSettings().remove("last_project_path");
+    }
+    ruby::git::RubyGit::init_or_open({});
+    ruby::core::ProjectContext::instance().set_project_dir({});
     m_return_to_welcome = true;
     close();
 }
@@ -2106,7 +2194,9 @@ void RubyMainWindow::onOpenRecentProject(const QString& local_path) {
         set_status_indication(tr("Could not read project metadata in %1.").arg(local_path), "#EF4444", 5000);
         return;
     }
+    m_folder_workspace.clear();
     m_asset_browser->set_root_path(local_path);
+    refresh_workspace_context();
     ruby::core::ProjectContext::instance().set_project_dir(local_path.toStdString());
     ruby::git::RubyGit::init_or_open(local_path);
     ruby::core::ProjectContext::instance().set_status("Project loaded: " + local_path);
@@ -2119,6 +2209,9 @@ void RubyMainWindow::onImportResources(const QString& target_folder) {
         dest_dir = target_folder;
     } else if (ProjectManager::instance().has_project()) {
         dest_dir = QDir(ProjectManager::instance().current_project().local_path).filePath("resources");
+    } else if (!m_folder_workspace.isEmpty()) {
+        const auto resources = QDir(m_folder_workspace).filePath("resources");
+        dest_dir = QDir(resources).exists() ? resources : m_folder_workspace;
     } else if (m_viewport_3d && m_viewport_3d->has_scene() && !m_viewport_3d->editable_scene().filepath.empty()) {
         dest_dir = QString::fromStdString(fs::path(m_viewport_3d->editable_scene().filepath).parent_path().string());
     } else if (m_asset_browser && !m_asset_browser->current_selected_folder().isEmpty() && QDir(m_asset_browser->current_selected_folder()).exists()) {
@@ -2528,6 +2621,8 @@ void RubyMainWindow::onSearchEverywhere() {
     QString root_path;
     if (ProjectManager::instance().has_project()) {
         root_path = ProjectManager::instance().current_project().local_path;
+    } else if (!m_folder_workspace.isEmpty()) {
+        root_path = m_folder_workspace;
     } else if (m_active_doc >= 0 && m_active_doc < m_docs.size() && !m_docs[m_active_doc].path.isEmpty()) {
         root_path = QFileInfo(m_docs[m_active_doc].path).dir().absolutePath();
     } else {
@@ -2555,9 +2650,32 @@ std::shared_ptr<SceneResources> RubyMainWindow::resources_for_scene(const QStrin
     auto& project = ProjectManager::instance();
     const QString local = project.has_project()
         ? QDir(project.current_project().local_path).filePath("resources") : QString();
-    const QStringList candidates = {QFileInfo(path).absolutePath(), local, project.vanilla_resources_dir()};
+    const QDir scene(QFileInfo(path).absoluteDir().canonicalPath());
+    const QString sceneDir = scene.absolutePath();
+    const QStringList candidates = {sceneDir, local, project.vanilla_resources_dir()};
+    QString looseRoot;
+    if (!project.has_project()) {
+        if (!m_folder_workspace.isEmpty()) {
+            const auto relative = QDir(m_folder_workspace).relativeFilePath(sceneDir);
+            if (!QDir::isAbsolutePath(relative) && relative != ".." && !relative.startsWith("../"))
+                looseRoot = m_folder_workspace;
+        }
+        if (looseRoot.isEmpty()) {
+            looseRoot = sceneDir;
+            // A standalone scene may be beside resources/ or inside it.
+            QDir parent(scene);
+            if (parent.cdUp() && (parent.exists("resources") || parent.exists("assets/resources")))
+                looseRoot = parent.absolutePath();
+            for (QDir ancestor(scene); ancestor.cdUp(); ) {
+                if (ancestor.dirName().compare("resources", Qt::CaseInsensitive) == 0) {
+                    looseRoot = ancestor.absolutePath();
+                    break;
+                }
+            }
+        }
+    }
     auto view = std::make_shared<SceneResources>();
-    return view->prepare(path, candidates, local, requireGameResources, error) ? view : nullptr;
+    return view->prepare(path, candidates, local, requireGameResources, error, looseRoot) ? view : nullptr;
 }
 
 #if AEVORA_HAS_RECAVER
@@ -2576,6 +2694,31 @@ void RubyMainWindow::onAddModel() {
     const auto path = QFileDialog::getOpenFileName(this, tr("Add Model"), {},
         tr("Models (*.glb *.pod *.gltf *.fbx *.obj)"));
     if (!path.isEmpty()) add_native_model(path, QFileInfo(path).completeBaseName());
+}
+
+void RubyMainWindow::onAddModelCollision() {
+    auto* viewport = active_native_viewport();
+    if (!viewport || m_mode_tabs->currentIndex() != Tab3D) return;
+    const int index = viewport->selectedObjectIndex();
+    const auto info = viewport->inspectObject(index);
+    if (scene_has_user_text_edits(m_docs[m_active_doc].path)) {
+        set_status_indication(tr("Save scene text edits before adding collision."), "#F59E0B", 5000);
+        return;
+    }
+    if (info && info->modelCollision) {
+        set_status_indication(tr("This model already has static collision."), "#38BDF8", 4000);
+        return;
+    }
+    if (!info || !info->canAddModelCollision) {
+        set_status_indication(tr("Select an editable model with static geometry."), "#F59E0B", 5000);
+        return;
+    }
+    if (!viewport->addModelCollision(index)) {
+        set_status_indication(tr("Could not copy the template or create its Jolt collision."), "#EF4444", 5000);
+        return;
+    }
+    set_status_indication(tr("Added static collision to %1.").arg(viewport->objectName(index)),
+                          "#22C55E", 4000);
 }
 
 void RubyMainWindow::open_native_scene(const QString& path) {
@@ -2600,7 +2743,7 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             m_mode_tabs->setCurrentIndex(TabIDE);
         });
         auto* inspector = new RecaverInspector(viewport, {m_add_object_act, m_add_model_act, browseTemplates},
-                                               editSceneSource, m_explorer_stack);
+                                               editSceneSource, m_add_model_collision_act, m_explorer_stack);
         m_3d_stack->addWidget(viewport);
         m_explorer_stack->addWidget(inspector);
         tab = m_native_scenes.insert(path, {std::move(resources), viewport, inspector, {}});
@@ -2617,6 +2760,12 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             m_scene_struct_dirty.insert(path);
             invalidate_graph_view();
             refresh_tab_labels();
+        });
+        connect(viewport, &RecaverViewport::templateDropped, this, [this, viewport](const QString& name) {
+            if (active_native_viewport() == viewport) add_native_template(name);
+        });
+        connect(viewport, &RecaverViewport::modelDropped, this, [this, viewport](const QString& model) {
+            if (active_native_viewport() == viewport) add_native_model(model, QFileInfo(model).completeBaseName());
         });
         connect(viewport, &RecaverViewport::stateChanged, this, [this, viewport] {
             if (active_native_viewport() == viewport) refresh_native_template_palette();
@@ -2841,9 +2990,37 @@ void RubyMainWindow::onOpenProject() {
     if (!directory.isEmpty()) onOpenRecentProject(directory);
 }
 
+void RubyMainWindow::onOpenFolder() {
+    const auto path = QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_folder_workspace);
+    if (!path.isEmpty()) open_folder_workspace(path);
+}
+
+void RubyMainWindow::open_folder_workspace(const QString& folder) {
+    const QFileInfo info(folder);
+    const auto root = info.canonicalFilePath();
+    if (root.isEmpty() || !info.isDir() || !info.isReadable()) {
+        set_status_indication(tr("Could not read folder %1.").arg(folder), "#EF4444", 5000);
+        return;
+    }
+    if (root != m_folder_workspace) {
+        save_project_session();
+        if (!close_all_documents(false)) return;
+        m_folder_workspace = root;
+        auto& projects = ProjectManager::instance();
+        if (projects.has_project()) projects.close_project();
+        ruby::git::RubyGit::init_or_open({});
+        ruby::core::ProjectContext::instance().set_project_dir(root.toStdString());
+    }
+    m_asset_browser->set_root_path(root);
+    m_asset_dock->show();
+    m_asset_dock->raise();
+    refresh_workspace_context();
+    set_status_indication(tr("Opened folder %1.").arg(QDir::toNativeSeparators(root)), "#38bdf8", 4000);
+}
+
 void RubyMainWindow::onOpenFile() {
     QString file = QFileDialog::getOpenFileName(this, "Open Swordigo Asset", QString(),
-        "Swordigo Assets (*.pod *.POD *.glb *.GLB *.gltf *.GLTF *.obj *.OBJ *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scl *.SCL *.scene *.SCENE *.scn *.SCN *.lua *.LUA *.swdm *.SWDM *.gmesh *.gdata *.GDATA *.gopt *.GOPT *.gplayer *.GPLAYER *.gstate *.GSTATE *.scmap *.SCMAP *.sounds *.SOUNDS *.fnt *.FNT *.atlas *.ATLAS *.fr *.FR);;All Files (*)");
+        "Swordigo Assets (*.pod *.POD *.glb *.GLB *.gltf *.GLTF *.obj *.OBJ *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scl *.SCL *.scene *.SCENE *.scn *.SCN *.lua *.LUA *.swdm *.SWDM *.gmesh *.gdata *.GDATA *.gopt *.GOPT *.gplayer *.GPLAYER *.gstate *.GSTATE *.scmap *.SCMAP *.sounds *.SOUNDS *.fnt *.FNT *.atlas *.ATLAS *.fr *.FR);;FileRift Markdown (*.md);;All Files (*)");
     if (!file.isEmpty()) {
         onFileSelectedInBrowser(file);
     }
@@ -2956,8 +3133,9 @@ void RubyMainWindow::onSaveFile() {
     // Binary-format docs must never be written as raw text — that turns the
     // binary protobuf into FileRift markup the engine cannot load.
     const QString fr_type = filerift_type_for_path(doc.path);
+    const bool markdown = QFileInfo(doc.path).suffix().compare("md", Qt::CaseInsensitive) == 0;
     const bool is_binary_format = is_scene || !fr_type.isEmpty() ||
-                                  !m_script_types.value(doc.path).isEmpty();
+                                  (!markdown && !m_script_types.value(doc.path).isEmpty());
     if (is_binary_format && !doc.encode_filerift) {
         set_status_indication(
             "Save blocked: FileRift 'Save as Raw Text' is on for " +
@@ -3112,19 +3290,11 @@ bool RubyMainWindow::apply_unsaved_scene_text_to_viewport(const QString& path) {
     if (tab == m_native_scenes.end()) return false;
     if (tab->previewedMarkup == markup) return true;
 #endif
-    const QString prefix = "## FileRift decoded Swordigo file type: scene";
-    // Strip every leading banner line (legacy buffers may carry a double one).
-    for (;;) {
-        if (!markup.startsWith(prefix)) break;
-        const int nl = markup.indexOf('\n');
-        if (nl < 0) { markup.clear(); break; }
-        markup = markup.mid(nl + 1).trimmed();
-    }
     std::string binary;
     try {
-        binary = ::filerift::recode_markup(markup.toStdString(), "scene");
+        binary = ruby::filerift::EncodeDocument(markup.toStdString(), "scene");
         if (binary.empty()) return false;   // never preview an empty re-encode
-        const std::string roundtrip = ::filerift::decode_protobuf(binary, "scene");
+        const std::string roundtrip = ruby::filerift::DecodeDocument(binary, "scene");
         if (roundtrip.empty()) return false;
     } catch (...) {
         return false;
@@ -3656,10 +3826,17 @@ void RubyMainWindow::add_native_model(const QString& path, const QString& displa
         set_status_indication(error, "#EF4444", 6000);
         return;
     }
-    av::SceneData single;
-    single.objects.push_back(av::scene_build_model_object(key.toStdString(), name.toStdString()));
-    if (!viewport->appendObject(QByteArray::fromStdString(av::scene_serialize(single)),
-                                name, viewport->placementPoint(), true)) {
+    const auto position = viewport->placementPoint();
+    bool placed;
+    if (extension == "glb") {
+        placed = viewport->appendGLB(key, name, position);
+    } else {
+        av::SceneData single;
+        single.objects.push_back(av::scene_build_model_object(key.toStdString(), name.toStdString()));
+        placed = viewport->appendObject(QByteArray::fromStdString(av::scene_serialize(single)),
+                                        name, position, true);
+    }
+    if (!placed) {
         for (const auto& file : created)
             QFile::remove(file);
         set_status_indication(tr("ReCaver could not load model geometry from %1.").arg(input.fileName()),
@@ -3718,20 +3895,18 @@ void RubyMainWindow::sync_scene_text_buffer(const QString& path, bool from_disk)
             const QByteArray hash = QCryptographicHash::hash(
                 QByteArray::fromRawData(binary.data(), static_cast<int>(binary.size())),
                 QCryptographicHash::Sha256).toHex();
+#if AEVORA_HAS_RECAVER
+            cache_file = cache_dir + "filerift/schema-" + QString::fromLatin1(hash) + ".txt";
+#else
             cache_file = cache_dir + "filerift/" + QString::fromLatin1(hash) + ".txt";
+#endif
             QFile cf(cache_file);
             if (cf.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 return QString::fromUtf8(cf.readAll());
             }
         }
 
-        const std::string markup = ::filerift::decode_protobuf(binary, "scene");
-        QString content = QString::fromUtf8(markup.c_str(),
-                                            static_cast<qsizetype>(markup.size()));
-        if (!content.startsWith(QLatin1String("## FileRift decoded"))) {
-            content = QStringLiteral("## FileRift decoded Swordigo file type: scene\n\n")
-                      + content;
-        }
+        const QString content = QString::fromStdString(ruby::filerift::DecodeDocument(binary, "scene"));
 
         if (!cache_file.isEmpty()) {
             QDir().mkpath(cache_dir + "filerift/");
@@ -3997,7 +4172,14 @@ void RubyMainWindow::open_external_file(const QString& raw_path) {
     if (!fi.exists()) return;
 
     if (fi.isDir()) {
-        onOpenRecentProject(clean);
+        if (ProjectManager::instance().is_project_directory(clean))
+            onOpenRecentProject(clean);
+        else
+            open_folder_workspace(clean);
+        return;
+    }
+    if (!m_folder_workspace.isEmpty()) {
+        open_document(clean);
         return;
     }
 
@@ -4126,10 +4308,10 @@ void RubyMainWindow::load_doc_into_ide(int index) {
         if (tab != m_native_scenes.cend()) {
             const QByteArray bytes = tab->viewport->sceneBytes();
             std::string error;
-            const auto text = ::filerift::decode_protobuf(bytes.toStdString(), "scene", &error);
+            const auto text = ruby::filerift::DecodeDocument(bytes.toStdString(), "scene", &error);
             if (!bytes.isNull() && error.empty()) {
                 m_script_types[doc.path] = QStringLiteral("scene");
-                m_script_buffers[doc.path] = QStringLiteral("## FileRift decoded Swordigo file type: scene\n\n") + QString::fromStdString(text);
+                m_script_buffers[doc.path] = QString::fromStdString(text);
                 m_scene_struct_dirty.remove(doc.path);
             }
         }

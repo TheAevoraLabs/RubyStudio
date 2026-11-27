@@ -7,6 +7,7 @@
 #include "studio/project_manager.h"
 #include "studio/studio_theme.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QLabel>
 #include <QShortcut>
@@ -130,9 +131,10 @@ void RubyMainWindow::refresh_workspace_context() {
     if (!m_workspace_context) return;
     const auto& projects = ProjectManager::instance();
     const auto project = projects.current_project();
-    QString context = projects.has_project() ? project.name : tr("No project");
-    if (projects.has_project() && context.isEmpty()) context = QFileInfo(project.local_path).fileName();
-    m_workspace_context->setToolTip(projects.has_project() ? project.local_path : QString());
+    const auto root = projects.has_project() ? project.local_path : m_folder_workspace;
+    auto context = projects.has_project() ? project.name : QFileInfo(root).fileName();
+    if (context.isEmpty()) context = root.isEmpty() ? tr("No workspace") : QDir::cleanPath(root);
+    m_workspace_context->setToolTip(QDir::toNativeSeparators(root));
     if (m_active_doc >= 0 && m_active_doc < m_docs.size()) {
         const auto& doc = m_docs[m_active_doc];
         const QString extension = QFileInfo(doc.path).suffix().toUpper();

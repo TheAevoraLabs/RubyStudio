@@ -33,6 +33,9 @@ public:
     QVector3D placementPoint() const;
     bool appendObject(const QByteArray& object, const QString& name, const QVector3D& position,
                       bool requireModel = false);
+    bool hasTemplate(const QString& name) const;
+    bool appendGLB(const QString& resourceKey, const QString& name, const QVector3D& position);
+    bool addModelCollision(int index);
     bool modelRotation(int index, float& x, float& y) const;
     bool setModelRotation(int index, float x, float y);
     void beginMeshEdit();
@@ -50,10 +53,10 @@ public:
     int objectCount() const;
     QString objectName(int index) const;
     std::optional<ruby::InspectedSceneObject> inspectObject(int index) const;
-    bool objectTransform(int index, QVector3D* position, float* rotationRadians,
+    bool objectTransform(int index, QVector3D* position, QVector3D* rotationDegrees,
                          float* scale) const;
-    bool setObjectTransform(int index, const QVector3D& position,
-                            float rotationRadians, float scale);
+    bool setObjectTransform(int index, const QVector3D& position, float scale);
+    bool setObjectRotation(int index, const QVector3D& rotationDegrees);
     QString selectedObject() const;
     int selectedObjectIndex() const;
     QList<int> selectedObjectIndices() const;
@@ -83,6 +86,8 @@ signals:
     void stateChanged();
     void gameLightingChanged(bool enabled);
     void errorOccurred(const QString& message);
+    void templateDropped(const QString& name);
+    void modelDropped(const QString& path);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -92,6 +97,8 @@ protected:
     void hideEvent(QHideEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -107,7 +114,8 @@ private:
     void applyStudioTheme();
     void resetInput();
     bool replayTransform(bool redo);
-    bool applySceneEdit(const QByteArray& bytes, int select, bool requireModel = false);
+    bool applySceneEdit(const QByteArray& bytes, int select, bool requireModel = false,
+                        bool requireModelCollision = false);
     void applyMeshEdit();
     void reportSelection();
     void reportTransformEdit(int index);

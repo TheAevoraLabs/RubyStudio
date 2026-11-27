@@ -6,7 +6,9 @@
 #include "platform/pvr_loader.h"
 #include "tools/batch_converter.h"
 #include "tools/boulder.h"
-#include "tools/filerift.h"
+#include "ruby/editor/filerift_document.h"
+
+#include <QSaveFile>
 #include "tools/gltf_glb.h"
 #include "tools/obj_loader.h"
 #include "tools/pod_loader.h"
@@ -293,21 +295,37 @@ public:
         import->setObjectName("brandButton");
         v->addWidget(buttons(outer, {open, save, import}));
 
-        QObject::connect(open, &QPushButton::clicked, outer, [path, list, edit] {
-            QFile f(path->text());
-            if (!f.open(QIODevice::ReadOnly)) return;
-            const auto bytes = f.readAll();
-            const auto decoded = filerift::decode_protobuf(std::string(bytes.constData(), size_t(bytes.size())), "scl");
-            edit->setPlainText(QString::fromStdString(decoded));
-            list->clear();
-            for (const auto& t : av::scl_load_templates(std::string(bytes.constData(), size_t(bytes.size()))))
-                list->addItem(QString::fromStdString(t.name));
+        QObject::connect(open, &QPushButton::clicked, outer, [this, path, list, edit] {
+            QFile file(path->text());
+            if (!file.open(QIODevice::ReadOnly)) {
+                QMessageBox::warning(host, "SCL", file.errorString());
+                return;
+            }
+            const auto bytes = file.readAll().toStdString();
+            try {
+                edit->setPlainText(QString::fromStdString(filerift::DecodeDocument(bytes, "scl")));
+                list->clear();
+                for (const auto& entry : av::scl_load_templates(bytes))
+                    list->addItem(QString::fromStdString(entry.name));
+                edit->document()->setModified(false);
+            } catch (const std::exception& e) {
+                QMessageBox::warning(host, "SCL", QString::fromUtf8(e.what()));
+            }
         });
-        QObject::connect(save, &QPushButton::clicked, outer, [path, edit] {
-            const auto encoded = filerift::recode_markup(edit->toPlainText().toStdString(), "scl");
-            if (encoded.empty()) return;
-            QFile f(path->text());
-            if (f.open(QIODevice::WriteOnly)) f.write(encoded.data(), qint64(encoded.size()));
+        QObject::connect(save, &QPushButton::clicked, outer, [this, path, edit] {
+            if (!edit->document()->isModified()) return;
+            try {
+                const auto encoded = filerift::EncodeDocument(edit->toPlainText().toStdString(), "scl");
+                if (encoded.empty() || filerift::DecodeDocument(encoded, "scl").empty())
+                    throw std::runtime_error("FileRift could not validate the SCL binary.");
+                QSaveFile file(path->text());
+                const auto data = QByteArray::fromStdString(encoded);
+                if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+                    throw std::runtime_error(file.errorString().toStdString());
+                edit->document()->setModified(false);
+            } catch (const std::exception& e) {
+                QMessageBox::warning(host, "SCL", QString::fromUtf8(e.what()));
+            }
         });
         QObject::connect(import, &QPushButton::clicked, outer, [this] {
             const auto p = QFileDialog::getOpenFileName(host, "Import object", QString(),

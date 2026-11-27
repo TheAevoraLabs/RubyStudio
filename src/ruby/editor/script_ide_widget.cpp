@@ -45,7 +45,9 @@
 #include <QCryptographicHash>
 #include <QInputDialog>
 #include <climits>
-#include "tools/filerift.h"
+#include "filerift_document.h"
+
+#include <cstdio>
 #include "../database/swordigo_engine_db.h"
 #include "../database/filerift_ls.h"
 
@@ -487,6 +489,24 @@ QString ScriptIDEWidget::text_for_analysis() {
     return toPlainText();
 }
 
+namespace {
+std::vector<ruby::filerift::Diagnostic> native_diagnostics(const std::string& markup) {
+    try {
+        ruby::filerift::EncodeDocument(markup, {});
+        return {};
+    } catch (const std::exception& e) {
+        ruby::filerift::Diagnostic diagnostic;
+        int line = 1, column = 1, offset = 0;
+        std::sscanf(e.what(), "Line %d, column %d: %n", &line, &column, &offset);
+        diagnostic.line = std::max(0, line - 1);
+        diagnostic.start_col = std::max(0, column - 1);
+        diagnostic.length = 1;
+        diagnostic.message = e.what() + offset;
+        return {diagnostic};
+    }
+}
+} // namespace
+
 // ─── Small-file synchronous analysis (legacy fast path) ────────────────────
 void ScriptIDEWidget::run_filerift_analysis() {
     if (m_busy_loading) return;
@@ -510,9 +530,14 @@ void ScriptIDEWidget::run_filerift_analysis() {
         m_lines_cache.push_back(ql.toStdString());
     }
 
-    const std::string ext = file_ext_or_type();
-    m_analysis_result = ruby::filerift::FileRiftAnalyzer::analyze_lines(m_lines_cache, ext);
-    m_diagnostics = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(m_lines_cache, m_analysis_result);
+    const std::string markup = text.toStdString();
+    if (ruby::filerift::IsNativeDocument(markup)) {
+        m_analysis_result = {};
+        m_diagnostics = native_diagnostics(markup);
+    } else {
+        m_analysis_result = ruby::filerift::FileRiftAnalyzer::analyze_lines(m_lines_cache, file_ext_or_type());
+        m_diagnostics = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(m_lines_cache, m_analysis_result);
+    }
 
     report_diagnostics_to_highlighter();
 
@@ -537,7 +562,7 @@ QString cache_dir() {
 }
 
 QString cache_key(const QString& path, qint64 size, qint64 mtime) {
-    const QByteArray src = QStringLiteral("%1|%2|%3").arg(path).arg(size).arg(mtime).toUtf8();
+    const QByteArray src = QStringLiteral("schema2|%1|%2|%3").arg(path).arg(size).arg(mtime).toUtf8();
     return QString::fromLatin1(QCryptographicHash::hash(src, QCryptographicHash::Sha1).toHex());
 }
 
@@ -666,14 +691,17 @@ void ScriptIDEWidget::start_background_analysis() {
             from_cache = cache_load(fpath, fsize, fmtime, *diags, errors, warnings, lua_chunks);
         }
         if (!from_cache) {
-            // Build the line cache once, off the GUI thread.
-            std::vector<std::string> lines;
-            const QStringList qlines = text.split(QLatin1Char('\n'));
-            lines.reserve(static_cast<size_t>(qlines.size()));
-            for (const auto& ql : qlines) lines.push_back(ql.toStdString());
-
-            *res = ruby::filerift::FileRiftAnalyzer::analyze_lines(lines, ext);
-            *diags = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(lines, *res);
+            const std::string markup = text.toStdString();
+            if (ruby::filerift::IsNativeDocument(markup)) {
+                *diags = native_diagnostics(markup);
+            } else {
+                std::vector<std::string> lines;
+                const QStringList qlines = text.split(QLatin1Char('\n'));
+                lines.reserve(static_cast<size_t>(qlines.size()));
+                for (const auto& ql : qlines) lines.push_back(ql.toStdString());
+                *res = ruby::filerift::FileRiftAnalyzer::analyze_lines(lines, ext);
+                *diags = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(lines, *res);
+            }
             for (const auto& d : *diags) {
                 if (d.severity == ruby::filerift::Diagnostic::Error) ++errors;
                 else if (d.severity == ruby::filerift::Diagnostic::Warning) ++warnings;
@@ -752,44 +780,19 @@ bool ScriptIDEWidget::load_file(const QString& file_path, const QString& filerif
         QString type = filerift_type;
         if (file.open(QIODevice::ReadOnly)) {
             const QByteArray bytes = file.readAll();
-            const bool looks_binary = bytes.contains('\0');
-            if (type.isEmpty()) {
-                const std::string detected = ::filerift::detect_filetype(
-                    file_path.toStdString(),
-                    std::string(bytes.constData(), static_cast<size_t>(std::min<qsizetype>(bytes.size(), 2048))));
-                if (!detected.empty()) type = QString::fromStdString(detected);
-            }
-            if (!type.isEmpty() && looks_binary) {
+            const std::string raw = bytes.toStdString();
+            if (type.isEmpty())
+                type = QString::fromStdString(ruby::filerift::DetectDocumentType(
+                    file_path.toStdString(), raw.substr(0, 2048)));
+            if (!type.isEmpty() && !::filerift::looks_like_markup_text(raw)) {
                 try {
-                    const std::string markup = ::filerift::decode_protobuf(
-                        std::string(bytes.constData(), static_cast<size_t>(bytes.size())),
-                        type.toStdString());
-                    // The native decoder already emits the FileRift banner.
-                    QString decoded = QString::fromUtf8(markup.c_str(),
-                                                         static_cast<qsizetype>(markup.size()));
-                    if (!decoded.startsWith(QLatin1String("## FileRift decoded"))) {
-                        content = QStringLiteral("## FileRift decoded Swordigo file type: ") +
-                                  type + QStringLiteral("\n\n") + decoded;
-                    } else {
-                        content = decoded;
-                    }
+                    content = QString::fromStdString(ruby::filerift::DecodeDocument(raw, type.toStdString()));
                     ok = true;
                 } catch (const std::exception& e) {
                     fprintf(stderr, "[filerift decode] %s\n", e.what());
-                    ok = false;
-                } catch (...) {
-                    fprintf(stderr, "[filerift decode] unknown exception for %s\n",
-                            file_path.toUtf8().constData());
-                    ok = false;
                 }
             } else {
                 content = QString::fromUtf8(bytes);
-                if (type.isEmpty()) {
-                    const std::string detected = ::filerift::detect_filetype(
-                        file_path.toStdString(),
-                        content.left(2048).toStdString());
-                    if (!detected.empty()) type = QString::fromStdString(detected);
-                }
                 ok = true;
             }
         } else {
@@ -1207,48 +1210,44 @@ bool ScriptIDEWidget::save_file(const QString& file_path, QByteArray* saved_byte
         source_text = toPlainText();
     }
 
-    try {
-        if (m_filerift_encode_on_save && m_filerift_type.isEmpty()) {
-            const std::string detected = ::filerift::detect_filetype(target.toStdString(), source_text.left(2048).toStdString());
-            if (!detected.empty()) m_filerift_type = QString::fromStdString(detected);
-        }
+    const std::string markup = source_text.toStdString();
+    const bool markdown_target = QFileInfo(target).suffix().compare("md", Qt::CaseInsensitive) == 0;
+    const std::string target_type = markdown_target ? std::string() : ruby::filerift::DetectDocumentType(target.toStdString());
+    std::string schema = m_filerift_type.toStdString();
+    if (schema.empty())
+        schema = ruby::filerift::DetectDocumentType(target.toStdString(), markup.substr(0, 2048));
+    if (!target_type.empty() && ::filerift::normalize_filetype(schema) != target_type) {
+        m_last_save_error = QStringLiteral("The output extension does not match the FileRift schema.");
+        return false;
+    }
 
-        if (m_filerift_encode_on_save && !m_filerift_type.isEmpty()) {
-            QString markup = source_text;
-            // Strip EVERY leading FileRift banner line. A legacy double-banner
-            // (or one the user pasted) must never reach the re-encoder as data.
-            for (;;) {
-                if (!markup.startsWith(QLatin1String("## FileRift decoded"))) break;
-                const int nl = markup.indexOf('\n');
-                if (nl < 0) { markup.clear(); break; }
-                markup = markup.mid(nl + 1).trimmed();
+    try {
+        if (markdown_target && ruby::filerift::HasDocumentBanner(markup)) {
+            ruby::filerift::EncodeDocument(markup, schema);
+            output = source_text.toUtf8();
+        } else if (m_filerift_encode_on_save && !schema.empty()) {
+            const bool native = ruby::filerift::IsNativeDocument(markup);
+            std::string binary;
+            if (native && target == m_file_path) {
+                QFile original(target);
+                if (original.open(QIODevice::ReadOnly)) {
+                    const std::string raw = original.readAll().toStdString();
+                    std::string error;
+                    if (ruby::filerift::DecodeDocument(raw, schema, &error) == markup)
+                        binary = raw;
+                }
             }
-            const std::string binary = ::filerift::recode_markup(markup.toStdString(), m_filerift_type.toStdString());
-            // Validate the re-encode before committing: a malformed markup can
-            // silently produce a structurally broken binary, so decode it back
-            // and require a non-empty round trip. The target file stays intact
-            // on failure. An empty binary is NEVER acceptable — writing it
-            // would truncate the scene into a 0-byte corrupt file.
-            if (binary.empty()) {
-                m_last_save_error = QStringLiteral("encode produced no binary (re-code failed)");
+            if (binary.empty())
+                binary = ruby::filerift::EncodeDocument(markup, schema);
+            if (binary.empty() || (!native && ruby::filerift::DecodeDocument(binary, schema).empty())) {
+                m_last_save_error = QStringLiteral("FileRift could not validate the output binary.");
                 return false;
             }
-            const std::string roundtrip = ::filerift::decode_protobuf(binary, m_filerift_type.toStdString());
-            if (roundtrip.empty()) {
-                m_last_save_error = QStringLiteral("encode produced an unparseable binary (round-trip check failed)");
-                return false;
-            }
-            output = QByteArray(binary.data(), static_cast<qint64>(binary.size()));
-        } else if (!m_filerift_type.isEmpty()) {
-            // Binary-format file in Raw-Text mode: refuse.
-            // Writing the markup as plain UTF-8 turns a binary file into text the
-            // engine and the 3D viewport cannot parse — the exact corruption
-            // that destroyed user scenes. Raw-Text is only safe for plain
-            // scripts (empty m_filerift_type).
+            output = QByteArray::fromStdString(binary);
+        } else if (!schema.empty()) {
             m_last_save_error = QStringLiteral(
-                "'Save as Raw Text' is on for a binary-format file (%1) — re-enable "
-                "'Encode to Binary on Save' to keep the file loadable.")
-                .arg(m_filerift_type);
+                "Enable 'Encode to Binary on Save' to save a %1 file.")
+                .arg(QString::fromStdString(schema));
             return false;
         } else {
             output = source_text.toUtf8();
@@ -1263,7 +1262,7 @@ bool ScriptIDEWidget::save_file(const QString& file_path, QByteArray* saved_byte
 
     // ── Atomic write: temp file + rename via QSaveFile, so a crash or failed
     // write can never leave a truncated scene behind. ──
-    if (m_filerift_type == QStringLiteral("scene")) {
+    if (!markdown_target && schema == "scene") {
         std::string error;
         if (!av::scene_save_bytes(QFile::encodeName(target).toStdString(),
                                   {output.constData(), static_cast<std::size_t>(output.size())}, &error)) {
@@ -1297,81 +1296,22 @@ bool ScriptIDEWidget::decode_current_binary(const QString& type) {
     }
     if (bytes.isEmpty()) return false;
 
+    const std::string raw = bytes.toStdString();
     QString schema = type.isEmpty() ? m_filerift_type : type;
     if (schema.isEmpty()) {
-        const std::string detected = ::filerift::detect_filetype(
-            m_file_path.toStdString(),
-            std::string(bytes.constData(), static_cast<size_t>(std::min<qsizetype>(bytes.size(), 2048))));
-        schema = detected.empty() ? QStringLiteral("scene") : QString::fromStdString(detected);
+        const auto detected = ruby::filerift::DetectDocumentType(
+            m_file_path.toStdString(), raw.substr(0, 2048));
+        if (detected.empty()) return false;
+        schema = QString::fromStdString(detected);
     }
-
     try {
-        QString content;
-        if (bytes.left(64).contains("## FileRift decoded")) {
-            // The file is already FileRift markup. Decoding text as protobuf
-            // would turn it into garbage — adopt the text as-is (banner kept).
-            content = QString::fromUtf8(bytes);
-        } else {
-            const std::string markup = ::filerift::decode_protobuf(
-                std::string(bytes.constData(), static_cast<size_t>(bytes.size())),
-                schema.toStdString());
-            // decode_protobuf already emits the FileRift banner — never prepend
-            // a second one (the double-banner that corrupted scenes).
-            content = QString::fromUtf8(markup.c_str(),
-                                        static_cast<qsizetype>(markup.size()));
-            if (!content.startsWith(QLatin1String("## FileRift decoded"))) {
-                content = QStringLiteral("## FileRift decoded Swordigo file type: ") + schema +
-                          QStringLiteral("\n\n") + content;
-            }
-        }
-        load_buffer(content, m_file_path, schema);
+        const auto markup = ruby::filerift::HasDocumentBanner(raw)
+            ? raw : ruby::filerift::DecodeDocument(raw, schema.toStdString());
+        load_buffer(QString::fromStdString(markup), m_file_path, schema);
         return true;
     } catch (...) {
         return false;
     }
-}
-
-bool ScriptIDEWidget::recode_current_markup(const QString& type) {
-    if (m_busy_loading) return false;
-    QString schema = type.isEmpty() ? m_filerift_type : type;
-    if (schema.isEmpty()) {
-        const std::string detected = ::filerift::detect_filetype(m_file_path.toStdString());
-        schema = detected.empty() ? QStringLiteral("scene") : QString::fromStdString(detected);
-    }
-
-    try {
-        QString markup;
-        if (m_virtual_mode && m_vbuf) {
-            flush_window_to_buffer();
-            markup = m_vbuf->text();
-        } else {
-            ensure_editable();
-            markup = toPlainText();
-        }
-        // Strip EVERY leading banner line (see save_file).
-        for (;;) {
-            if (!markup.startsWith(QLatin1String("## FileRift decoded"))) break;
-            const int nl = markup.indexOf('\n');
-            if (nl < 0) { markup.clear(); break; }
-            markup = markup.mid(nl + 1).trimmed();
-        }
-        std::string bin = ::filerift::recode_markup(markup.toStdString(), schema.toStdString());
-        if (!m_file_path.isEmpty()) {
-            QSaveFile f(m_file_path);
-            if (f.open(QIODevice::WriteOnly) &&
-                f.write(bin.data(), static_cast<qint64>(bin.size())) ==
-                    static_cast<qint64>(bin.size()) &&
-                f.commit()) {
-                m_edited = false;
-                document()->setModified(false);
-                return true;
-            }
-            m_last_save_error = QStringLiteral("write failed for %1").arg(m_file_path);
-        }
-    } catch (...) {
-        return false;
-    }
-    return false;
 }
 
 bool ScriptIDEWidget::has_lua_chunks() const {

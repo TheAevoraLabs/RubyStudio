@@ -11,6 +11,10 @@ QByteArray serializedObject(const QByteArray& scene, int index);
 QList<QByteArray> serializedComponents(const QByteArray& object);
 QByteArray appendObject(const QByteArray& scene, const QByteArray& singleObjectScene,
                         const QString& name, float x, float y, float z);
+QByteArray serializedObjectLibrary(const QByteArray& scene);
+QByteArray serializedTemplate(const QByteArray& library, const QString& name);
+QByteArray addModelCollision(const QByteArray& scene, int index, const QByteArray& sourceTemplate,
+                             const QString& newTemplateName);
 QByteArray setModelRotation(const QByteArray& scene, int index, float x, float y);
 struct TerrainVertex {
     QPointF position;

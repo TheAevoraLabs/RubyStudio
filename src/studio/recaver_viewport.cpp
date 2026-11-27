@@ -17,13 +17,17 @@
 #include "caver/proto/Scene.pb.h"
 #include "tools/scene_loader.h"
 
+#include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QOpenGLContext>
 #include <QPainter>
+#include <QQuaternion>
+#include <QtMath>
 #include <QSet>
 #include <QSurfaceFormat>
 #include <QTimer>
@@ -36,6 +40,9 @@ namespace {
 
 using Caver::Editor::ViewportButton;
 using Caver::Editor::ViewportKey;
+
+constexpr auto TemplateMime = "application/x-ruby-template";
+constexpr auto ModelMime = "application/x-ruby-model";
 
 QList<ruby::native_scene::TerrainVertex> terrainVertices(const Caver::Editor::EditorViewport& viewport) {
     QList<ruby::native_scene::TerrainVertex> points;
@@ -61,6 +68,41 @@ public:
 private:
     Caver::RenderingContext* previous;
 };
+
+const Caver::ObjectLibrary::ObjectTemplateInfo* findTemplate(
+    const Caver::ObjectLibrary* library, const std::string& name,
+    QSet<const Caver::ObjectLibrary*>& visited) {
+    if (!library || visited.contains(library)) return nullptr;
+    visited.insert(library);
+    const auto match = library->m_templates.find(name);
+    if (match != library->m_templates.end()) return &match->second;
+    for (const auto& imported : library->m_importedLibraries)
+        if (const auto* found = findTemplate(imported.get(), name, visited))
+            return found;
+    return nullptr;
+}
+
+const Caver::ObjectLibrary::ObjectTemplateInfo* findTemplate(
+    const Caver::Scene& scene, const std::string& name) {
+    QSet<const Caver::ObjectLibrary*> visited;
+    return findTemplate(scene.m_objectLibrary.get(), name, visited);
+}
+
+bool hasModelCollision(const Caver::Scene& scene, const Caver::SceneObject& object) {
+    for (const auto& component : object.m_components)
+        if (component->ImplementsInterface(Caver::ModelComponent::Interface()) &&
+            scene.m_worldMeshBodyIds.count(component.get()))
+            return true;
+    return false;
+}
+
+bool canAddModelCollision(const Caver::SceneObject& object) {
+    for (const auto& component : object.m_components)
+        if (component->ImplementsInterface(Caver::ModelComponent::Interface()) &&
+            static_cast<const Caver::ModelComponent*>(component.get())->HasStaticModelCollision())
+            return true;
+    return false;
+}
 
 std::optional<ViewportKey> cameraKey(int key) {
     switch (key) {
@@ -130,6 +172,7 @@ RecaverViewport::RecaverViewport(QWidget* parent)
     format.setStencilBufferSize(8);
     setFormat(format);
     setFocusPolicy(Qt::StrongFocus);
+    setAcceptDrops(true);
     setMouseTracking(true);
     state_->timer.setInterval(16);
     applyStudioTheme();
@@ -409,6 +452,9 @@ std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int ind
     inspection.templateName = QString::fromStdString(authored.template_name());
     inspection.templateResolved = bool(object->m_template);
     inspection.locked = object->IsInLockedGroup();
+    inspection.modelCollision = hasModelCollision(*state_->session->GetScene(), *object);
+    inspection.canAddModelCollision = !inspection.modelCollision && !inspection.locked &&
+        !isSimulating() && canAddModelCollision(*object);
     inspection.hidden = authored.hidden();
     if (authored.has_local_aabb())
         inspection.bounds = QByteArray::fromStdString(authored.local_aabb().SerializeAsString());
@@ -477,28 +523,53 @@ std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int ind
     return inspection;
 }
 
-bool RecaverViewport::objectTransform(int index, QVector3D* position, float* rotation, float* scale) const {
+bool RecaverViewport::objectTransform(int index, QVector3D* position, QVector3D* rotation, float* scale) const {
     if (index < 0 || index >= objectCount()) return false;
     Caver::Editor::ObjectTransform transform;
     if (!state_->session->GetObjectTransform(state_->session->ObjectAt(index), &transform)) return false;
     if (position) *position = {transform.position.x, transform.position.y, transform.position.z};
-    if (rotation) *rotation = transform.rotation;
+    if (rotation) {
+        const auto& q = transform.orientation;
+        *rotation = transform.hasOrientation3D ? QQuaternion(q.w, q.x, q.y, q.z).toEulerAngles()
+                                              : QVector3D(0, 0, qRadiansToDegrees(transform.rotation));
+    }
     if (scale) *scale = transform.scale;
     return true;
 }
 
-bool RecaverViewport::setObjectTransform(int index, const QVector3D& position, float rotation, float scale) {
+bool RecaverViewport::setObjectTransform(int index, const QVector3D& position, float scale) {
     if (index < 0 || index >= objectCount() || isSimulating()) return false;
-    QVector3D before;
-    float beforeRotation, beforeScale;
-    if (!objectTransform(index, &before, &beforeRotation, &beforeScale)) return false;
-    if (position == before && rotation == beforeRotation && scale == beforeScale) return true;
+    Caver::Editor::ObjectTransform transform;
+    if (!state_->session->GetObjectTransform(state_->session->ObjectAt(index), &transform)) return false;
+    transform.position = {position.x(), position.y(), position.z()};
+    transform.scale = scale;
     makeCurrent();
     bool changed;
     {
         const CurrentEngineContext scoped(state_->renderer->Context());
-        changed = state_->renderer->SetTransform(index,
-            {{position.x(), position.y(), position.z()}, rotation, scale});
+        changed = state_->renderer->SetTransform(index, transform);
+    }
+    doneCurrent();
+    if (changed) reportTransformEdit(index);
+    return changed;
+}
+
+bool RecaverViewport::setObjectRotation(int index, const QVector3D& degrees) {
+    if (index < 0 || index >= objectCount() || isSimulating()) return false;
+    Caver::Editor::ObjectTransform transform;
+    if (!state_->session->GetObjectTransform(state_->session->ObjectAt(index), &transform)) return false;
+    if (transform.hasOrientation3D || degrees.x() != 0.0f || degrees.y() != 0.0f) {
+        const auto rotation = QQuaternion::fromEulerAngles(degrees);
+        transform.orientation = {rotation.x(), rotation.y(), rotation.z(), rotation.scalar()};
+        transform.hasOrientation3D = true;
+    } else {
+        transform.rotation = qDegreesToRadians(degrees.z());
+    }
+    makeCurrent();
+    bool changed;
+    {
+        const CurrentEngineContext scoped(state_->renderer->Context());
+        changed = state_->renderer->SetTransform(index, transform);
     }
     doneCurrent();
     if (changed) reportTransformEdit(index);
@@ -529,13 +600,14 @@ QVector3D RecaverViewport::placementPoint() const {
     return {point.x, point.y, point.z};
 }
 
-bool RecaverViewport::applySceneEdit(const QByteArray& bytes, int select, bool requireModel) {
+bool RecaverViewport::applySceneEdit(const QByteArray& bytes, int select, bool requireModel,
+                                      bool requireModelCollision) {
     if (!hasScene() || isSimulating() || bytes.isNull()) return false;
     makeCurrent();
     bool changed;
     {
         const CurrentEngineContext scoped(state_->renderer->Context());
-        changed = state_->renderer->ApplySceneEdit(bytes.toStdString(), select, requireModel);
+        changed = state_->renderer->ApplySceneEdit(bytes.toStdString(), select, requireModel, requireModelCollision);
     }
     doneCurrent();
     if (changed) {
@@ -558,6 +630,85 @@ bool RecaverViewport::appendObject(const QByteArray& object, const QString& name
     const auto bytes = ruby::native_scene::appendObject(sceneBytes(), object, unique,
                                                         position.x(), position.y(), position.z());
     return applySceneEdit(bytes, index, requireModel);
+}
+
+bool RecaverViewport::hasTemplate(const QString& name) const {
+    const auto* scene = state_->session->GetScene();
+    return scene && findTemplate(*scene, name.toStdString());
+}
+
+bool RecaverViewport::appendGLB(const QString& resourceKey, const QString& name,
+                               const QVector3D& position) {
+    const auto* scene = state_->session->GetScene();
+    if (!scene || resourceKey.isEmpty() || name.isEmpty() || isSimulating()) return false;
+
+    Caver::Proto::ObjectTemplate created;
+    auto* component = created.mutable_object()->add_component();
+    component->set_class_name("Model");
+    component->set_identifier(Caver::Proto::ModelComponent::kExtensionFieldNumber);
+    auto* model = component->MutableExtension(Caver::Proto::ModelComponent::extension);
+    model->set_name(resourceKey.toStdString());
+
+    // Keep Caver's collision suffix at the end even if the name is taken.
+    const QString collisionSuffix = name.endsWith("_co") ? QStringLiteral("_co") : QString();
+    const QString base = name.chopped(collisionSuffix.size());
+    QString templateName = name;
+    bool reuse = false;
+    for (int suffix = 2;; ++suffix) {
+        const auto key = templateName.toStdString();
+        created.mutable_object()->set_identifier(key);
+        const auto* existing = findTemplate(*scene, key);
+        if (!existing) break;
+        if (existing->protoTemplate &&
+            existing->protoTemplate->SerializeAsString() == created.SerializeAsString()) {
+            reuse = true;
+            break;
+        }
+        templateName = base + "_" + QString::number(suffix) + collisionSuffix;
+    }
+
+    Caver::Proto::Scene single;
+    single.add_object()->set_template_name(templateName.toStdString());
+    if (!reuse)
+        *single.mutable_object_library()->add_template_() = created;
+    return appendObject(QByteArray::fromStdString(single.SerializeAsString()), name, position, true);
+}
+
+bool RecaverViewport::addModelCollision(int index) {
+    const auto* scene = state_->session->GetScene();
+    if (!scene || index < 0 || index >= objectCount() || isSimulating())
+        return false;
+    const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
+    if (!object || object->IsInLockedGroup() || hasModelCollision(*scene, *object) ||
+        !canAddModelCollision(*object))
+        return false;
+
+    const auto before = sceneBytes();
+    QByteArray sourceTemplate;
+    QString base = objectName(index);
+    if (const auto& original = object->m_template) {
+        base = QString::fromStdString(original->m_identifier);
+        QByteArray library;
+        if (original->m_library == scene->m_objectLibrary.get()) {
+            library = ruby::native_scene::serializedObjectLibrary(before);
+        } else {
+            const auto path = state_->session->TemplateLibraryPath(state_->session->ObjectAt(index));
+            QFile file(QString::fromStdString(path));
+            if (file.open(QIODevice::ReadOnly))
+                library = file.readAll();
+        }
+        sourceTemplate = ruby::native_scene::serializedTemplate(library, base);
+        if (sourceTemplate.isNull())
+            return false;
+    }
+    if (base.endsWith("_co")) base.chop(3);
+    if (base.isEmpty()) base = QStringLiteral("model");
+    QString name = base + "_co";
+    for (int suffix = 2; hasTemplate(name) || hasTemplate(name + "_3d"); ++suffix)
+        name = base + "_" + QString::number(suffix) + "_co";
+
+    return applySceneEdit(ruby::native_scene::addModelCollision(before, index, sourceTemplate, name),
+                          index, false, true);
 }
 
 bool RecaverViewport::modelRotation(int index, float& x, float& y) const {
@@ -760,6 +911,27 @@ void RecaverViewport::focusOutEvent(QFocusEvent* event) {
 void RecaverViewport::leaveEvent(QEvent* event) {
     state_->renderer->PointerLeft();
     QOpenGLWidget::leaveEvent(event);
+}
+
+void RecaverViewport::dragEnterEvent(QDragEnterEvent* event) {
+    const auto* mime = event->mimeData();
+    if (hasScene() && (mime->hasFormat(TemplateMime) || mime->hasFormat(ModelMime)))
+        event->acceptProposedAction();
+    else
+        QOpenGLWidget::dragEnterEvent(event);
+}
+
+void RecaverViewport::dropEvent(QDropEvent* event) {
+    const auto* mime = event->mimeData();
+    if (hasScene() && mime->hasFormat(TemplateMime)) {
+        emit templateDropped(QString::fromUtf8(mime->data(TemplateMime)));
+    } else if (hasScene() && mime->hasFormat(ModelMime)) {
+        emit modelDropped(QString::fromUtf8(mime->data(ModelMime)));
+    } else {
+        QOpenGLWidget::dropEvent(event);
+        return;
+    }
+    event->acceptProposedAction();
 }
 
 void RecaverViewport::mouseMoveEvent(QMouseEvent* event) {

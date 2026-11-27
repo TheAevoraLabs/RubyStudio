@@ -1,5 +1,7 @@
 #include "native_scene_tools.h"
 
+#include "caver/proto/Scene.pb.h"
+
 #include "platform/protobuf_reader.h"
 #include "ruby/tools/zypher_look.h"
 #include "tools/boulder.h"
@@ -82,6 +84,23 @@ QByteArray editObject(const QByteArray& scene, int index, Edit edit) {
         bytes.append(wire);
     });
     return applied ? QByteArray::fromStdString(bytes) : QByteArray();
+}
+
+QByteArray mergeLibrary(const QByteArray& scene, const std::string& added) {
+    constexpr auto tag = Caver::Proto::Scene::kObjectLibraryFieldNumber;
+    std::string result;
+    bool appended = false;
+    visit(view(scene), [&](const auto& field, auto wire) {
+        if (!appended && field.field_number == tag && field.wire_type == proto::WIRE_LEN) {
+            result += packet(tag, field.bytes_val + added);
+            appended = true;
+        } else {
+            result.append(wire);
+        }
+    });
+    if (!appended)
+        result += packet(tag, added);
+    return QByteArray::fromStdString(result);
 }
 
 struct Component {
@@ -194,13 +213,81 @@ QByteArray appendObject(const QByteArray& scene, const QByteArray& single,
     try {
         const auto object = objectAt(view(single), 0);
         if (object.empty()) return {};
+        using Scene = Caver::Proto::Scene;
+        using Object = Caver::Proto::SceneObject;
         proto::Writer pos, fields;
-        pos.write_float_field(1, x);
-        pos.write_float_field(2, y);
-        fields.write_string_field(2, name.toStdString());
-        fields.write_nested_field(4, pos);
-        fields.write_float_field(5, z);
-        return scene + QByteArray::fromStdString(packet(1, replaceFields(object, {2, 4, 5}, fields.to_string())));
+        pos.write_float_field(Caver::Proto::Vector2::kXFieldNumber, x);
+        pos.write_float_field(Caver::Proto::Vector2::kYFieldNumber, y);
+        fields.write_string_field(Object::kIdentifierFieldNumber, name.toStdString());
+        fields.write_nested_field(Object::kPositionFieldNumber, pos);
+        fields.write_float_field(Object::kDepthFieldNumber, z);
+        const auto placement = packet(Scene::kObjectFieldNumber,
+            replaceFields(object, {Object::kIdentifierFieldNumber, Object::kPositionFieldNumber,
+                                   Object::kDepthFieldNumber}, fields.to_string()));
+        const auto library = fieldValue(view(single), Scene::kObjectLibraryFieldNumber);
+        return (library.empty() ? scene : mergeLibrary(scene, library)) +
+               QByteArray::fromStdString(placement);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray serializedObjectLibrary(const QByteArray& scene) {
+    try {
+        std::string library;
+        visit(view(scene), [&](const auto& field, auto) {
+            if (field.field_number == Caver::Proto::Scene::kObjectLibraryFieldNumber &&
+                field.wire_type == proto::WIRE_LEN)
+                library += field.bytes_val;
+        });
+        return QByteArray::fromStdString(library);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray serializedTemplate(const QByteArray& library, const QString& name) {
+    try {
+        using Object = Caver::Proto::SceneObject;
+        using Template = Caver::Proto::ObjectTemplate;
+        const auto key = name.toStdString();
+        QByteArray result;
+        visit(view(library), [&](const auto& field, auto) {
+            if (field.field_number != Caver::Proto::ObjectLibrary::kTemplateFieldNumber ||
+                field.wire_type != proto::WIRE_LEN)
+                return;
+            const auto object = fieldValue(field.bytes_val, Template::kObjectFieldNumber);
+            if (fieldValue(object, Object::kIdentifierFieldNumber) == key)
+                result = QByteArray::fromStdString(field.bytes_val);
+        });
+        return result;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray addModelCollision(const QByteArray& scene, int index, const QByteArray& sourceTemplate,
+                             const QString& newTemplateName) {
+    try {
+        using Object = Caver::Proto::SceneObject;
+        using Template = Caver::Proto::ObjectTemplate;
+        const auto name = newTemplateName.toStdString();
+        const auto instance = editObject(scene, index, [&](const auto& object) {
+            const auto link = packet(Object::kTemplateNameFieldNumber, name);
+            return replaceFields(object, {Object::kTemplateNameFieldNumber}, link);
+        });
+        if (instance.isNull()) return {};
+
+        const auto source = view(sourceTemplate);
+        const auto object = fieldValue(source, Template::kObjectFieldNumber);
+        const auto local = replaceFields(object, {Object::kIdentifierFieldNumber},
+                                         packet(Object::kIdentifierFieldNumber, name));
+        proto::Writer fields;
+        fields.write_bytes_field(Template::kObjectFieldNumber, local);
+        fields.write_varint_field(Template::kStaticModelCollisionFieldNumber, 1);
+        const auto localized = replaceFields(source, {Template::kObjectFieldNumber,
+                                              Template::kStaticModelCollisionFieldNumber}, fields.to_string());
+        return mergeLibrary(instance, packet(Caver::Proto::ObjectLibrary::kTemplateFieldNumber, localized));
     } catch (const std::exception&) {
         return {};
     }
