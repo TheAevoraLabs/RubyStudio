@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     set(recaver_default ON)
 else()
     set(recaver_default OFF)
 endif()
 option(ENABLE_RECAVER "Build the native ReCaver scene editor" ${recaver_default})
-if(ENABLE_RECAVER AND NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX}
+if(ENABLE_RECAVER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android"
+   AND NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX}
    AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
     find_program(RUBY_CLANGXX clang++)
     if(NOT RUBY_CLANGXX)
@@ -27,12 +28,17 @@ set(CMAKE_AUTORCC ON)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets Network Concurrent)
-find_package(OpenGL REQUIRED)
-find_package(ZLIB REQUIRED)
-find_library(LIBGIT2_LIB NAMES git2 libgit2.so.1.9 REQUIRED)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(AUDIO_DEPS REQUIRED IMPORTED_TARGET sdl3 libmpg123 vorbisfile)
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network Svg)
+    find_package(ZLIB REQUIRED)
+else()
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets Network Concurrent)
+    find_package(OpenGL REQUIRED)
+    find_package(ZLIB REQUIRED)
+    find_library(LIBGIT2_LIB NAMES git2 libgit2.so.1.9 REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(AUDIO_DEPS REQUIRED IMPORTED_TARGET sdl3 libmpg123 vorbisfile)
+endif()
 
 set(STUDIO_SOURCES
     src/main.cpp
@@ -341,6 +347,94 @@ set(LUA_SOURCES
     src/lua/lzio.c
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(MOBILE_SOURCES
+        src/mobile/main_mobile.cpp
+        src/mobile/qt_zstd_feature_fix.cpp
+        src/mobile/stb_image_impl.c
+        src/mobile/av_math_stubs.cpp
+        src/mobile/ruby_file_model.cpp
+        src/mobile/file_operations.cpp
+        src/mobile/ruby_audio_bridge.cpp
+        src/mobile/ruby_texture_provider.cpp
+        src/mobile/ruby_highlighter_bridge.cpp
+        src/mobile/ruby_quick_viewport.cpp
+        src/mobile/ruby_tools_bridge.cpp
+        src/mobile/ruby_settings_bridge.cpp
+        src/mobile/scene_orientation.cpp
+        src/mobile/android_jni/log.c
+        src/mobile/qml.qrc
+
+        src/ruby/editor/filerift_highlighter.cpp
+        src/ruby/editor/filerift_analyzer.cpp
+        src/ruby/editor/filerift_schema.cpp
+        src/ruby/database/swordigo_engine_db.cpp
+        src/ruby/core/project_context.cpp
+        src/ruby/core/project/ruby_project.cpp
+        src/ruby/core/project/rbp_format.cpp
+        src/ruby/core/project/toml_sync.cpp
+        src/ruby/core/diff/diff_hash.cpp
+        src/ruby/core/diff/vanilla_manifest.cpp
+        src/ruby/core/diff/diff_cache.cpp
+        src/ruby/core/diff/diff_scanner_worker.cpp
+    )
+
+    if(DEFINED ENV{CAVER_ENGINE_PATH})
+        set(recaver_source_default "$ENV{CAVER_ENGINE_PATH}")
+    else()
+        set(recaver_source_default "${CMAKE_CURRENT_SOURCE_DIR}/../CaverEngine")
+    endif()
+    set(CAVER_ENGINE_PATH "${recaver_source_default}" CACHE PATH "Path to the ReCaver source checkout")
+    get_filename_component(recaver_source "${CAVER_ENGINE_PATH}" ABSOLUTE)
+
+    add_library(ruby SHARED
+        ${MOBILE_SOURCES}
+        ${BACKEND_TOOLS_SOURCES}
+        ${LUA_SOURCES}
+        ${recaver_source}/engine/caver/editor/EditorViewportTouch.cpp
+    )
+
+    target_include_directories(ruby PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/mobile
+        ${CMAKE_SOURCE_DIR}/src/mobile/android_jni
+        ${CMAKE_SOURCE_DIR}/src/ruby
+        ${CMAKE_SOURCE_DIR}/src/tools
+        ${CMAKE_SOURCE_DIR}/src/tools/ufbx
+        ${CMAKE_SOURCE_DIR}/src/platform
+        ${CMAKE_SOURCE_DIR}/src/stb
+        ${CMAKE_SOURCE_DIR}/src/lua
+        ${recaver_source}/engine
+        ${recaver_source}/thirdparty/boost
+        ${recaver_source}/thirdparty/protobuf/src
+    )
+
+    target_compile_definitions(ruby PRIVATE
+        SWORDIGO_NO_IMGUI
+        BATCH_CONVERTER_NO_UI
+        CAVER_MOBILE_EDITOR=1
+        RUBY_CAVER=1
+        RUBY_STUDIO_VERSION="${PROJECT_VERSION}"
+    )
+
+    target_link_libraries(ruby PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::Network
+        Qt6::Svg
+        ZLIB::ZLIB
+        GLESv2
+        GLESv1_CM
+        EGL
+        android
+        log
+        m
+    )
+else()
+
 add_executable(ruby_studio
     ${STUDIO_SOURCES}
     ${RUBY_SOURCES}
@@ -457,3 +551,5 @@ target_link_libraries(test_load_scene PRIVATE
     m
 )
 endif()
+
+endif() # NOT CMAKE_SYSTEM_NAME STREQUAL "Android"

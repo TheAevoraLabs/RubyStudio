@@ -1,0 +1,365 @@
+#pragma once
+
+// ============================================================================
+// ruby_quick_viewport.h — ReCaver-Native QQuickFramebufferObject Bridge
+//
+// Forwards QML touch, camera, selection, and scene lifecycle to
+// Caver::Editor::EditorSession and Caver::Editor::EditorViewportTouch.
+// All legacy manual OpenGL ES shaders and texture caches have been stripped.
+//
+// Attribution: Quantum Creeper / Aevora Labs
+// ============================================================================
+
+#include <QAbstractListModel>
+#include <QPointF>
+#include <QQuickFramebufferObject>
+#include <QRectF>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QVector>
+#include <QVector3D>
+
+#include <memory>
+#include <mutex>
+#include <vector>
+
+namespace Caver {
+namespace Editor {
+class EditorSession;
+class EditorViewportTouch;
+} // namespace Editor
+} // namespace Caver
+
+namespace ruby::android {
+
+struct SceneObjectItem {
+    QString name;
+    QString templateName;
+    bool hidden = false;
+};
+
+class RubyObjectListModel : public QAbstractListModel {
+    Q_OBJECT
+public:
+    enum Roles {
+        NameRole = Qt::UserRole + 1,
+        TemplateRole,
+        HiddenRole,
+        IndexRole
+    };
+
+    explicit RubyObjectListModel(QObject* parent = nullptr);
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void setObjects(QVector<SceneObjectItem> items);
+    void toggleHidden(int idx);
+
+private:
+    QVector<SceneObjectItem> m_objects;
+};
+
+class RubyQuickViewport : public QQuickFramebufferObject {
+    Q_OBJECT
+
+    Q_PROPERTY(int gizmoMode READ gizmoMode WRITE setGizmoMode NOTIFY gizmoModeChanged)
+    Q_PROPERTY(int selectedObject READ selectedObject WRITE selectObject NOTIFY selectedObjectChanged)
+    Q_PROPERTY(int objectCount READ objectCount NOTIFY sceneLoaded)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoStateChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoStateChanged)
+    Q_PROPERTY(QObject* objectListModel READ objectListModel CONSTANT)
+    Q_PROPERTY(bool dirty READ isDirty NOTIFY dirtyChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+    Q_PROPERTY(bool isModel READ isModel NOTIFY modelLoaded)
+    Q_PROPERTY(int meshCount READ meshCount NOTIFY modelLoaded)
+    Q_PROPERTY(int vertexCount READ vertexCount NOTIFY modelLoaded)
+    Q_PROPERTY(int triangleCount READ triangleCount NOTIFY modelLoaded)
+    Q_PROPERTY(QString modelName READ modelName NOTIFY modelLoaded)
+    Q_PROPERTY(int frameCount READ frameCount NOTIFY modelLoaded)
+    Q_PROPERTY(float frame READ frame WRITE setFrame NOTIFY frameChanged)
+    Q_PROPERTY(float modelRadius READ modelRadius NOTIFY modelLoaded)
+
+    Q_PROPERTY(bool isSceneLoading READ isSceneLoading NOTIFY isSceneLoadingChanged)
+    Q_PROPERTY(float loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
+    Q_PROPERTY(QString loadingStatus READ loadingStatus NOTIFY loadingStatusChanged)
+
+    // Camera & navigation properties
+    Q_PROPERTY(float cameraX READ cameraX NOTIFY cameraChanged)
+    Q_PROPERTY(float cameraY READ cameraY NOTIFY cameraChanged)
+    Q_PROPERTY(float cameraYaw READ cameraYaw NOTIFY cameraChanged)
+    Q_PROPERTY(bool isGameView READ isGameView NOTIFY cameraChanged)
+    Q_PROPERTY(float navStep READ navStep NOTIFY navStepChanged)
+
+    // Selected object transform properties
+    Q_PROPERTY(float selectedX READ selectedX NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedY READ selectedY NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedZ READ selectedZ NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedRot READ selectedRot NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedRotX READ selectedRotX NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedRotY READ selectedRotY NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedRotZ READ selectedRotZ NOTIFY selectedTransformChanged)
+    Q_PROPERTY(float selectedScale READ selectedScale NOTIFY selectedTransformChanged)
+
+    // Ground/Water mesh edit state properties (forwarded/stubbed cleanly for QML contract)
+    Q_PROPERTY(bool meshEditActive READ meshEditActive NOTIFY meshEditActiveChanged)
+    Q_PROPERTY(bool canMeshEdit READ canMeshEdit NOTIFY selectedObjectChanged)
+    Q_PROPERTY(int meshVertexCount READ meshVertexCount NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(int selectedMeshVertex READ selectedMeshVertex NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(float meshEditZ READ meshEditZ NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(bool hasGroundRelief READ hasGroundRelief NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(bool groundReliefStaged READ groundReliefStaged NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(int groundReliefSeed READ groundReliefSeed NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(QString groundGeneratorStatus READ groundGeneratorStatus NOTIFY meshEditVerticesChanged)
+
+    Q_PROPERTY(bool waterEditActive READ waterEditActive NOTIFY waterEditActiveChanged)
+    Q_PROPERTY(bool canWaterMeshEdit READ canWaterMeshEdit NOTIFY selectedObjectChanged)
+    Q_PROPERTY(bool isSelectedWater READ isSelectedWater NOTIFY selectedObjectChanged)
+    Q_PROPERTY(int waterVertexCount READ waterVertexCount NOTIFY waterEditVerticesChanged)
+    Q_PROPERTY(int selectedWaterVertex READ selectedWaterVertex NOTIFY waterEditVerticesChanged)
+    Q_PROPERTY(float waterEditWidth READ waterEditWidth NOTIFY waterEditVerticesChanged)
+    Q_PROPERTY(float waterEditHeight READ waterEditHeight NOTIFY waterEditVerticesChanged)
+    Q_PROPERTY(float selectedWaterDepth READ selectedWaterDepth NOTIFY selectedTransformChanged)
+
+public:
+    enum class TouchActionType { Begin, Move, End };
+    struct PendingTouch {
+        TouchActionType type;
+        int id;
+        float x;
+        float y;
+    };
+
+    explicit RubyQuickViewport(QQuickItem* parent = nullptr);
+    ~RubyQuickViewport() override;
+
+    static RubyQuickViewport* activeInstance();
+    QString filePath() const { return m_filePath; }
+
+    Renderer* createRenderer() const override;
+
+    int gizmoMode() const { return m_gizmoMode; }
+    void setGizmoMode(int mode);
+
+    int selectedObject() const { return m_selectedObject; }
+    int objectCount() const { return m_objectCount; }
+    bool canUndo() const { return false; }
+    bool canRedo() const { return false; }
+    QObject* objectListModel() { return &m_objectModel; }
+    bool isDirty() const { return m_dirty; }
+    QString lastError() const { return m_lastError; }
+
+    bool isModel() const { return m_hasModel; }
+    int meshCount() const { return 0; }
+    int vertexCount() const { return 0; }
+    int triangleCount() const { return 0; }
+    QString modelName() const { return m_modelName; }
+    int frameCount() const { return 0; }
+    float frame() const { return m_frame; }
+    void setFrame(float f);
+    float modelRadius() const { return 1.0f; }
+
+    bool isSceneLoading() const { return m_isSceneLoading; }
+    float loadingProgress() const { return m_loadingProgress; }
+    QString loadingStatus() const { return m_loadingStatus; }
+
+    float cameraX() const { return m_cameraPos.x(); }
+    float cameraY() const { return m_cameraPos.y(); }
+    float cameraYaw() const { return m_cameraYaw; }
+    bool isGameView() const { return m_isGameView; }
+    float navStep() const { return m_navStep; }
+
+    float selectedX() const { return m_selectedPos.x(); }
+    float selectedY() const { return m_selectedPos.y(); }
+    float selectedZ() const { return m_selectedPos.z(); }
+    float selectedRot() const { return m_selectedRot.z(); }
+    float selectedRotX() const { return m_selectedRot.x(); }
+    float selectedRotY() const { return m_selectedRot.y(); }
+    float selectedRotZ() const { return m_selectedRot.z(); }
+    float selectedScale() const { return m_selectedScale; }
+
+    bool meshEditActive() const { return m_meshEditActive; }
+    bool canMeshEdit() const { return false; }
+    int meshVertexCount() const { return 0; }
+    int selectedMeshVertex() const { return -1; }
+    float meshEditZ() const { return 0.0f; }
+    bool hasGroundRelief() const { return false; }
+    bool groundReliefStaged() const { return false; }
+    int groundReliefSeed() const { return 0; }
+    QString groundGeneratorStatus() const { return QString(); }
+
+    bool waterEditActive() const { return m_waterEditActive; }
+    bool canWaterMeshEdit() const { return false; }
+    bool isSelectedWater() const { return false; }
+    int waterVertexCount() const { return 0; }
+    int selectedWaterVertex() const { return -1; }
+    float waterEditWidth() const { return 0.0f; }
+    float waterEditHeight() const { return 0.0f; }
+    float selectedWaterDepth() const { return 0.0f; }
+
+    // Scene / model lifecycle
+    Q_INVOKABLE bool loadScene(const QString& path);
+    Q_INVOKABLE void loadSceneAsync(const QString& path);
+    Q_INVOKABLE bool loadModel(const QString& path);
+    Q_INVOKABLE bool saveScene();
+
+    // Selection & object manipulation
+    Q_INVOKABLE void selectObject(int index);
+    Q_INVOKABLE void deselectObject();
+    Q_INVOKABLE void focusObject(int index);
+    Q_INVOKABLE void deleteObject(int index);
+    Q_INVOKABLE void deleteCurrentObject();
+    Q_INVOKABLE void duplicateObject(int index);
+    Q_INVOKABLE void toggleObjectVisibility(int index);
+    Q_INVOKABLE QVariantMap getSelectedObjectData() const;
+
+    // Transform & gizmo actions (forwarded to EditorViewportTouch)
+    Q_INVOKABLE void nudgeSelectedCoord(float dx, float dy, float dz);
+    Q_INVOKABLE void dragSelected(float dx, float dy, float dz);
+    Q_INVOKABLE void finishDrag();
+    Q_INVOKABLE void rotateSelectedZ(float deltaDeg);
+    Q_INVOKABLE void rotateSelectedAxis(int axis, float deltaDeg);
+    Q_INVOKABLE void setSelectedRotationAngle(int axis, float deg);
+
+    // Camera controls (forwarded to EditorViewportTouch)
+    Q_INVOKABLE void panCamera(float dx, float dy);
+    Q_INVOKABLE void dollyCamera(float delta);
+    Q_INVOKABLE void resetCamera();
+    Q_INVOKABLE void frameScene();
+    Q_INVOKABLE void toggleCameraMode();
+    Q_INVOKABLE void setCameraPreset(int preset);
+    Q_INVOKABLE QVariantMap getCameraState() const;
+    Q_INVOKABLE void setCameraState(const QVariantMap& state);
+    Q_INVOKABLE void cycleNavStep();
+
+    // Object placement & undo/redo
+    Q_INVOKABLE bool placeCurrentObject(const QString& templatePath);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+
+    // Touch exclusion & HUD helpers
+    Q_INVOKABLE void addTouchExclusionRect(float x, float y, float w, float h);
+    Q_INVOKABLE void clearTouchExclusionRects();
+    Q_INVOKABLE void updateExclusionRects(const QVariantList& rects);
+
+    // Ground/Water mesh edit stubs (QML contract)
+    Q_INVOKABLE void beginMeshEdit();
+    Q_INVOKABLE void applyMeshEdit();
+    Q_INVOKABLE void discardMeshEdit();
+    Q_INVOKABLE void adjustMeshEditZ(float delta);
+    Q_INVOKABLE void insertMeshVertex();
+    Q_INVOKABLE void deleteMeshVertex();
+    Q_INVOKABLE void selectNextMeshVertex();
+    Q_INVOKABLE void selectPrevMeshVertex();
+    Q_INVOKABLE void refreshMeshEditPreview();
+    Q_INVOKABLE void clearGroundRelief();
+    Q_INVOKABLE void randomiseGroundRelief();
+
+    Q_INVOKABLE void beginWaterMeshEdit();
+    Q_INVOKABLE void applyWaterMeshEdit();
+    Q_INVOKABLE void discardWaterMeshEdit();
+    Q_INVOKABLE void adjustWaterWidth(float delta);
+    Q_INVOKABLE void adjustWaterHeight(float delta);
+    Q_INVOKABLE void adjustWaterZ(float delta);
+    Q_INVOKABLE void addWaterSheetBack();
+    Q_INVOKABLE void removeWaterSheetBack();
+    Q_INVOKABLE void resetWaterEditToRect();
+    Q_INVOKABLE void selectNextWaterVertex();
+    Q_INVOKABLE void selectPrevWaterVertex();
+
+    // Shader/look preset bridge (QML MeshStyleBar contract)
+    Q_INVOKABLE bool zypherActive() const { return false; }
+    Q_INVOKABLE QVariantMap getZypherLook() const { return {}; }
+    Q_INVOKABLE void setZypherLook(const QVariantMap&) {}
+
+    // Render-thread synchronization helpers (called by Renderer::synchronize)
+    std::vector<PendingTouch> takePendingTouches();
+    void takeCameraDeltas(float& panX, float& panY, float& dolly,
+                          float& nudgeX, float& nudgeY, float& nudgeZ);
+    bool takePendingSceneLoad(QString& outPath, QString& outResDir);
+    bool takePendingSelection(int& outIndex);
+    void applyRenderState(int objectCount, int selection,
+                          const QVector3D& selPos, float selRot, float selScale,
+                          QVector<SceneObjectItem> items);
+
+signals:
+    void gizmoModeChanged();
+    void selectedObjectChanged();
+    void sceneLoaded();
+    void modelLoaded();
+    void undoStateChanged();
+    void dirtyChanged();
+    void lastErrorChanged();
+    void frameChanged();
+    void isSceneLoadingChanged();
+    void loadingProgressChanged();
+    void loadingStatusChanged();
+    void cameraChanged();
+    void navStepChanged();
+    void selectedTransformChanged();
+    void meshEditActiveChanged();
+    void meshEditVerticesChanged();
+    void waterEditActiveChanged();
+    void waterEditVerticesChanged();
+
+protected:
+    void touchEvent(QTouchEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+
+private:
+    bool isPointExcluded(const QPointF& pt) const;
+
+    static RubyQuickViewport* s_activeInstance;
+
+    mutable std::mutex m_mutex;
+    std::vector<PendingTouch> m_pendingTouches;
+    float m_pendingPanX = 0.0f;
+    float m_pendingPanY = 0.0f;
+    float m_pendingDolly = 0.0f;
+    float m_pendingNudgeX = 0.0f;
+    float m_pendingNudgeY = 0.0f;
+    float m_pendingNudgeZ = 0.0f;
+
+    bool m_hasPendingSceneLoad = false;
+    QString m_pendingScenePath;
+    QString m_pendingResDir;
+
+    bool m_hasPendingSelection = false;
+    int m_pendingSelection = -1;
+
+    QString m_filePath;
+    QString m_lastError;
+    QString m_modelName;
+    QString m_loadingStatus;
+    int m_gizmoMode = 0;
+    int m_selectedObject = -1;
+    int m_objectCount = 0;
+    bool m_dirty = false;
+    bool m_hasModel = false;
+    bool m_isSceneLoading = false;
+    float m_loadingProgress = 0.0f;
+    float m_frame = 0.0f;
+
+    QVector3D m_cameraPos{0.0f, 0.0f, 0.0f};
+    float m_cameraYaw = 20.0f;
+    bool m_isGameView = false;
+    float m_navStep = 1.0f;
+
+    QVector3D m_selectedPos{0.0f, 0.0f, 0.0f};
+    QVector3D m_selectedRot{0.0f, 0.0f, 0.0f};
+    float m_selectedScale = 1.0f;
+
+    bool m_meshEditActive = false;
+    bool m_waterEditActive = false;
+    bool m_mouseDragging = false;
+
+    QVector<QRectF> m_exclusionRects;
+    RubyObjectListModel m_objectModel;
+};
+
+} // namespace ruby::android
