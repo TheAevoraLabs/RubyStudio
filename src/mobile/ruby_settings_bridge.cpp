@@ -140,23 +140,17 @@ void RubySettingsBridge::setGroundGenerator(const QString& id) {
 }
 
 QString RubySettingsBridge::runtimePlugin() const {
-    QSettings s;
-    QString id = s.value(QStringLiteral("ruby_mobile/runtime_plugin"), QStringLiteral("none")).toString().trimmed().toLower();
-    if (id != QLatin1String("none") && id != QLatin1String("luajit") && id != QLatin1String("swdbg")) {
-        return QStringLiteral("none");
-    }
-    return id;
+    // Temporarily disabled during ReCaver migration; always return "none"
+    // so QML bindings remain intact without loading legacy GlossHook plugins.
+    return QStringLiteral("none");
 }
 
-void RubySettingsBridge::setRuntimePlugin(const QString& id) {
-    QString norm = id.trimmed().toLower();
-    if (norm != QLatin1String("none") && norm != QLatin1String("luajit") && norm != QLatin1String("swdbg")) {
-        norm = QStringLiteral("none");
-    }
+void RubySettingsBridge::setRuntimePlugin(const QString& /*id*/) {
+    // Temporarily disabled during ReCaver migration.
     QSettings s;
-    if (runtimePlugin() != norm) {
-        s.setValue(QStringLiteral("ruby_mobile/runtime_plugin"), norm);
-        emit runtimePluginChanged(norm);
+    if (s.value(QStringLiteral("ruby_mobile/runtime_plugin")).toString() != QLatin1String("none")) {
+        s.setValue(QStringLiteral("ruby_mobile/runtime_plugin"), QStringLiteral("none"));
+        emit runtimePluginChanged(QStringLiteral("none"));
     }
 }
 

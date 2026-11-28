@@ -435,34 +435,16 @@ Item {
                 label: qsTr("Runtime Plugins (Mod Loader)")
                 accentIcon: "chip"
 
-                SettingRow {
-                    title: qsTr("Active Game Plugin")
-                    description: qsTr("Select runtime mod library loaded into the engine")
-                    leadingIcon: "terminal"
-                    choiceOptions: [
-                        { value: "none", label: qsTr("Vanilla (Off)") },
-                        { value: "luajit", label: qsTr("LuaJIT CLI") },
-                        { value: "swdbg", label: qsTr("SwDbg") }
-                    ]
-                    choiceValue: (typeof rubySettings !== "undefined" && rubySettings)
-                                 ? rubySettings.runtimePlugin : "none"
-                    onChoiceSelected: (value) => {
-                        if (typeof rubySettings !== "undefined" && rubySettings) {
-                            rubySettings.runtimePlugin = value
-                        }
-                    }
-                }
-
                 Rectangle {
                     width: parent.width
-                    implicitHeight: pluginInfoCol.implicitHeight + Theme.dp(Theme.spacingMd) * 2
+                    implicitHeight: pluginNoticeCol.implicitHeight + Theme.dp(Theme.spacingMd) * 2
                     radius: Theme.radiusSm
-                    color: Theme.surface2
+                    color: Theme.alpha(Theme.colorWarning, 0.12)
                     border.width: 1
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.alpha(Theme.colorWarning, 0.35)
 
                     Column {
-                        id: pluginInfoCol
+                        id: pluginNoticeCol
                         anchors.fill: parent
                         anchors.margins: Theme.dp(Theme.spacingMd)
                         spacing: Theme.dp(Theme.spacingXs)
@@ -470,40 +452,19 @@ Item {
                         Row {
                             spacing: Theme.dp(Theme.spacingSm)
                             Icon {
-                                name: ((typeof rubySettings !== "undefined" && rubySettings ? rubySettings.runtimePlugin : "none") === "none") ? "check" : "terminal"
+                                name: "info"
                                 size: Theme.dp(16)
-                                color: Theme.accentInk
+                                color: Theme.colorWarning
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
-                                text: {
-                                    var p = (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.runtimePlugin : "none"
-                                    if (p === "luajit") return qsTr("LuaJIT CLI v0.60 (SRE13 Developer Console)")
-                                    if (p === "swdbg") return qsTr("SwDbg v0.8.0 (Live Debug Overlay & Telemetry)")
-                                    return qsTr("Vanilla Engine (Default)")
-                                }
+                                text: qsTr("WILL BE ADDED SOON, REMOVED COZ OF RECAVER MIGRATION")
                                 font.pixelSize: Theme.dp(Theme.fontSm)
-                                font.weight: Font.DemiBold
-                                color: Theme.textPrimary
+                                font.weight: Font.Bold
+                                color: Theme.colorWarning
                                 anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        Text {
-                            width: parent.width
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: Theme.dp(Theme.fontXs)
-                            lineHeight: 1.25
-                            color: Theme.textSecondary
-                            text: {
-                                var p = (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.runtimePlugin : "none"
-                                if (p === "luajit") {
-                                    return qsTr("Replaces Swordigo's built-in Lua 5.1 with pure ARM64 LuaJIT 2.1 across the entire game engine. Adds an interactive SRE13 developer terminal overlay (>_ CLI) with live memory object tracking, FFI structs, and a background TCP Telnet console server on port 1337.")
-                                }
-                                if (p === "swdbg") {
-                                    return qsTr("Native developer debug overlay and mod menu. Features egui-rendered tabs, real-time FPS/frametime telemetry, hero HP/mana manipulation, game speed toggles, in-process log buffer capture, and OpenGL ES fixed-function rendering.")
-                                }
-                                return qsTr("No mod library is injected into the game process. Swordigo runs purely vanilla with standard Lua 5.1 and official game state.")
+                                wrapMode: Text.WordWrap
+                                width: pluginNoticeCol.width - Theme.dp(16) - Theme.dp(Theme.spacingSm)
                             }
                         }
                     }

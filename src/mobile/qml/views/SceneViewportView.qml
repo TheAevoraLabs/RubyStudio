@@ -262,6 +262,7 @@ Item {
         }
 
         onSceneSaved: (path) => root.showToast(qsTr("Saved %1").arg(root.sceneName), false)
+        onSimulationStateChanged: updateExclusionTimer.restart()
         onLastErrorChanged: {
             if (viewportItem.lastError.length > 0)
                 root.showToast(viewportItem.lastError, true)
@@ -2698,7 +2699,7 @@ Item {
             onDollyRequested: (fwd, strafe) => viewportItem.dollyCamera(fwd, strafe)
         }
 
-        // Center Floating Gizmo Mode Pill (Small, icons only)
+        // Center Floating Gizmo Mode & Simulation Pill (Small, icons only)
         GlassmorphicOverlay {
             id: centerGizmoBar
             anchors.horizontalCenter: parent.horizontalCenter
@@ -2707,6 +2708,7 @@ Item {
             height: Theme.dp(36)
             width: gizmoRow.implicitWidth + Theme.dp(12)
             visible: !root.inAnyMeshEdit
+            onWidthChanged: updateExclusionTimer.restart()
 
             Row {
                 id: gizmoRow
@@ -2743,6 +2745,85 @@ Item {
                                     screenOrientation.vibrateTouch(15)
                                 viewportItem.gizmoMode = modelData.mode
                             }
+                        }
+                    }
+                }
+
+                // Divider before Play Screen simulation controls
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !root.isModel
+                    width: 1
+                    height: Theme.dp(20)
+                    color: Theme.borderSubtle
+                }
+
+                // Play Screen: icon-only Play / Pause simulation toggle
+                Rectangle {
+                    id: playScreenButton
+                    visible: !root.isModel
+                    width: Theme.dp(36)
+                    height: Theme.dp(28)
+                    radius: Theme.radiusSm
+                    color: viewportItem.isPlaying
+                           ? Theme.alpha(Theme.colorSuccess, 0.25)
+                           : (viewportItem.isSimulating
+                              ? Theme.alpha(Theme.colorWarning, 0.25)
+                              : Theme.alpha(Theme.surface2, 0.65))
+                    border.color: viewportItem.isPlaying
+                                  ? Theme.colorSuccess
+                                  : (viewportItem.isSimulating
+                                     ? Theme.colorWarning
+                                     : Theme.borderSubtle)
+                    border.width: 1
+
+                    Icon {
+                        anchors.centerIn: parent
+                        name: viewportItem.isPlaying ? "pause" : "play"
+                        filled: !viewportItem.isPlaying
+                        size: Theme.dp(15)
+                        color: viewportItem.isPlaying
+                               ? Theme.colorSuccess
+                               : (viewportItem.isSimulating
+                                  ? Theme.colorWarning
+                                  : Theme.textMuted)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (typeof screenOrientation !== "undefined" && screenOrientation)
+                                screenOrientation.vibrateTouch(15)
+                            viewportItem.togglePlay()
+                        }
+                    }
+                }
+
+                // Stop simulation button (visible only while simulating)
+                Rectangle {
+                    id: stopScreenButton
+                    visible: !root.isModel && viewportItem.isSimulating
+                    width: Theme.dp(36)
+                    height: Theme.dp(28)
+                    radius: Theme.radiusSm
+                    color: Theme.alpha(Theme.colorError, 0.25)
+                    border.color: Theme.colorErrorBright
+                    border.width: 1
+
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "stop"
+                        filled: true
+                        size: Theme.dp(14)
+                        color: Theme.colorErrorBright
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (typeof screenOrientation !== "undefined" && screenOrientation)
+                                screenOrientation.vibrateTouch(15)
+                            viewportItem.stop()
                         }
                     }
                 }

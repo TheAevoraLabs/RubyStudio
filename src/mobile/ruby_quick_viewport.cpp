@@ -1,6 +1,10 @@
 // ============================================================================
 // ruby_quick_viewport.cpp — ReCaver-Native QQuickFramebufferObject Bridge
 //
+// Mobile (CAVER_MOBILE_EDITOR / Q_OS_ANDROID): uses EditorViewportTouch
+// (GLES 1.1 offscreen FBO bridged into Qt6 ES 2/3 QQuickFramebufferObject).
+// Desktop (CAVER_DESKTOP_EXPERIMENTAL): uses GL 3.3 via RecaverViewport.
+//
 // Attribution: Quantum Creeper / Aevora Labs
 // ============================================================================
 
@@ -16,9 +20,13 @@
 #include <QQuickWindow>
 #include <QTouchEvent>
 
+#if defined(CAVER_MOBILE_EDITOR) || defined(Q_OS_ANDROID)
+#ifndef BOOST_NO_AUTO_PTR
+#define BOOST_NO_AUTO_PTR
+#endif
 #include "caver/editor/EditorSession.h"
 #include "caver/editor/EditorViewportTouch.h"
-#include "caver/scene/SceneObject.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -76,6 +84,21 @@ void RubyObjectListModel::toggleHidden(int idx) {
 // RubyQuickViewportRenderer (lives on Qt Render Thread)
 // ---------------------------------------------------------------------------
 
+#if defined(CAVER_MOBILE_EDITOR) || defined(Q_OS_ANDROID)
+namespace {
+
+Caver::Editor::GizmoMode mapGizmoMode(int qmlMode) {
+    switch (qmlMode) {
+    case 2:  return Caver::Editor::GizmoMode::Rotate;
+    case 3:  return Caver::Editor::GizmoMode::Scale;
+    case 0:
+    case 1:
+    default: return Caver::Editor::GizmoMode::Translate;
+    }
+}
+
+} // namespace
+
 class RubyQuickViewportRenderer final : public QQuickFramebufferObject::Renderer {
 public:
     RubyQuickViewportRenderer()
@@ -103,23 +126,99 @@ public:
             m_initialized = m_viewport->Initialize();
         }
 
-        // 1. Pending scene load
-        QString scenePath, resDir;
-        if (vp->takePendingSceneLoad(scenePath, resDir)) {
-            m_session->SetResourcesDirectory(resDir.toStdString());
-            m_session->OpenScene(scenePath.toStdString());
-            m_sceneDirtyModel = true;
+        const auto pending = vp->takePendingState();
+        QString errorMsg;
+        QString savedPath;
+
+        // 1. Scene load
+        if (pending.hasSceneLoad) {
+            if (!m_viewport->LoadScene(pending.scenePath.toStdString(),
+                                       pending.resDir.toStdString())) {
+                errorMsg = QStringLiteral("Failed to load scene: %1").arg(pending.scenePath);
+            } else {
+                m_sceneDirtyModel = true;
+            }
         }
 
-        // 2. Pending selection from QML
-        int selIdx = -1;
-        if (vp->takePendingSelection(selIdx)) {
-            m_viewport->SetSelection(selIdx);
+        // 2. Scene save
+        if (pending.hasSaveScene && !pending.savePath.isEmpty()) {
+            if (!m_viewport->SaveScene(pending.savePath.toStdString())) {
+                errorMsg = QStringLiteral("Failed to save scene: %1").arg(pending.savePath);
+            } else {
+                savedPath = pending.savePath;
+            }
         }
 
-        // 3. Pending touch events
-        auto touches = vp->takePendingTouches();
-        for (const auto& t : touches) {
+        // 3. Gizmo mode & selection
+        if (pending.hasGizmoMode) {
+            m_viewport->SetGizmoMode(mapGizmoMode(pending.gizmoMode));
+        }
+        if (pending.hasSelection) {
+            m_viewport->SetSelection(pending.selection);
+        }
+
+        // 4. Simulation playback
+        switch (pending.simAction) {
+        case RubyQuickViewport::SimAction::Play:
+            if (!m_viewport->Play()) {
+                errorMsg = QStringLiteral("Could not start scene simulation.");
+            }
+            break;
+        case RubyQuickViewport::SimAction::Pause:
+            m_viewport->Pause();
+            break;
+        case RubyQuickViewport::SimAction::Stop:
+            m_viewport->Stop();
+            break;
+        case RubyQuickViewport::SimAction::None:
+            break;
+        }
+
+        // 5. Undo / Redo
+        switch (pending.undoAction) {
+        case RubyQuickViewport::UndoAction::Undo:
+            m_viewport->Undo();
+            break;
+        case RubyQuickViewport::UndoAction::Redo:
+            m_viewport->Redo();
+            break;
+        case RubyQuickViewport::UndoAction::None:
+            break;
+        }
+
+        // 6. Camera commands
+        switch (pending.cameraCmd) {
+        case RubyQuickViewport::CameraCommandType::Reset:
+            m_viewport->ResetCamera();
+            break;
+        case RubyQuickViewport::CameraCommandType::Frame:
+            m_viewport->FrameScene();
+            break;
+        case RubyQuickViewport::CameraCommandType::FocusObject:
+            m_viewport->FocusObject(pending.focusIndex);
+            break;
+        case RubyQuickViewport::CameraCommandType::SetGameView:
+            m_viewport->SetGameView(pending.targetGameView);
+            break;
+        case RubyQuickViewport::CameraCommandType::SetPreset:
+        case RubyQuickViewport::CameraCommandType::SetState: {
+            Caver::Editor::CameraState st = m_viewport->GetCameraState();
+            st.pivot.x = pending.camPivot.x();
+            st.pivot.y = pending.camPivot.y();
+            st.pivot.z = pending.camPivot.z();
+            st.yawDeg = pending.camYaw;
+            st.pitchDeg = pending.camPitch;
+            st.distance = pending.camDistance;
+            st.gameView = pending.targetGameView;
+            m_viewport->SetCameraState(st);
+            break;
+        }
+        case RubyQuickViewport::CameraCommandType::None:
+            break;
+        }
+
+        // 7. Touch events
+        for (const auto& t : pending.touches) {
             switch (t.type) {
             case RubyQuickViewport::TouchActionType::Begin:
                 m_viewport->TouchBegin(t.id, t.x, t.y);
@@ -133,52 +232,79 @@ public:
             }
         }
 
-        // 4. Pending camera / nudge deltas
-        float panX = 0.0f, panY = 0.0f, dolly = 0.0f;
-        float nudgeX = 0.0f, nudgeY = 0.0f, nudgeZ = 0.0f;
-        vp->takeCameraDeltas(panX, panY, dolly, nudgeX, nudgeY, nudgeZ);
-        if (panX != 0.0f || panY != 0.0f) m_viewport->PanCamera(panX, panY);
-        if (dolly != 0.0f)                m_viewport->DollyCamera(dolly);
-        if (nudgeX != 0.0f || nudgeY != 0.0f || nudgeZ != 0.0f) {
-            m_viewport->NudgeSelected(nudgeX, nudgeY, nudgeZ);
+        // 8. Camera & transform deltas
+        if (pending.panX != 0.0f || pending.panY != 0.0f) {
+            m_viewport->PanCamera(pending.panX, pending.panY);
+        }
+        if (pending.orbitYaw != 0.0f || pending.orbitPitch != 0.0f) {
+            m_viewport->OrbitCamera(pending.orbitYaw, pending.orbitPitch);
+        }
+        if (pending.dolly != 0.0f) {
+            m_viewport->DollyCamera(pending.dolly);
         }
 
-        // 5. Sync state back to GUI item
-        const int count = static_cast<int>(m_session->ObjectCount());
+        if (pending.beginDrag) {
+            m_viewport->BeginTransformEdit();
+        }
+        if (pending.nudgeX != 0.0f || pending.nudgeY != 0.0f || pending.nudgeZ != 0.0f) {
+            m_viewport->NudgeSelected(pending.nudgeX, pending.nudgeY, pending.nudgeZ);
+        }
+        if (pending.rotX != 0.0f || pending.rotY != 0.0f || pending.rotZ != 0.0f) {
+            m_viewport->RotateSelected(pending.rotX, pending.rotY, pending.rotZ);
+        }
+        if (pending.hasSetRotAngle) {
+            Caver::Editor::ObjectTransform xf;
+            if (m_viewport->GetSelectedTransform(&xf)) {
+                m_viewport->BeginTransformEdit();
+                xf.rotation = pending.setRotDeg;
+                m_viewport->SetSelectedTransform(xf);
+                m_viewport->EndTransformEdit();
+            }
+        }
+        if (pending.endDrag) {
+            m_viewport->EndTransformEdit();
+        }
+
+        // 9. Sync state back to GUI item
+        const int count = static_cast<int>(m_viewport->ObjectCount());
         const int curSel = m_viewport->Selection();
         QVector3D selPos(0.0f, 0.0f, 0.0f);
         float selRot = 0.0f;
         float selScale = 1.0f;
 
-        if (curSel >= 0 && curSel < count) {
-            auto handle = m_session->ObjectAt(static_cast<std::size_t>(curSel));
-            Caver::Editor::ObjectTransform xf;
-            if (m_session->GetObjectTransform(handle, &xf)) {
-                selPos = QVector3D(xf.position.x, xf.position.y, xf.position.z);
-                selRot = xf.rotation;
-                selScale = xf.scale;
-            }
+        Caver::Editor::ObjectTransform xf;
+        if (curSel >= 0 && m_viewport->GetSelectedTransform(&xf)) {
+            selPos = QVector3D(xf.position.x, xf.position.y, xf.position.z);
+            selRot = xf.rotation;
+            selScale = xf.scale;
         }
+
+        const auto camState = m_viewport->GetCameraState();
+        const QVector3D camPos(camState.pivot.x, camState.pivot.y, camState.pivot.z);
 
         QVector<SceneObjectItem> items;
         if (m_sceneDirtyModel) {
             items.reserve(count);
             for (int i = 0; i < count; ++i) {
-                auto handle = m_session->ObjectAt(static_cast<std::size_t>(i));
                 SceneObjectItem entry;
-                if (auto* obj = m_session->FindObject(handle)) {
-                    entry.name = QString::fromStdString(obj->m_name);
-                    entry.templateName = QString::fromStdString(
-                        m_session->TemplateLibraryPath(handle));
-                } else {
-                    entry.name = QStringLiteral("Object %1").arg(i);
-                }
+                const std::string name = m_viewport->ObjectName(i);
+                entry.name = name.empty()
+                    ? QStringLiteral("Object %1").arg(i)
+                    : QString::fromStdString(name);
+                entry.templateName = QString::fromStdString(
+                    m_viewport->ObjectTemplatePath(i));
                 items.push_back(entry);
             }
             m_sceneDirtyModel = false;
         }
 
-        vp->applyRenderState(count, curSel, selPos, selRot, selScale, std::move(items));
+        vp->applyRenderState(
+            count, curSel, selPos, selRot, selScale,
+            camPos, camState.yawDeg, camState.pitchDeg, camState.distance,
+            m_viewport->IsGameView(),
+            m_viewport->CanUndo(), m_viewport->CanRedo(), m_viewport->IsDirty(),
+            m_viewport->IsPlaying(), m_viewport->IsSimulating(),
+            std::move(items), errorMsg, savedPath);
     }
 
     void render() override {
@@ -195,7 +321,7 @@ public:
         m_viewport->Resize(sz.width(), sz.height());
         m_viewport->Render(static_cast<unsigned int>(fboId), dt);
 
-        update(); // continuous render for inertia & simulation
+        update();
     }
 
 private:
@@ -205,6 +331,17 @@ private:
     bool m_initialized = false;
     bool m_sceneDirtyModel = false;
 };
+#else
+// Desktop builds use RecaverViewport (OpenGL 3.3). Provide a minimal no-op
+// renderer if RubyQuickViewport is ever instantiated outside Android.
+class RubyQuickViewportRenderer final : public QQuickFramebufferObject::Renderer {
+public:
+    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override {
+        return new QOpenGLFramebufferObject(size);
+    }
+    void render() override {}
+};
+#endif // CAVER_MOBILE_EDITOR || Q_OS_ANDROID
 
 // ---------------------------------------------------------------------------
 // RubyQuickViewport
@@ -237,9 +374,22 @@ QQuickFramebufferObject::Renderer* RubyQuickViewport::createRenderer() const {
 }
 
 void RubyQuickViewport::setGizmoMode(int mode) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.hasGizmoMode = true;
+        m_pending.gizmoMode = mode;
+    }
     if (m_gizmoMode != mode) {
         m_gizmoMode = mode;
         emit gizmoModeChanged();
+    }
+    update();
+}
+
+void RubyQuickViewport::setHoldToSelect(bool hold) {
+    if (m_holdToSelect != hold) {
+        m_holdToSelect = hold;
+        emit holdToSelectChanged();
     }
 }
 
@@ -259,7 +409,6 @@ bool RubyQuickViewport::loadScene(const QString& path) {
         return false;
     }
 
-    // Walk up to find the project resources directory (contains .scene / objects / etc.)
     QDir dir = fi.dir();
     if (dir.dirName().compare(QStringLiteral("scenes"), Qt::CaseInsensitive) == 0) {
         dir.cdUp();
@@ -267,9 +416,9 @@ bool RubyQuickViewport::loadScene(const QString& path) {
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingScenePath = path;
-        m_pendingResDir = dir.absolutePath();
-        m_hasPendingSceneLoad = true;
+        m_pending.scenePath = path;
+        m_pending.resDir = dir.absolutePath();
+        m_pending.hasSceneLoad = true;
     }
 
     m_filePath = path;
@@ -300,17 +449,61 @@ bool RubyQuickViewport::loadModel(const QString& path) {
 }
 
 bool RubyQuickViewport::saveScene() {
-    // Saving is handled through EditorSession on the project workspace.
-    m_dirty = false;
-    emit dirtyChanged();
+    if (m_filePath.isEmpty()) return false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.hasSaveScene = true;
+        m_pending.savePath = m_filePath;
+    }
+    update();
     return true;
+}
+
+bool RubyQuickViewport::play() {
+    if (m_filePath.isEmpty()) return false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.simAction = SimAction::Play;
+    }
+    update();
+    return true;
+}
+
+void RubyQuickViewport::pause() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.simAction = SimAction::Pause;
+    }
+    update();
+}
+
+bool RubyQuickViewport::stop() {
+    if (m_filePath.isEmpty()) return false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.simAction = SimAction::Stop;
+    }
+    update();
+    return true;
+}
+
+void RubyQuickViewport::togglePlay() {
+    if (m_isPlaying) {
+        pause();
+    } else {
+        play();
+    }
+}
+
+void RubyQuickViewport::setGameControl(int /*button*/, bool /*pressed*/) {
+    // Forwarded during simulation if on-screen virtual game controls are added.
 }
 
 void RubyQuickViewport::selectObject(int index) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingSelection = index;
-        m_hasPendingSelection = true;
+        m_pending.selection = index;
+        m_pending.hasSelection = true;
     }
     if (m_selectedObject != index) {
         m_selectedObject = index;
@@ -324,7 +517,16 @@ void RubyQuickViewport::deselectObject() {
 }
 
 void RubyQuickViewport::focusObject(int index) {
-    selectObject(index);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.cameraCmd = CameraCommandType::FocusObject;
+        m_pending.focusIndex = index;
+    }
+    if (m_selectedObject != index) {
+        m_selectedObject = index;
+        emit selectedObjectChanged();
+    }
+    update();
 }
 
 void RubyQuickViewport::deleteObject(int) {}
@@ -347,96 +549,201 @@ QVariantMap RubyQuickViewport::getSelectedObjectData() const {
     return map;
 }
 
-void RubyQuickViewport::nudgeSelectedCoord(float dx, float dy, float dz) {
+void RubyQuickViewport::nudgeSelectedCoord(int axis, float delta) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingNudgeX += dx;
-        m_pendingNudgeY += dy;
-        m_pendingNudgeZ += dz;
+        if (axis == 0)      m_pending.nudgeX += delta;
+        else if (axis == 1) m_pending.nudgeY += delta;
+        else if (axis == 2) m_pending.nudgeZ += delta;
     }
-    m_dirty = true;
-    emit dirtyChanged();
     update();
 }
 
 void RubyQuickViewport::dragSelected(float dx, float dy, float dz) {
-    nudgeSelectedCoord(dx, dy, dz);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_inDragEdit) {
+            m_pending.beginDrag = true;
+            m_inDragEdit = true;
+        }
+        m_pending.nudgeX += dx;
+        m_pending.nudgeY += dy;
+        m_pending.nudgeZ += dz;
+    }
+    update();
 }
 
-void RubyQuickViewport::finishDrag() {}
-void RubyQuickViewport::rotateSelectedZ(float) {}
-void RubyQuickViewport::rotateSelectedAxis(int, float) {}
-void RubyQuickViewport::setSelectedRotationAngle(int, float) {}
+void RubyQuickViewport::finishDrag() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_inDragEdit) {
+            m_pending.endDrag = true;
+            m_inDragEdit = false;
+        }
+    }
+    update();
+}
+
+void RubyQuickViewport::rotateSelectedZ(float deltaDeg) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_selectedObject >= 0) {
+        m_pending.rotZ += deltaDeg;
+    } else {
+        m_pending.orbitYaw += deltaDeg;
+    }
+    update();
+}
+
+void RubyQuickViewport::rotateSelectedAxis(int axis, float deltaDeg) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (axis == 0)      m_pending.rotX += deltaDeg;
+        else if (axis == 1) m_pending.rotY += deltaDeg;
+        else                m_pending.rotZ += deltaDeg;
+    }
+    update();
+}
+
+void RubyQuickViewport::setSelectedRotationAngle(int axis, float deg) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.hasSetRotAngle = true;
+        m_pending.setRotAxis = axis;
+        m_pending.setRotDeg = deg;
+    }
+    update();
+}
 
 void RubyQuickViewport::panCamera(float dx, float dy) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingPanX += dx;
-        m_pendingPanY += dy;
+        m_pending.panX += dx;
+        m_pending.panY += dy;
     }
-    m_cameraPos.setX(m_cameraPos.x() + dx);
-    m_cameraPos.setY(m_cameraPos.y() + dy);
-    emit cameraChanged();
     update();
 }
 
-void RubyQuickViewport::dollyCamera(float delta) {
+void RubyQuickViewport::dollyCamera(float forward, float strafe) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingDolly += delta;
+        m_pending.dolly += forward;
+        m_pending.panX += strafe;
     }
-    emit cameraChanged();
     update();
 }
 
 void RubyQuickViewport::resetCamera() {
-    m_cameraPos = QVector3D(0.0f, 0.0f, 0.0f);
-    m_cameraYaw = 20.0f;
-    emit cameraChanged();
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.cameraCmd = CameraCommandType::Reset;
+    }
     update();
 }
 
 void RubyQuickViewport::frameScene() {
-    resetCamera();
-}
-
-void RubyQuickViewport::toggleCameraMode() {
-    m_isGameView = !m_isGameView;
-    emit cameraChanged();
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.cameraCmd = CameraCommandType::Frame;
+    }
     update();
 }
 
-void RubyQuickViewport::setCameraPreset(int) {
-    resetCamera();
+void RubyQuickViewport::toggleCameraMode() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.cameraCmd = CameraCommandType::SetGameView;
+        m_pending.targetGameView = !m_isGameView;
+    }
+    update();
+}
+
+void RubyQuickViewport::setCameraPreset(const QString& preset) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_pending.cameraCmd = CameraCommandType::SetPreset;
+    m_pending.camPivot = m_cameraPos;
+    m_pending.camDistance = m_cameraDistance;
+    m_pending.targetGameView = m_isGameView;
+
+    if (preset == QLatin1String("top")) {
+        m_pending.camYaw = 0.0f;
+        m_pending.camPitch = -89.0f;
+    } else if (preset == QLatin1String("side") || preset == QLatin1String("right")) {
+        m_pending.camYaw = 90.0f;
+        m_pending.camPitch = 0.0f;
+    } else if (preset == QLatin1String("iso")) {
+        m_pending.camYaw = 35.0f;
+        m_pending.camPitch = -25.0f;
+    } else {
+        // "front" / default
+        m_pending.camYaw = 0.0f;
+        m_pending.camPitch = 0.0f;
+    }
+    update();
 }
 
 QVariantMap RubyQuickViewport::getCameraState() const {
     QVariantMap s;
     s[QStringLiteral("x")] = m_cameraPos.x();
     s[QStringLiteral("y")] = m_cameraPos.y();
+    s[QStringLiteral("z")] = m_cameraPos.z();
     s[QStringLiteral("yaw")] = m_cameraYaw;
+    s[QStringLiteral("pitch")] = m_cameraPitch;
+    s[QStringLiteral("distance")] = m_cameraDistance;
+    s[QStringLiteral("gameView")] = m_isGameView;
     return s;
 }
 
 void RubyQuickViewport::setCameraState(const QVariantMap& state) {
-    m_cameraPos.setX(state.value(QStringLiteral("x"), 0.0f).toFloat());
-    m_cameraPos.setY(state.value(QStringLiteral("y"), 0.0f).toFloat());
-    m_cameraYaw = state.value(QStringLiteral("yaw"), 20.0f).toFloat();
-    emit cameraChanged();
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.cameraCmd = CameraCommandType::SetState;
+        m_pending.camPivot = QVector3D(
+            state.value(QStringLiteral("x"), m_cameraPos.x()).toFloat(),
+            state.value(QStringLiteral("y"), m_cameraPos.y()).toFloat(),
+            state.value(QStringLiteral("z"), m_cameraPos.z()).toFloat());
+        m_pending.camYaw = state.value(QStringLiteral("yaw"), m_cameraYaw).toFloat();
+        m_pending.camPitch = state.value(QStringLiteral("pitch"), m_cameraPitch).toFloat();
+        m_pending.camDistance = state.value(QStringLiteral("distance"), m_cameraDistance).toFloat();
+        m_pending.targetGameView = state.value(QStringLiteral("gameView"), m_isGameView).toBool();
+    }
     update();
 }
 
-void RubyQuickViewport::cycleNavStep() {
-    if (m_navStep < 0.5f)      m_navStep = 1.0f;
-    else if (m_navStep < 2.0f) m_navStep = 5.0f;
-    else if (m_navStep < 8.0f) m_navStep = 10.0f;
-    else                       m_navStep = 0.25f;
+void RubyQuickViewport::cycleNavStep(int dir) {
+    static constexpr float kSteps[] = { 0.25f, 1.0f, 5.0f, 10.0f };
+    static constexpr int kCount = sizeof(kSteps) / sizeof(kSteps[0]);
+    int cur = 1;
+    float bestDist = 1e9f;
+    for (int i = 0; i < kCount; ++i) {
+        const float d = std::fabs(m_navStep - kSteps[i]);
+        if (d < bestDist) {
+            bestDist = d;
+            cur = i;
+        }
+    }
+    const int step = (dir < 0) ? -1 : 1;
+    cur = (cur + step + kCount) % kCount;
+    m_navStep = kSteps[cur];
     emit navStepChanged();
 }
 
 bool RubyQuickViewport::placeCurrentObject(const QString&) { return false; }
-void RubyQuickViewport::undo() {}
-void RubyQuickViewport::redo() {}
+
+void RubyQuickViewport::undo() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.undoAction = UndoAction::Undo;
+    }
+    update();
+}
+
+void RubyQuickViewport::redo() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.undoAction = UndoAction::Redo;
+    }
+    update();
+}
 
 void RubyQuickViewport::addTouchExclusionRect(float x, float y, float w, float h) {
     m_exclusionRects.append(QRectF(x, y, w, h));
@@ -444,6 +751,11 @@ void RubyQuickViewport::addTouchExclusionRect(float x, float y, float w, float h
 
 void RubyQuickViewport::clearTouchExclusionRects() {
     m_exclusionRects.clear();
+}
+
+void RubyQuickViewport::updateExclusionRects() {
+    // QML SceneViewportView.qml defines its own updateExclusionRects() JS
+    // helper on viewportItem; this C++ slot exists so Timer calls resolve cleanly.
 }
 
 void RubyQuickViewport::updateExclusionRects(const QVariantList& rects) {
@@ -462,13 +774,13 @@ void RubyQuickViewport::beginMeshEdit() {}
 void RubyQuickViewport::applyMeshEdit() {}
 void RubyQuickViewport::discardMeshEdit() {}
 void RubyQuickViewport::adjustMeshEditZ(float) {}
-void RubyQuickViewport::insertMeshVertex() {}
-void RubyQuickViewport::deleteMeshVertex() {}
+void RubyQuickViewport::insertMeshVertex(int, float, float) {}
+void RubyQuickViewport::deleteMeshVertex(int) {}
 void RubyQuickViewport::selectNextMeshVertex() {}
 void RubyQuickViewport::selectPrevMeshVertex() {}
 void RubyQuickViewport::refreshMeshEditPreview() {}
 void RubyQuickViewport::clearGroundRelief() {}
-void RubyQuickViewport::randomiseGroundRelief() {}
+void RubyQuickViewport::randomiseGroundRelief(int, float, float) {}
 
 void RubyQuickViewport::beginWaterMeshEdit() {}
 void RubyQuickViewport::applyWaterMeshEdit() {}
@@ -507,11 +819,11 @@ void RubyQuickViewport::touchEvent(QTouchEvent* event) {
         const float py = float(pos.y()) * dpr;
 
         if (pt.state() == QEventPoint::Pressed) {
-            m_pendingTouches.push_back({ TouchActionType::Begin, pt.id(), px, py });
+            m_pending.touches.push_back({ TouchActionType::Begin, pt.id(), px, py });
         } else if (pt.state() == QEventPoint::Updated) {
-            m_pendingTouches.push_back({ TouchActionType::Move, pt.id(), px, py });
+            m_pending.touches.push_back({ TouchActionType::Move, pt.id(), px, py });
         } else if (pt.state() == QEventPoint::Released) {
-            m_pendingTouches.push_back({ TouchActionType::End, pt.id(), px, py });
+            m_pending.touches.push_back({ TouchActionType::End, pt.id(), px, py });
         }
     }
     event->accept();
@@ -527,7 +839,7 @@ void RubyQuickViewport::mousePressEvent(QMouseEvent* event) {
     const float dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1.0f;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingTouches.push_back({
+        m_pending.touches.push_back({
             TouchActionType::Begin, 0,
             float(event->position().x()) * dpr,
             float(event->position().y()) * dpr
@@ -545,7 +857,7 @@ void RubyQuickViewport::mouseMoveEvent(QMouseEvent* event) {
     const float dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1.0f;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingTouches.push_back({
+        m_pending.touches.push_back({
             TouchActionType::Move, 0,
             float(event->position().x()) * dpr,
             float(event->position().y()) * dpr
@@ -564,7 +876,7 @@ void RubyQuickViewport::mouseReleaseEvent(QMouseEvent* event) {
     const float dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1.0f;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pendingTouches.push_back({
+        m_pending.touches.push_back({
             TouchActionType::End, 0,
             float(event->position().x()) * dpr,
             float(event->position().y()) * dpr
@@ -578,45 +890,23 @@ void RubyQuickViewport::mouseReleaseEvent(QMouseEvent* event) {
 // Render-thread synchronization helpers
 // ---------------------------------------------------------------------------
 
-std::vector<RubyQuickViewport::PendingTouch> RubyQuickViewport::takePendingTouches() {
+RubyQuickViewport::PendingState RubyQuickViewport::takePendingState() {
     std::lock_guard<std::mutex> lock(m_mutex);
-    auto out = std::move(m_pendingTouches);
-    m_pendingTouches.clear();
+    PendingState out = std::move(m_pending);
+    m_pending = PendingState{};
     return out;
 }
 
-void RubyQuickViewport::takeCameraDeltas(float& panX, float& panY, float& dolly,
-                                         float& nudgeX, float& nudgeY, float& nudgeZ) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    panX = m_pendingPanX;     m_pendingPanX = 0.0f;
-    panY = m_pendingPanY;     m_pendingPanY = 0.0f;
-    dolly = m_pendingDolly;   m_pendingDolly = 0.0f;
-    nudgeX = m_pendingNudgeX; m_pendingNudgeX = 0.0f;
-    nudgeY = m_pendingNudgeY; m_pendingNudgeY = 0.0f;
-    nudgeZ = m_pendingNudgeZ; m_pendingNudgeZ = 0.0f;
-}
-
-bool RubyQuickViewport::takePendingSceneLoad(QString& outPath, QString& outResDir) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (!m_hasPendingSceneLoad) return false;
-    outPath = std::move(m_pendingScenePath);
-    outResDir = std::move(m_pendingResDir);
-    m_hasPendingSceneLoad = false;
-    return true;
-}
-
-bool RubyQuickViewport::takePendingSelection(int& outIndex) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (!m_hasPendingSelection) return false;
-    outIndex = m_pendingSelection;
-    m_hasPendingSelection = false;
-    return true;
-}
-
-void RubyQuickViewport::applyRenderState(int objectCount, int selection,
-                                         const QVector3D& selPos, float selRot,
-                                         float selScale,
-                                         QVector<SceneObjectItem> items) {
+void RubyQuickViewport::applyRenderState(
+    int objectCount, int selection,
+    const QVector3D& selPos, float selRot, float selScale,
+    const QVector3D& camPos, float camYaw, float camPitch,
+    float camDistance, bool isGameView,
+    bool canUndo, bool canRedo, bool dirty,
+    bool isPlaying, bool isSimulating,
+    QVector<SceneObjectItem> items,
+    const QString& errorMsg,
+    const QString& savedPath) {
     if (m_objectCount != objectCount) {
         m_objectCount = objectCount;
         emit sceneLoaded();
@@ -633,6 +923,37 @@ void RubyQuickViewport::applyRenderState(int objectCount, int selection,
         m_selectedRot.setZ(selRot);
         m_selectedScale = selScale;
         emit selectedTransformChanged();
+    }
+    if (m_cameraPos != camPos || m_cameraYaw != camYaw ||
+        m_cameraPitch != camPitch || m_cameraDistance != camDistance ||
+        m_isGameView != isGameView) {
+        m_cameraPos = camPos;
+        m_cameraYaw = camYaw;
+        m_cameraPitch = camPitch;
+        m_cameraDistance = camDistance;
+        m_isGameView = isGameView;
+        emit cameraChanged();
+    }
+    if (m_canUndo != canUndo || m_canRedo != canRedo) {
+        m_canUndo = canUndo;
+        m_canRedo = canRedo;
+        emit undoStateChanged();
+    }
+    if (m_dirty != dirty) {
+        m_dirty = dirty;
+        emit dirtyChanged();
+    }
+    if (m_isPlaying != isPlaying || m_isSimulating != isSimulating) {
+        m_isPlaying = isPlaying;
+        m_isSimulating = isSimulating;
+        emit simulationStateChanged();
+    }
+    if (!errorMsg.isEmpty() && m_lastError != errorMsg) {
+        m_lastError = errorMsg;
+        emit lastErrorChanged();
+    }
+    if (!savedPath.isEmpty()) {
+        emit sceneSaved(savedPath);
     }
 }
 

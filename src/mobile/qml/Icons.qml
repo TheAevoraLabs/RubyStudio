@@ -223,6 +223,9 @@ QtObject {
         case "pause":
             return _line(8.5, 5.0, 8.5, 19.0) + _line(15.5, 5.0, 15.5, 19.0)
 
+        case "stop":
+            return _rr(6.0, 6.0, 12.0, 12.0, 1.5)
+
         case "dot":
             return _c(12, 12, 3.4)
 

@@ -3,12 +3,16 @@
 // ============================================================================
 // ruby_quick_viewport.h — ReCaver-Native QQuickFramebufferObject Bridge
 //
-// Forwards QML touch, camera, selection, and scene lifecycle to
-// Caver::Editor::EditorSession and Caver::Editor::EditorViewportTouch.
-// All legacy manual OpenGL ES shaders and texture caches have been stripped.
+// Forwards QML touch, camera, selection, transform, undo/redo, simulation,
+// and scene lifecycle to Caver::Editor::EditorSession and
+// Caver::Editor::EditorViewportTouch (GLES 1.1 offscreen FBO on Android).
 //
 // Attribution: Quantum Creeper / Aevora Labs
 // ============================================================================
+
+#if defined(CAVER_MOBILE_EDITOR) && defined(CAVER_DESKTOP_EXPERIMENTAL)
+#error "CAVER_MOBILE_EDITOR (GLES 1.1) and CAVER_DESKTOP_EXPERIMENTAL (GL 3.3) are mutually exclusive"
+#endif
 
 #include <QAbstractListModel>
 #include <QPointF>
@@ -73,6 +77,11 @@ class RubyQuickViewport : public QQuickFramebufferObject {
     Q_PROPERTY(QObject* objectListModel READ objectListModel CONSTANT)
     Q_PROPERTY(bool dirty READ isDirty NOTIFY dirtyChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(bool holdToSelect READ holdToSelect WRITE setHoldToSelect NOTIFY holdToSelectChanged)
+
+    // In-viewport simulation playback (mirrors desktop RecaverViewport)
+    Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY simulationStateChanged)
+    Q_PROPERTY(bool isSimulating READ isSimulating NOTIFY simulationStateChanged)
 
     Q_PROPERTY(bool isModel READ isModel NOTIFY modelLoaded)
     Q_PROPERTY(int meshCount READ meshCount NOTIFY modelLoaded)
@@ -104,15 +113,12 @@ class RubyQuickViewport : public QQuickFramebufferObject {
     Q_PROPERTY(float selectedRotZ READ selectedRotZ NOTIFY selectedTransformChanged)
     Q_PROPERTY(float selectedScale READ selectedScale NOTIFY selectedTransformChanged)
 
-    // Ground/Water mesh edit state properties (forwarded/stubbed cleanly for QML contract)
+    // Ground/Water mesh edit state properties (QML contract)
     Q_PROPERTY(bool meshEditActive READ meshEditActive NOTIFY meshEditActiveChanged)
     Q_PROPERTY(bool canMeshEdit READ canMeshEdit NOTIFY selectedObjectChanged)
     Q_PROPERTY(int meshVertexCount READ meshVertexCount NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(int selectedMeshVertex READ selectedMeshVertex NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(float meshEditZ READ meshEditZ NOTIFY meshEditVerticesChanged)
-    Q_PROPERTY(bool hasGroundRelief READ hasGroundRelief NOTIFY meshEditVerticesChanged)
-    Q_PROPERTY(bool groundReliefStaged READ groundReliefStaged NOTIFY meshEditVerticesChanged)
-    Q_PROPERTY(int groundReliefSeed READ groundReliefSeed NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(QString groundGeneratorStatus READ groundGeneratorStatus NOTIFY meshEditVerticesChanged)
 
     Q_PROPERTY(bool waterEditActive READ waterEditActive NOTIFY waterEditActiveChanged)
@@ -133,6 +139,54 @@ public:
         float y;
     };
 
+    enum class SimAction { None, Play, Pause, Stop };
+    enum class UndoAction { None, Undo, Redo };
+    enum class CameraCommandType { None, Reset, Frame, FocusObject, SetGameView, SetPreset, SetState };
+
+    struct PendingState {
+        std::vector<PendingTouch> touches;
+        float panX = 0.0f;
+        float panY = 0.0f;
+        float dolly = 0.0f;
+        float orbitYaw = 0.0f;
+        float orbitPitch = 0.0f;
+        float nudgeX = 0.0f;
+        float nudgeY = 0.0f;
+        float nudgeZ = 0.0f;
+        float rotX = 0.0f;
+        float rotY = 0.0f;
+        float rotZ = 0.0f;
+        bool hasSetRotAngle = false;
+        int setRotAxis = 2;
+        float setRotDeg = 0.0f;
+        bool beginDrag = false;
+        bool endDrag = false;
+
+        bool hasSceneLoad = false;
+        QString scenePath;
+        QString resDir;
+
+        bool hasSaveScene = false;
+        QString savePath;
+
+        bool hasSelection = false;
+        int selection = -1;
+
+        bool hasGizmoMode = false;
+        int gizmoMode = 0;
+
+        SimAction simAction = SimAction::None;
+        UndoAction undoAction = UndoAction::None;
+
+        CameraCommandType cameraCmd = CameraCommandType::None;
+        int focusIndex = -1;
+        bool targetGameView = false;
+        QVector3D camPivot{0.0f, 0.0f, 0.0f};
+        float camYaw = 20.0f;
+        float camPitch = -15.0f;
+        float camDistance = 380.0f;
+    };
+
     explicit RubyQuickViewport(QQuickItem* parent = nullptr);
     ~RubyQuickViewport() override;
 
@@ -146,11 +200,16 @@ public:
 
     int selectedObject() const { return m_selectedObject; }
     int objectCount() const { return m_objectCount; }
-    bool canUndo() const { return false; }
-    bool canRedo() const { return false; }
+    bool canUndo() const { return m_canUndo; }
+    bool canRedo() const { return m_canRedo; }
     QObject* objectListModel() { return &m_objectModel; }
     bool isDirty() const { return m_dirty; }
     QString lastError() const { return m_lastError; }
+    bool holdToSelect() const { return m_holdToSelect; }
+    void setHoldToSelect(bool hold);
+
+    bool isPlaying() const { return m_isPlaying; }
+    bool isSimulating() const { return m_isSimulating; }
 
     bool isModel() const { return m_hasModel; }
     int meshCount() const { return 0; }
@@ -186,9 +245,9 @@ public:
     int meshVertexCount() const { return 0; }
     int selectedMeshVertex() const { return -1; }
     float meshEditZ() const { return 0.0f; }
-    bool hasGroundRelief() const { return false; }
-    bool groundReliefStaged() const { return false; }
-    int groundReliefSeed() const { return 0; }
+    Q_INVOKABLE bool hasGroundRelief() const { return false; }
+    Q_INVOKABLE bool groundReliefStaged() const { return false; }
+    Q_INVOKABLE int groundReliefSeed() const { return 0; }
     QString groundGeneratorStatus() const { return QString(); }
 
     bool waterEditActive() const { return m_waterEditActive; }
@@ -206,6 +265,13 @@ public:
     Q_INVOKABLE bool loadModel(const QString& path);
     Q_INVOKABLE bool saveScene();
 
+    // In-viewport simulation playback (mirrors desktop RecaverViewport)
+    Q_INVOKABLE bool play();
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE bool stop();
+    Q_INVOKABLE void togglePlay();
+    Q_INVOKABLE void setGameControl(int button, bool pressed);
+
     // Selection & object manipulation
     Q_INVOKABLE void selectObject(int index);
     Q_INVOKABLE void deselectObject();
@@ -217,7 +283,7 @@ public:
     Q_INVOKABLE QVariantMap getSelectedObjectData() const;
 
     // Transform & gizmo actions (forwarded to EditorViewportTouch)
-    Q_INVOKABLE void nudgeSelectedCoord(float dx, float dy, float dz);
+    Q_INVOKABLE void nudgeSelectedCoord(int axis, float delta);
     Q_INVOKABLE void dragSelected(float dx, float dy, float dz);
     Q_INVOKABLE void finishDrag();
     Q_INVOKABLE void rotateSelectedZ(float deltaDeg);
@@ -226,23 +292,24 @@ public:
 
     // Camera controls (forwarded to EditorViewportTouch)
     Q_INVOKABLE void panCamera(float dx, float dy);
-    Q_INVOKABLE void dollyCamera(float delta);
+    Q_INVOKABLE void dollyCamera(float forward, float strafe = 0.0f);
     Q_INVOKABLE void resetCamera();
     Q_INVOKABLE void frameScene();
     Q_INVOKABLE void toggleCameraMode();
-    Q_INVOKABLE void setCameraPreset(int preset);
+    Q_INVOKABLE void setCameraPreset(const QString& preset);
     Q_INVOKABLE QVariantMap getCameraState() const;
     Q_INVOKABLE void setCameraState(const QVariantMap& state);
-    Q_INVOKABLE void cycleNavStep();
+    Q_INVOKABLE void cycleNavStep(int dir = 1);
 
     // Object placement & undo/redo
-    Q_INVOKABLE bool placeCurrentObject(const QString& templatePath);
+    Q_INVOKABLE bool placeCurrentObject(const QString& templatePath = QString());
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
     // Touch exclusion & HUD helpers
     Q_INVOKABLE void addTouchExclusionRect(float x, float y, float w, float h);
     Q_INVOKABLE void clearTouchExclusionRects();
+    Q_INVOKABLE void updateExclusionRects();
     Q_INVOKABLE void updateExclusionRects(const QVariantList& rects);
 
     // Ground/Water mesh edit stubs (QML contract)
@@ -250,13 +317,13 @@ public:
     Q_INVOKABLE void applyMeshEdit();
     Q_INVOKABLE void discardMeshEdit();
     Q_INVOKABLE void adjustMeshEditZ(float delta);
-    Q_INVOKABLE void insertMeshVertex();
-    Q_INVOKABLE void deleteMeshVertex();
+    Q_INVOKABLE void insertMeshVertex(int index = -1, float x = 0.0f, float y = 0.0f);
+    Q_INVOKABLE void deleteMeshVertex(int index = -1);
     Q_INVOKABLE void selectNextMeshVertex();
     Q_INVOKABLE void selectPrevMeshVertex();
     Q_INVOKABLE void refreshMeshEditPreview();
     Q_INVOKABLE void clearGroundRelief();
-    Q_INVOKABLE void randomiseGroundRelief();
+    Q_INVOKABLE void randomiseGroundRelief(int seed = -1, float amp = -1.0f, float freq = -1.0f);
 
     Q_INVOKABLE void beginWaterMeshEdit();
     Q_INVOKABLE void applyWaterMeshEdit();
@@ -273,26 +340,32 @@ public:
     // Shader/look preset bridge (QML MeshStyleBar contract)
     Q_INVOKABLE bool zypherActive() const { return false; }
     Q_INVOKABLE QVariantMap getZypherLook() const { return {}; }
-    Q_INVOKABLE void setZypherLook(const QVariantMap&) {}
+    Q_INVOKABLE void setZypherLook(const QString&, const QString&, float, float, float) {}
 
     // Render-thread synchronization helpers (called by Renderer::synchronize)
-    std::vector<PendingTouch> takePendingTouches();
-    void takeCameraDeltas(float& panX, float& panY, float& dolly,
-                          float& nudgeX, float& nudgeY, float& nudgeZ);
-    bool takePendingSceneLoad(QString& outPath, QString& outResDir);
-    bool takePendingSelection(int& outIndex);
+    PendingState takePendingState();
     void applyRenderState(int objectCount, int selection,
                           const QVector3D& selPos, float selRot, float selScale,
-                          QVector<SceneObjectItem> items);
+                          const QVector3D& camPos, float camYaw, float camPitch,
+                          float camDistance, bool isGameView,
+                          bool canUndo, bool canRedo, bool dirty,
+                          bool isPlaying, bool isSimulating,
+                          QVector<SceneObjectItem> items,
+                          const QString& errorMsg = QString(),
+                          const QString& savedPath = QString());
 
 signals:
     void gizmoModeChanged();
     void selectedObjectChanged();
+    void objectTapped(int index, bool doubleTap);
     void sceneLoaded();
+    void sceneSaved(const QString& path);
     void modelLoaded();
     void undoStateChanged();
     void dirtyChanged();
     void lastErrorChanged();
+    void holdToSelectChanged();
+    void simulationStateChanged();
     void frameChanged();
     void isSceneLoadingChanged();
     void loadingProgressChanged();
@@ -317,20 +390,7 @@ private:
     static RubyQuickViewport* s_activeInstance;
 
     mutable std::mutex m_mutex;
-    std::vector<PendingTouch> m_pendingTouches;
-    float m_pendingPanX = 0.0f;
-    float m_pendingPanY = 0.0f;
-    float m_pendingDolly = 0.0f;
-    float m_pendingNudgeX = 0.0f;
-    float m_pendingNudgeY = 0.0f;
-    float m_pendingNudgeZ = 0.0f;
-
-    bool m_hasPendingSceneLoad = false;
-    QString m_pendingScenePath;
-    QString m_pendingResDir;
-
-    bool m_hasPendingSelection = false;
-    int m_pendingSelection = -1;
+    PendingState m_pending;
 
     QString m_filePath;
     QString m_lastError;
@@ -339,7 +399,12 @@ private:
     int m_gizmoMode = 0;
     int m_selectedObject = -1;
     int m_objectCount = 0;
+    bool m_canUndo = false;
+    bool m_canRedo = false;
     bool m_dirty = false;
+    bool m_holdToSelect = false;
+    bool m_isPlaying = false;
+    bool m_isSimulating = false;
     bool m_hasModel = false;
     bool m_isSceneLoading = false;
     float m_loadingProgress = 0.0f;
@@ -347,6 +412,8 @@ private:
 
     QVector3D m_cameraPos{0.0f, 0.0f, 0.0f};
     float m_cameraYaw = 20.0f;
+    float m_cameraPitch = -15.0f;
+    float m_cameraDistance = 380.0f;
     bool m_isGameView = false;
     float m_navStep = 1.0f;
 
@@ -357,6 +424,7 @@ private:
     bool m_meshEditActive = false;
     bool m_waterEditActive = false;
     bool m_mouseDragging = false;
+    bool m_inDragEdit = false;
 
     QVector<QRectF> m_exclusionRects;
     RubyObjectListModel m_objectModel;

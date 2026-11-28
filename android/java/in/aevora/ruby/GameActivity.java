@@ -49,29 +49,11 @@ public class GameActivity extends Activity {
         return currentActivity;
     }
 
-    public static native void setResourceDirectory(String dirPath);
-    public static native void loadHooks();
-    public static native void unloadHooks();
     public static native void setCrashLogPath(String path);
-    public static native boolean loadRuntimePlugin(String pluginPath);
-    public static native void unloadRuntimePlugin();
-
-    /**
-     * Arm a direct boot into a specific scene. Pass the scene BASENAME without the
-     * ".scene" extension — the engine appends it. Must be called after {@link #loadHooks()}
-     * and before the GL surface reports its first size (i.e. before the engine's
-     * setApplicationViewSize), which is why GameActivity does it in onCreate. Pass null to
-     * boot the normal main menu.
-     */
-    public static native void setBootScene(String sceneName);
-
-    /** True when the engine hook behind {@link #setBootScene} is installed. */
-    public static native boolean isBootSceneReady();
 
     private GameView glSurfaceView;
     private String targetApkPath;
     private String[] targetApkPaths;
-    private boolean hooksLoaded = false;
     private static AssetManager gameAssetManager;
 
     public static String getAbi() {
@@ -157,14 +139,8 @@ public class GameActivity extends Activity {
 
         String resourceDir = getIntent().getStringExtra("resource_dir");
         String bootScene = getIntent().getStringExtra("boot_scene");
-        String runtimePlugin = getIntent().getStringExtra("runtime_plugin");
-        if (runtimePlugin == null || runtimePlugin.isEmpty()) {
-            android.content.SharedPreferences prefs = getSharedPreferences("RubySettings", MODE_PRIVATE);
-            runtimePlugin = prefs.getString("ruby_mobile/runtime_plugin", "none");
-        }
         Log.i(TAG, "Starting GameActivity with resource_dir: " + resourceDir
-                + (bootScene != null ? (", boot_scene: " + bootScene) : "")
-                + (runtimePlugin != null ? (", runtime_plugin: " + runtimePlugin) : ""));
+                + (bootScene != null ? (", boot_scene: " + bootScene) : ""));
 
         currentActivity = this;
 
@@ -193,43 +169,22 @@ public class GameActivity extends Activity {
 
         try {
             Log.i(TAG, "libopenal-soft.so status: exists=" + openAlFile.exists() + ", len=" + openAlFile.length() + ", path=" + openAlFile.getAbsolutePath());
-            System.loadLibrary("GlossHook");
             System.load(openAlFile.getAbsolutePath());
             Log.i(TAG, "libopenal-soft.so loaded successfully");
             System.load(swordigoFile.getAbsolutePath());
             Log.i(TAG, "libswordigo.so loaded successfully");
             System.loadLibrary("ruby_runner");
             Log.i(TAG, "ruby_runner loaded successfully");
-            try {
-                System.loadLibrary("launcher");
-                Log.i(TAG, "liblauncher.so loaded successfully");
-            } catch (Throwable t) {
-                Log.w(TAG, "liblauncher.so optional load note: " + t.getMessage());
-            }
 
             File crashLogFile = new File(getFilesDir(), "crash.log");
             setCrashLogPath(crashLogFile.getAbsolutePath());
 
-            setResourceDirectory(resourceDir);
+            Native.setRubyMode(true);
+            Native.setRubyResourceDir(resourceDir != null ? resourceDir : "");
+            Native.setRubyBootScene(bootScene != null ? bootScene : "");
             Port.setResourceDir(resourceDir);
-
-            loadHooks();
-            hooksLoaded = true;
-
-            // Arm the direct scene boot now: libswordigo.so is loaded, the InitView hook is
-            // installed, and the engine's own setupApplication (which resets the boot-scene
-            // field to "menu") has not run yet — that happens in the first onSurfaceCreated.
-            if (bootScene != null && !bootScene.isEmpty()) {
-                if (isBootSceneReady()) {
-                    setBootScene(bootScene);
-                    Log.i(TAG, "Direct scene boot armed for '" + bootScene + "'");
-                } else {
-                    Log.w(TAG, "Direct scene boot requested for '" + bootScene
-                            + "' but the engine hook is not installed; booting the main menu");
-                }
-            }
         } catch (Throwable t) {
-            Log.e(TAG, "Failed loading game libraries or hooks", t);
+            Log.e(TAG, "Failed loading game libraries", t);
             Toast.makeText(this, "Error initializing engine: " + t.getMessage(), Toast.LENGTH_LONG).show();
             finish();
             return;
@@ -248,34 +203,6 @@ public class GameActivity extends Activity {
         glSurfaceView.setPreserveEGLContextOnPause(true);
         glSurfaceView.setRenderer(new GameRenderer());
         gameRoot.addView(glSurfaceView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // Initialize runtime mod / plugin environment if selected
-        if (runtimePlugin != null && !"none".equalsIgnoreCase(runtimePlugin) && "arm64-v8a".equals(abi)) {
-            String soName = null;
-            if ("luajit".equalsIgnoreCase(runtimePlugin)) {
-                soName = "libluajitcli.so";
-            } else if ("swdbg".equalsIgnoreCase(runtimePlugin)) {
-                soName = "libswdbg.so";
-            }
-            if (soName != null) {
-                try {
-                    File pluginDir = new File(getCacheDir(), "plugins/" + abi);
-                    File pluginFile = new File(pluginDir, soName);
-                    extractAssetToFile("plugins/" + abi + "/" + soName, pluginFile);
-                    Log.i(TAG, "Extracted runtime plugin: " + pluginFile.getAbsolutePath() + " (" + pluginFile.length() + " bytes)");
-
-                    // Initialize Kiwi overlay host on gameRoot
-                    net.kiwi.overlay.Controller.init(this, gameRoot);
-                    net.kiwi.launcher.MainActivity.setCurrentMod(runtimePlugin);
-
-                    boolean ok = loadRuntimePlugin(pluginFile.getAbsolutePath());
-                    Log.i(TAG, "loadRuntimePlugin result: " + ok);
-                } catch (Throwable t) {
-                    Log.e(TAG, "Failed loading runtime plugin: " + runtimePlugin, t);
-                    Toast.makeText(this, "Runtime plugin failed: " + t.getMessage(), Toast.LENGTH_SHORT).show();
-                }
-            }
-        }
 
         // Floating top-center return overlay button
         addOverlayReturnButton(gameRoot);
@@ -470,22 +397,6 @@ public class GameActivity extends Activity {
         Port.onGameStop();
         if (currentActivity == this) {
             currentActivity = null;
-        }
-        if (hooksLoaded) {
-            try {
-                unloadRuntimePlugin();
-            } catch (Throwable t) {
-                Log.e(TAG, "unloadRuntimePlugin failed", t);
-            }
-            try {
-                net.kiwi.overlay.Controller.removeAll();
-            } catch (Throwable ignored) {}
-            try {
-                unloadHooks();
-            } catch (Throwable t) {
-                Log.e(TAG, "unloadHooks failed", t);
-            }
-            hooksLoaded = false;
         }
         if (glSurfaceView != null) {
             glSurfaceView.onPause();

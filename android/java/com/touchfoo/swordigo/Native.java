@@ -2,15 +2,22 @@ package com.touchfoo.swordigo;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
+import android.net.Uri;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.content.res.AssetManager;
 
 @SuppressLint("all")
 @SuppressWarnings("all")
@@ -42,9 +49,23 @@ public class Native {
                                                      boolean b, int i3, int i4);
     public static native void textInputTextDidChange(String text);
     public static native void textInputDidFinish();
+    public static native void debugFunction();
+    public static native void snapshotLoaded(String name, byte[] data);
+    public static native void setVulkanEnabled(boolean enabled);
+    public static native void setVulkanSurface(Surface surface);
+    public static native void vulkanSurfaceDestroyed();
+    public static native boolean vulkanPresentFrame();
+    public static native boolean isVulkanActive();
+    public static native void setRubyMode(boolean enabled);
+    public static native boolean isRubyMode();
+    public static native void setRubyResourceDir(String dirPath);
+    public static native void setRubyBootScene(String sceneName);
 
     public static boolean isGoogleGameServicesAvailable() {
         return false;
+    }
+
+    public static void initiateGoogleSignIn() {
     }
 
     public static void loadSnapshot(String name, double unused) {
@@ -60,6 +81,9 @@ public class Native {
         return Integer.MAX_VALUE;
     }
 
+    public static boolean showInterstitialAd(double delay) {
+        return false;
+    }
 
     public static void interstitialAdVisibilityChanged(boolean visible) { }
     public static void loadInterstitialAd() {
@@ -71,12 +95,12 @@ public class Native {
     public static void finishedRestoringPurchases() { }
     public static void storeProductFetched(String productId, String price, String title) { }
     public static void storeProductFetchFailed(String productId, String error) { }
+    public static void purchaseStoreProduct(String identifier) { }
+    public static void consumePurchasesForTesting() { }
     public static String getStoreName() {
         return "play_store";
     }
 
-    // --- The Predicted Missing Stubs (C++ -> Java) ---
-    // (Add these to prevent future CallStaticVoidMethod crashes)
     public static void signInToGoogleGameServices() { }
 
     public static void showAchievements() { }
@@ -84,6 +108,150 @@ public class Native {
     public static void showLeaderboards() { }
 
     public static void saveSnapshot(String name, byte[] data, String description) { }
+
+    public static void saveSnapshot(final String name, final byte[] data,
+                                    final String description, final long size,
+                                    final long timestamp) {
+    }
+
+    public static boolean checkPromotion(String identifier) {
+        Debug.Log("Native.checkPromotion: " + identifier);
+        return false;
+    }
+
+    public static void copyToClipboard(final String label, final String text) {
+        if (!(mainActivity instanceof Activity))
+            return;
+        final Activity activity = (Activity) mainActivity;
+        activity.runOnUiThread(() -> {
+            ClipboardManager clipboard =
+                (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null)
+                clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
+        });
+    }
+
+    public static String getAnalyticsId() {
+        return "";
+    }
+
+    public static void showAnalyticsIdPopup() {
+    }
+
+    public static void startAdsAndAnalytics() {
+    }
+
+    public static void prepareReviewFlow() {
+    }
+
+    public static boolean startReviewFlow() {
+        return false;
+    }
+
+    public static boolean getBooleanFromSP(String key) {
+        if (!(mainActivity instanceof Activity))
+            return false;
+        return ((Activity) mainActivity).getApplicationContext()
+            .getSharedPreferences("SwordigoPreferences", 0)
+            .getBoolean(key, false);
+    }
+
+    public static int getIntFromSP(String key) {
+        if (!(mainActivity instanceof Activity))
+            return 0;
+        return ((Activity) mainActivity).getApplicationContext()
+            .getSharedPreferences("SwordigoPreferences", 0)
+            .getInt(key, 0);
+    }
+
+    public static void saveBooleanInSP(String key, boolean value) {
+        if (!(mainActivity instanceof Activity))
+            return;
+        SharedPreferences.Editor editor = ((Activity) mainActivity).getApplicationContext()
+            .getSharedPreferences("SwordigoPreferences", 0)
+            .edit();
+        editor.putBoolean(key, value);
+        editor.apply();
+    }
+
+    public static void saveIntInSP(String key, int value) {
+        if (!(mainActivity instanceof Activity))
+            return;
+        SharedPreferences.Editor editor = ((Activity) mainActivity).getApplicationContext()
+            .getSharedPreferences("SwordigoPreferences", 0)
+            .edit();
+        editor.putInt(key, value);
+        editor.apply();
+    }
+
+    public static void enteredAge(int age) {
+        saveIntInSP("knownAge", age);
+        Debug.Log("Saved age: " + age);
+    }
+
+    public static int knownAge() {
+        return getIntFromSP("knownAge");
+    }
+
+    public static boolean isAgeKnown() {
+        return knownAge() != 0;
+    }
+
+    public static boolean isAgeOfConsent() {
+        return knownAge() >= 16;
+    }
+
+    public static int getPlatformConsentState() {
+        return 0;
+    }
+
+    public static boolean hasPrivacyConsent() {
+        return getBooleanFromSP("privacyConsent");
+    }
+
+    public static boolean isExplicitPrivacyConsent() {
+        return getBooleanFromSP("explicitConsent");
+    }
+
+    public static void receivedPrivacyConsent(boolean explicit) {
+        Debug.Log("Received privacy consent");
+        saveBooleanInSP("privacyConsent", true);
+        if (explicit)
+            saveBooleanInSP("explicitConsent", true);
+    }
+
+    public static void withdrawPrivacyConsent() {
+        Debug.Log("Withdraw privacy consent");
+        saveBooleanInSP("privacyConsent", false);
+        saveBooleanInSP("explicitConsent", true);
+    }
+
+    public static void showPlatformConsentOptions() {
+    }
+
+    public static void quitApplication() {
+        if (!(mainActivity instanceof Activity))
+            return;
+        final Activity activity = (Activity) mainActivity;
+        activity.runOnUiThread(() -> {
+            Debug.Log("quitApplication called from native");
+            activity.moveTaskToBack(true);
+        });
+    }
+
+    public static boolean preferVulkanBackend(Activity activity) {
+        try {
+            java.io.File file = new java.io.File(
+                activity.getFilesDir(), "Documents/render_backend.txt");
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.FileReader(file));
+            String line = reader.readLine();
+            reader.close();
+            return "vulkan".equals(line != null ? line.trim() : null);
+        } catch (Exception unused) {
+            return false;
+        }
+    }
 
 
     public static void queueStoreProductFetch(String productId) {

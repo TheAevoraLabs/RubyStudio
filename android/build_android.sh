@@ -11,6 +11,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -d "${SCRIPT_DIR}/src/ruby/android" ]; then
     ANDROID_SRC_DIR="${SCRIPT_DIR}/src/ruby/android"
     PROJECT_ROOT="${SCRIPT_DIR}"
+elif [ -f "${SCRIPT_DIR}/../CMakeLists.txt" ]; then
+    ANDROID_SRC_DIR="${SCRIPT_DIR}"
+    PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 elif [ -f "${SCRIPT_DIR}/../../../CMakeLists.txt" ]; then
     ANDROID_SRC_DIR="${SCRIPT_DIR}"
     PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
@@ -29,7 +32,11 @@ fi
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/run/media/quantumcreeper/TVPG/linuxFiles/Applications/AndroidBuildTools}}"
 
 if [ -z "${ANDROID_NDK_ROOT:-}" ]; then
-    if [ -d "${ANDROID_SDK_ROOT}/ndk" ]; then
+    if [ -d "${ANDROID_SDK_ROOT}/ndk/android-ndk-r27d" ]; then
+        ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT}/ndk/android-ndk-r27d"
+    elif [ -d "${ANDROID_SDK_ROOT}/ndk/27.3.13750724" ]; then
+        ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT}/ndk/27.3.13750724"
+    elif [ -d "${ANDROID_SDK_ROOT}/ndk" ]; then
         ANDROID_NDK_ROOT="$(find "${ANDROID_SDK_ROOT}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
     else
         ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT}/ndk/28.2.13676358"
@@ -184,8 +191,6 @@ QT_KEEP_PLUGINS=(
     platforms/libplugins_platforms_qtforandroid
     imageformats/libplugins_imageformats_qsvg
     imageformats/libplugins_imageformats_qjpeg
-    imageformats/libplugins_imageformats_qgif
-    imageformats/libplugins_imageformats_qico
     iconengines/libplugins_iconengines_qsvgicon
     networkinformation/libplugins_networkinformation_qandroidnetworkinformation
     tls/libplugins_tls_qopensslbackend
@@ -222,7 +227,8 @@ check_staged_deps() {
             case "${dep}" in
                 # Android platform/NDK libraries provided by the OS, never bundled.
                 libc.so|libm.so|libdl.so|liblog.so|libz.so|libandroid.so|\
-                libEGL.so|libGLESv2.so|libGLESv3.so|libjnigraphics.so)
+                libEGL.so|libGLESv1_CM.so|libGLESv2.so|libGLESv3.so|\
+                libOpenSLES.so|libmediandk.so|libjnigraphics.so)
                     continue ;;
             esac
             echo "  [!] ${base} requires missing ${dep}" >&2
@@ -337,7 +343,7 @@ for ABI in "${ABIS[@]}"; do
     echo "Qt6 Android ABI: ${QT_ABI_DIR}"
     echo "Qt6 Host Path:   ${QT_HOST_DIR}"
 
-    cmake -S "${ANDROID_SRC_DIR}" -B "${ABI_BUILD_DIR}" \
+    cmake -S "${PROJECT_ROOT}" -B "${ABI_BUILD_DIR}" \
         -DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN_FILE}" \
         -DANDROID_ABI="${ABI}" \
         -DANDROID_PLATFORM=android-24 \
@@ -379,20 +385,22 @@ for ABI in "${ABIS[@]}"; do
     fi
     cp "${LIBRUBY_SO}" "${PACKAGE_DIR}/lib/${ABI}/libruby_${ABI}.so"
 
-    # 1b. In-Engine Swordigo Runner and GlossHook libraries
+    # 1b. In-Engine Swordigo Runner and prebuilt native libraries
     LIBRUBY_RUNNER_SO="$(find "${BUILD_ROOT}/${ABI}" -name "libruby_runner.so" | head -n 1)"
     if [ -n "${LIBRUBY_RUNNER_SO}" ] && [ -f "${LIBRUBY_RUNNER_SO}" ]; then
         cp "${LIBRUBY_RUNNER_SO}" "${PACKAGE_DIR}/lib/${ABI}/libruby_runner.so"
         echo "[✓] Copied libruby_runner.so for ${ABI}"
     fi
-    LIBLAUNCHER_SO="$(find "${BUILD_ROOT}/${ABI}" -name "liblauncher.so" | head -n 1)"
-    if [ -n "${LIBLAUNCHER_SO}" ] && [ -f "${LIBLAUNCHER_SO}" ]; then
-        cp "${LIBLAUNCHER_SO}" "${PACKAGE_DIR}/lib/${ABI}/liblauncher.so"
-        echo "[✓] Copied liblauncher.so for ${ABI}"
-    fi
-    if [ -f "${ANDROID_SRC_DIR}/libs/${ABI}/libGlossHook.so" ]; then
-        cp "${ANDROID_SRC_DIR}/libs/${ABI}/libGlossHook.so" "${PACKAGE_DIR}/lib/${ABI}/libGlossHook.so"
-        echo "[✓] Copied libGlossHook.so for ${ABI}"
+    if [ -d "${ANDROID_SRC_DIR}/libs/${ABI}" ]; then
+        for extra_so in "${ANDROID_SRC_DIR}/libs/${ABI}"/*.so; do
+            [ -f "${extra_so}" ] || continue
+            extra_base="$(basename "${extra_so}")"
+            if [ "${extra_base}" = "libGlossHook.so" ]; then
+                continue
+            fi
+            cp "${extra_so}" "${PACKAGE_DIR}/lib/${ABI}/${extra_base}"
+            echo "[✓] Copied ${extra_base} for ${ABI}"
+        done
     fi
 
     # 2. NDK libc++_shared.so
@@ -479,10 +487,11 @@ if [ -d "${QT_QML_DIR}" ]; then
     find "${QML_ASSET_DIR}" -type d -name designer -exec rm -rf {} + 2>/dev/null || true
 fi
 
-# Package static assets (e.g. runtime plugins) from android/assets
+# Package static assets from android/assets (excluding runtime plugins during ReCaver migration)
 if [ -d "${ANDROID_SRC_DIR}/assets" ]; then
     echo "Packaging app assets from ${ANDROID_SRC_DIR}/assets into assets/..."
     cp -r "${ANDROID_SRC_DIR}/assets/." "${PACKAGE_DIR}/assets/"
+    rm -rf "${PACKAGE_DIR}/assets/plugins"
 fi
 
 # Compile resources using aapt2
@@ -606,16 +615,19 @@ if [ "${R8_DONE}" -ne 1 ]; then
     "${D8}" --output "${DEX_DIR}" --lib "${ANDROID_JAR}" "${CLASS_FILES[@]}" "${QT_JAR_DIR}"/*.jar "${D8_EXTRA_ARGS[@]}"
 fi
 
-# Add classes.dex to APK with maximum compression
-(cd "${DEX_DIR}" && zip -9 -u "${BUILD_ROOT}/unaligned.apk" classes*.dex)
-
-# Add native libraries and assets to APK with maximum compression
-(cd "${PACKAGE_DIR}" && zip -9 -r -u "${BUILD_ROOT}/unaligned.apk" lib assets)
+# Add classes.dex, native libraries, and assets to APK with maximum deflate
+if command -v 7z >/dev/null 2>&1; then
+    (cd "${DEX_DIR}" && 7z a -tzip -mx=9 "${BUILD_ROOT}/unaligned.apk" classes*.dex >/dev/null)
+    (cd "${PACKAGE_DIR}" && 7z a -tzip -mx=9 "${BUILD_ROOT}/unaligned.apk" lib assets >/dev/null)
+else
+    (cd "${DEX_DIR}" && zip -9 -u "${BUILD_ROOT}/unaligned.apk" classes*.dex)
+    (cd "${PACKAGE_DIR}" && zip -9 -r -u "${BUILD_ROOT}/unaligned.apk" lib assets)
+fi
 
 # Align APK
 FINAL_APK_NAME="${RUBY_APK_NAME:-RubyTouch${FOSS_APK_SUFFIX}-${ABIS[0]}.apk}"
-FINAL_APK="${PROJECT_ROOT}/bin/${FINAL_APK_NAME}"
-mkdir -p "${PROJECT_ROOT}/bin"
+FINAL_APK="${PROJECT_ROOT}/build/${FINAL_APK_NAME}"
+mkdir -p "${PROJECT_ROOT}/build"
 "${ZIPALIGN}" -f 4 "${BUILD_ROOT}/unaligned.apk" "${FINAL_APK}"
 
 # Signing: use a persistent release keystore when RUBY_KEYSTORE_PATH points at

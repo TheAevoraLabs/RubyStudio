@@ -1882,13 +1882,13 @@ Item {
                             height: Theme.dp(20)
                             width: packagesLabel.implicitWidth + Theme.dp(16)
                             radius: height / 2
-                            color: Theme.alpha(Theme.accentInk, 0.13)
+                            color: Theme.alpha(Theme.colorWarning, 0.16)
 
                             Text {
                                 id: packagesLabel
                                 anchors.centerIn: parent
-                                text: root.packageCount
-                                color: Theme.accentInk
+                                text: qsTr("Soon")
+                                color: Theme.colorWarning
                                 font.pixelSize: Theme.dp(9)
                                 font.weight: Font.Bold
                                 font.family: Theme.monoFamily
@@ -1896,85 +1896,25 @@ Item {
                         }
                     }
 
-                    Text {
+                    Rectangle {
                         width: parent.width
-                        visible: root.packageCount === 0
-                        text: qsTr("No rbpkg libraries installed yet. Runtime and devtime .so files appear here once added to plugins/.")
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.dp(9.5)
-                        wrapMode: Text.WordWrap
-                    }
+                        implicitHeight: pluginNoticeText.implicitHeight + Theme.dp(16)
+                        radius: Theme.radiusSm
+                        color: Theme.alpha(Theme.colorWarning, 0.12)
+                        border.color: Theme.alpha(Theme.colorWarning, 0.35)
+                        border.width: 1
 
-                    Repeater {
-                        model: root.installedPackages
-
-                        Item {
-                            width: packagesColumn.width
-                            height: Theme.dp(40)
-
-                            Row {
-                                anchors.fill: parent
-                                spacing: Theme.dp(8)
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: Theme.dp(28)
-                                    height: Theme.dp(28)
-                                    radius: Theme.radiusXs
-                                    color: Theme.alpha(Theme.colorArchive, 0.14)
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: "chip"
-                                        size: Theme.dp(14)
-                                        color: Theme.colorArchive
-                                    }
-                                }
-
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - Theme.dp(28) - Theme.dp(8) - typePill.width - Theme.dp(6)
-                                    spacing: Theme.dp(1)
-
-                                    Text {
-                                        width: parent.width
-                                        text: modelData.id
-                                        color: Theme.textPrimary
-                                        font.pixelSize: Theme.dp(10)
-                                        font.family: Theme.monoFamily
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        text: "v" + modelData.version
-                                        color: Theme.textMuted
-                                        font.pixelSize: Theme.dp(8)
-                                        font.family: Theme.monoFamily
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: typePill
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    height: Theme.dp(18)
-                                    width: typeLabel.implicitWidth + Theme.dp(12)
-                                    radius: height / 2
-                                    color: modelData.type === "devtime"
-                                           ? Theme.alpha(Theme.colorTexture, 0.16)
-                                           : Theme.alpha(Theme.colorSuccessBright, 0.14)
-
-                                    Text {
-                                        id: typeLabel
-                                        anchors.centerIn: parent
-                                        text: modelData.type
-                                        color: modelData.type === "devtime"
-                                               ? Theme.colorTexture : Theme.colorSuccessBright
-                                        font.pixelSize: Theme.dp(8)
-                                        font.family: Theme.monoFamily
-                                    }
-                                }
-                            }
+                        Text {
+                            id: pluginNoticeText
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: Theme.dp(10)
+                            text: qsTr("WILL BE ADDED SOON, REMOVED COZ OF RECAVER MIGRATION")
+                            color: Theme.colorWarning
+                            font.pixelSize: Theme.dp(9.5)
+                            font.weight: Font.Bold
+                            wrapMode: Text.WordWrap
                         }
                     }
                 }

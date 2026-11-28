@@ -899,10 +899,9 @@ void RubyFileModel::launchGame() {
     }
 
 #if defined(Q_OS_ANDROID)
-    QSettings settings;
-    const QString runtimePlugin = settings.value(QStringLiteral("ruby_mobile/runtime_plugin"), QStringLiteral("none")).toString();
+    // Runtime plugins temporarily disabled during ReCaver migration.
     QJniObject jPath = QJniObject::fromString(resDir);
-    QJniObject jPlugin = QJniObject::fromString(runtimePlugin);
+    QJniObject jPlugin = QJniObject::fromString(QStringLiteral("none"));
     QJniObject::callStaticMethod<void>(
         "in/aevora/ruby/RubyActivity",
         "launchGameActivity",
@@ -986,11 +985,10 @@ bool RubyFileModel::startSceneInGame(const QString& scenePath) {
     if (resDir.isEmpty()) resDir = fi.absolutePath();
 
 #if defined(Q_OS_ANDROID)
-    QSettings settings;
-    const QString runtimePlugin = settings.value(QStringLiteral("ruby_mobile/runtime_plugin"), QStringLiteral("none")).toString();
+    // Runtime plugins temporarily disabled during ReCaver migration.
     QJniObject jRes = QJniObject::fromString(resDir);
     QJniObject jScene = QJniObject::fromString(sceneName);
-    QJniObject jPlugin = QJniObject::fromString(runtimePlugin);
+    QJniObject jPlugin = QJniObject::fromString(QStringLiteral("none"));
     QJniObject::callStaticMethod<void>(
         "in/aevora/ruby/RubyActivity",
         "launchGameActivity",
