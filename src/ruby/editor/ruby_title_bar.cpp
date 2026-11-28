@@ -118,6 +118,15 @@ RubyTitleBar::RubyTitleBar(QWidget* parent, QMenuBar* menu_bar) : QWidget(parent
     search->setFixedHeight(27);
     connect(search, &QPushButton::clicked, this, &RubyTitleBar::searchRequested);
     layout->addWidget(search);
+#if AEVORA_HAS_RECAVER
+    auto* addObject = new QPushButton(tr("Add Object"), this);
+    addObject->setObjectName("WorkspaceAddObject");
+    addObject->setIcon(StudioTheme::fa_icon("\uf067", QColor("#8191a9"), 12));
+    addObject->setToolTip(tr("Place a model, prefab, or primitive (Ctrl+N)"));
+    addObject->setFixedHeight(27);
+    connect(addObject, &QPushButton::clicked, this, &RubyTitleBar::addObjectRequested);
+    layout->addWidget(addObject);
+#endif
     layout->addSpacing(4);
     layout->addWidget(m_play_btn);
     layout->addWidget(m_stop_btn);

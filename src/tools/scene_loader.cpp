@@ -891,50 +891,45 @@ static std::vector<std::string> parse_imported_library_names_cached(const std::s
 // 2. Transitive / recursive imports: .scl files that import other .scl files (e.g. hiro -> rlsw -> groundmeshes).
 // 3. Global modular mesh libraries: automatically enqueues groundmeshes / groundmeshes2
 //    if present in the candidate roots (modded Swordigo loads these at bootup).
-static void load_external_libraries(SceneData& scene, const std::vector<std::string>& extra_roots = {}) {
+static void load_external_libraries(SceneData& scene, const std::vector<std::string>& extra_roots = {},
+                                    bool allow_discovery = true) {
     if (scene.filepath.empty()) return;
     const fs::path scene_dir = fs::path(scene.filepath).parent_path();
-    const char* home = getenv("HOME");
-    const fs::path home_path = home ? fs::path(home) : fs::path();
-    const fs::path data_res = !home_path.empty()
-        ? home_path / ".local/share/swordigo-desktop/assets/resources"
-        : fs::path();
-    const fs::path local_res = fs::path("assets") / "resources";
-
-    std::vector<fs::path> roots = {
-        scene_dir,
-        scene_dir / "resources",
-        scene_dir.parent_path(),
-        scene_dir.parent_path() / "resources",
-        scene_dir.parent_path().parent_path() / "resources",
-        data_res,
-        local_res
+    std::vector<fs::path> roots{scene_dir};
+    const auto add = [&roots](const fs::path& path) {
+        if (!path.empty() && std::find(roots.begin(), roots.end(), path) == roots.end())
+            roots.push_back(path);
     };
-
-    if (!home_path.empty()) {
-        roots.push_back(home_path / ".local/share/swordigo-desktop/assets");
-        roots.push_back(home_path / "resources");
-        roots.push_back(home_path / "SwordigoStudio/resources");
-        roots.push_back(home_path / "SwordigoStudio/assets");
-        roots.push_back(home_path / "SwordigoRefresh/assets/resources");
-        roots.push_back(home_path / "SwordigoDesktop/assets");
-        roots.push_back(home_path / "SwordigoDesktop/resources");
+    for (const auto& root : extra_roots) {
+        const fs::path path(root);
+        if (path.empty()) continue;
+        add(path);
+        if (allow_discovery) {
+            add(path / "resources");
+            add(path / "assets/resources");
+            add(path / "assets");
+        }
     }
-    roots.push_back(fs::path("assets"));
-    roots.push_back(fs::path("resources"));
-
-    for (const auto& r : extra_roots) {
-        if (r.empty()) continue;
-        fs::path p(r);
-        roots.push_back(p);
-        roots.push_back(p / "resources");
-        roots.push_back(p / "assets");
-        roots.push_back(p / "assets" / "resources");
+    if (allow_discovery) {
+        add(scene_dir / "resources");
+        add(scene_dir.parent_path());
+        add(scene_dir.parent_path() / "resources");
+        add(scene_dir.parent_path().parent_path() / "resources");
+        if (const char* home = getenv("HOME")) {
+            for (const auto* path : {".local/share/swordigo-desktop/assets/resources",
+                                    ".local/share/swordigo-desktop/assets", "resources",
+                                    "SwordigoStudio/resources", "SwordigoStudio/assets",
+                                    "SwordigoRefresh/assets/resources", "SwordigoDesktop/assets",
+                                    "SwordigoDesktop/resources"})
+                add(fs::path(home) / path);
+        }
+        add("assets/resources");
+        add("assets");
+        add("resources");
     }
 
-    static std::unordered_map<std::string, fs::path> s_scl_path_cache;
-    static std::unordered_set<std::string> s_missing_scl_cache;
-    static std::mutex s_scl_cache_mutex;
+    // A library name only identifies a file within this scene's search roots.
+    std::unordered_map<std::string, fs::path> libraryPaths;
 
     auto lowercase = [](std::string value) {
         for (char& ch : value) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
@@ -948,17 +943,8 @@ static void load_external_libraries(SceneData& scene, const std::vector<std::str
         }
         const std::string target_stem = lowercase(clean_name);
 
-        {
-            std::lock_guard<std::mutex> lock(s_scl_cache_mutex);
-            auto it = s_scl_path_cache.find(target_stem);
-            if (it != s_scl_path_cache.end()) {
-                std::error_code ec;
-                if (fs::is_regular_file(it->second, ec)) return it->second;
-            }
-            if (s_missing_scl_cache.count(target_stem)) {
-                return {};
-            }
-        }
+        const auto found = libraryPaths.find(target_stem);
+        if (found != libraryPaths.end()) return found->second;
 
         // 1. Direct candidate checks in roots
         for (const auto& root : roots) {
@@ -967,8 +953,7 @@ static void load_external_libraries(SceneData& scene, const std::vector<std::str
             for (const std::string& suffix : {".scl", ".SCL", ""}) {
                 fs::path cand = root / (clean_name + suffix);
                 if (fs::is_regular_file(cand, ec)) {
-                    std::lock_guard<std::mutex> lock(s_scl_cache_mutex);
-                    s_scl_path_cache[target_stem] = cand;
+                    libraryPaths[target_stem] = cand;
                     return cand;
                 }
             }
@@ -996,15 +981,12 @@ static void load_external_libraries(SceneData& scene, const std::vector<std::str
                 if (!it->is_regular_file(ec)) continue;
                 fs::path p = it->path();
                 if (lowercase(p.extension().string()) == ".scl" && lowercase(p.stem().string()) == target_stem) {
-                    std::lock_guard<std::mutex> lock(s_scl_cache_mutex);
-                    s_scl_path_cache[target_stem] = p;
+                    libraryPaths[target_stem] = p;
                     return p;
                 }
             }
         }
 
-        std::lock_guard<std::mutex> lock(s_scl_cache_mutex);
-        s_missing_scl_cache.insert(target_stem);
         return {};
     };
 
@@ -1061,8 +1043,10 @@ static void load_external_libraries(SceneData& scene, const std::vector<std::str
         if (std::find(roots.begin(), roots.end(), found_dir) == roots.end()) {
             roots.push_back(found_dir);
             roots.push_back(found_dir / "resources");
-            roots.push_back(found_dir.parent_path());
-            roots.push_back(found_dir.parent_path() / "resources");
+            if (allow_discovery) {
+                roots.push_back(found_dir.parent_path());
+                roots.push_back(found_dir.parent_path() / "resources");
+            }
         }
 
         std::string bytes;
@@ -3501,7 +3485,7 @@ std::vector<SceneGroup> parse_scene_groups(const std::vector<std::string>& raw_g
 // may have re-encoded FileRift text first) land here.
 static SceneData scene_parse_buffer(const std::vector<uint8_t>& buf,
                                     const std::string& path,
-                                    const std::vector<std::string>& extra_roots) {
+                                    const std::vector<std::string>& extra_roots, bool allow_discovery) {
     SceneData scene;
     scene.filename = fs::path(path).filename().string();
     scene.filepath = path;
@@ -3545,7 +3529,7 @@ static SceneData scene_parse_buffer(const std::vector<uint8_t>& buf,
     // scene_refresh also derives render-time fluids (WaterMesh components)
     // via parse_scene_waters, and re-runs it on every later object edit so
     // SceneWater::object_index stays in sync.
-    load_external_libraries(scene, extra_roots);
+    load_external_libraries(scene, extra_roots, allow_discovery);
     scene.parsed_groups = parse_scene_groups(scene.groups);
     scene_refresh(scene);
 
@@ -3559,7 +3543,7 @@ static SceneData scene_parse_buffer(const std::vector<uint8_t>& buf,
     return scene;
 }
 
-SceneData scene_load(const std::string& path, const std::vector<std::string>& extra_roots) {
+SceneData scene_load(const std::string& path, const std::vector<std::string>& extra_roots, bool allow_discovery) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         std::cerr << "[scene_loader] error: cannot open " << path << "\n";
@@ -3587,7 +3571,7 @@ SceneData scene_load(const std::string& path, const std::vector<std::string>& ex
                 std::string binary = filerift::recode_markup(text, "scene");
                 if (!binary.empty()) {
                     std::vector<uint8_t> bin_buf(binary.begin(), binary.end());
-                    return scene_parse_buffer(bin_buf, path, extra_roots);
+                    return scene_parse_buffer(bin_buf, path, extra_roots, allow_discovery);
                 }
             } catch (const std::exception& e) {
                 std::cerr << "[scene_loader] FileRift recode on load error: " << e.what() << "\n";
@@ -3595,14 +3579,14 @@ SceneData scene_load(const std::string& path, const std::vector<std::string>& ex
         }
     }
 
-    return scene_parse_buffer(buf, path, extra_roots);
+    return scene_parse_buffer(buf, path, extra_roots, allow_discovery);
 }
 
 // Parse from an in-memory buffer. Automatically transcode FileRift markup text
 // if detected, keeping `path` as the scene identity.
 SceneData scene_load_bytes(const std::vector<uint8_t>& bytes,
                            const std::string& path,
-                           const std::vector<std::string>& extra_roots) {
+                           const std::vector<std::string>& extra_roots, bool allow_discovery) {
     if (bytes.size() >= 4) {
         std::string_view preview(reinterpret_cast<const char*>(bytes.data()), std::min<size_t>(bytes.size(), 256));
         if (preview.find("## FileRift") != std::string_view::npos ||
@@ -3614,14 +3598,14 @@ SceneData scene_load_bytes(const std::vector<uint8_t>& bytes,
                 std::string binary = filerift::recode_markup(text, "scene");
                 if (!binary.empty()) {
                     std::vector<uint8_t> bin_buf(binary.begin(), binary.end());
-                    return scene_parse_buffer(bin_buf, path, extra_roots);
+                    return scene_parse_buffer(bin_buf, path, extra_roots, allow_discovery);
                 }
             } catch (const std::exception& e) {
                 std::cerr << "[scene_loader] FileRift recode on load error: " << e.what() << "\n";
             }
         }
     }
-    return scene_parse_buffer(bytes, path, extra_roots);
+    return scene_parse_buffer(bytes, path, extra_roots, allow_discovery);
 }
 
 // ============================================================

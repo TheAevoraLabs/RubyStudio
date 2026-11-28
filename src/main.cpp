@@ -309,12 +309,17 @@ int main(int argc, char* argv[]) {
             test_proj.version = "1.0";
             test_proj.author = "Antigravity";
             test_proj.description = "Test Mod Project";
+            test_proj.vanilla_source = temp_root + "resources";
+            for (const char* name : {"menu.scene", "game_common_atlas.atlas"}) {
+                QFile fixture(QDir(test_proj.vanilla_source).filePath(name));
+                if (fixture.open(QIODevice::WriteOnly)) fixture.write("fixture");
+            }
             QString create_err;
             bool created = ProjectManager::instance().create_project(test_proj, &create_err);
             std::cout << "[SELF-TEST] create_project returned: " << created << " err: " << create_err.toStdString() << std::endl;
             if (created) {
                 int res_count = QDir(test_proj.local_path + "resources").entryList(QDir::Files).size();
-                std::cout << "[SELF-TEST] Mod resources count (lightweight format): " << res_count << std::endl;
+                std::cout << "[SELF-TEST] Seeded project resources: " << res_count << std::endl;
                 // clean up test project after verification
                 ProjectManager::instance().delete_mod(test_proj.local_path);
                 ProjectManager::instance().open_project(temp_root);
@@ -973,31 +978,34 @@ int main(int argc, char* argv[]) {
     if (projects.recaver_executable().isEmpty())
         projects.choose_recaver_executable();
 
-    // Main Application Lifecycle:
-    // If no target project was supplied via CLI and no project is currently loaded:
-    // Display the Welcome & Project Hub Window.
-    // When a project is created or opened, the Welcome Window exits, and RubyMainWindow launches.
-    // When the project is closed via "Close Project", RubyMainWindow exits and the Welcome Hub reappears!
     QString current_target = cli_target;
     bool open_as_folder = false;
+    bool restore_workspace = current_target.isEmpty();
     while (true) {
-        if (current_target.isEmpty() && !ProjectManager::instance().has_project()) {
-            QSettings settings;
-            QString last_proj = settings.value("last_project_path").toString();
-            if (!last_proj.isEmpty() && QDir(last_proj).exists() &&
-                (QFile::exists(last_proj + "/properties.toml") ||
-                 QFile::exists(last_proj + "/.studio/project.json") ||
-                 QFile::exists(last_proj + "/project.json"))) {
-                current_target = last_proj;
-            } else {
-                ruby::editor::StudioWelcomeDialog welcome;
-                if (welcome.exec() != QDialog::Accepted) {
-                    break; // User cancelled or closed the Welcome Window
+        auto& projects = ProjectManager::instance();
+        if (current_target.isEmpty() && !projects.has_project()) {
+            if (restore_workspace) {
+                const QSettings settings;
+                const auto last = settings.value("last_workspace_path").toString();
+                const bool folder = settings.value("last_workspace_is_folder").toBool();
+                const QFileInfo info(last);
+                if (!last.isEmpty() && info.isDir() && info.isReadable() &&
+                    (folder || projects.is_project_directory(last))) {
+                    current_target = last;
+                    open_as_folder = folder;
+                } else if (last.isEmpty()) {
+                    const auto legacy = settings.value("last_project_path").toString();
+                    if (projects.is_project_directory(legacy)) current_target = legacy;
                 }
+            }
+            if (current_target.isEmpty()) {
+                ruby::editor::StudioWelcomeDialog welcome;
+                if (welcome.exec() != QDialog::Accepted) break;
                 current_target = welcome.selected_project_path();
                 open_as_folder = welcome.open_as_folder();
             }
         }
+        restore_workspace = false;
 
         if (current_target.isEmpty() && !ProjectManager::instance().has_project()) {
             break;

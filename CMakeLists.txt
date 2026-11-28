@@ -16,7 +16,7 @@ if(ENABLE_RECAVER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android"
     set(CMAKE_CXX_COMPILER "${RUBY_CLANGXX}" CACHE FILEPATH "C++ compiler")
 endif()
 
-project(RubyGX VERSION 2.0.0 LANGUAGES C CXX)
+project(RubyGX VERSION 2.0.0 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -348,6 +348,8 @@ set(LUA_SOURCES
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    option(RUBY_FOSS_COMPLIANT "Build FOSS-compliant APK without proprietary GlossHook" OFF)
+
     set(MOBILE_SOURCES
         src/mobile/main_mobile.cpp
         src/mobile/qt_zstd_feature_fix.cpp
@@ -364,6 +366,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         src/mobile/scene_orientation.cpp
         src/mobile/android_jni/log.c
         src/mobile/qml.qrc
+        src/platform/scl_parser.cpp
+        src/platform/zip_stream.cpp
 
         src/ruby/editor/filerift_highlighter.cpp
         src/ruby/editor/filerift_analyzer.cpp
@@ -379,6 +383,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         src/ruby/core/diff/diff_scanner_worker.cpp
     )
 
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/ruby/docs/docs.qrc")
+        list(APPEND MOBILE_SOURCES src/ruby/docs/docs.qrc)
+    endif()
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/src/mobile/svg" AND EXISTS "${CMAKE_SOURCE_DIR}/android/svg")
+        file(CREATE_LINK "${CMAKE_SOURCE_DIR}/android/svg" "${CMAKE_SOURCE_DIR}/src/mobile/svg" SYMBOLIC)
+    endif()
+
     if(DEFINED ENV{CAVER_ENGINE_PATH})
         set(recaver_source_default "$ENV{CAVER_ENGINE_PATH}")
     else()
@@ -387,12 +398,156 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     set(CAVER_ENGINE_PATH "${recaver_source_default}" CACHE PATH "Path to the ReCaver source checkout")
     get_filename_component(recaver_source "${CAVER_ENGINE_PATH}" ABSOLUTE)
 
+    set(caver_engine "${recaver_source}/engine")
+    set(caver_thirdparty "${recaver_source}/thirdparty")
+    set(caver_protobuf "${caver_thirdparty}/protobuf/src")
+    set(caver_lua "${caver_thirdparty}/lua/src")
+    set(caver_pvr "${caver_thirdparty}/pvrtools")
+
+    set(CAVER_ANDROID_INCLUDES
+        ${caver_engine}
+        ${caver_engine}/caver/editor
+        ${caver_thirdparty}
+        ${caver_protobuf}
+        ${recaver_source}/android/app/src/main/cpp/proto_inc
+        ${caver_thirdparty}/boost
+        ${caver_pvr}
+        ${caver_pvr}/OGLES
+        ${caver_lua}
+    )
+
+    set(CAVER_ANDROID_FLAGS
+        -O2
+        -fstack-protector-strong
+        -fPIC
+        -ffunction-sections
+        -fdata-sections
+        -DNDEBUG
+        -DCAVER_MOBILE_EDITOR=1
+        -DRUBY_CAVER=1
+        -DCAVER_MOD_SUPPORT=1
+        -Wno-deprecated-declarations
+        -Wno-invalid-offsetof
+        -Wno-macro-redefined
+        -U_FORTIFY_SOURCE
+        -D_FORTIFY_SOURCE=0
+    )
+
+    file(GLOB caver_proto_cc CONFIGURE_DEPENDS "${caver_engine}/caver/proto/*.pb.cc")
+    file(GLOB_RECURSE caver_engine_sources CONFIGURE_DEPENDS
+        "${caver_engine}/caver/*.cpp"
+        "${caver_engine}/platform/*.cpp"
+    )
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/render/vulkan/")
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/physics/World3DSession\\.cpp$")
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/render/video/(Linux|Windows)VideoDecoder\\.cpp$")
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/editor/(EditorOverlay|EditorViewport)\\.cpp$")
+
+    add_library(caver_android_objs OBJECT
+        ${caver_proto_cc}
+        ${caver_engine_sources}
+    )
+    set_target_properties(caver_android_objs PROPERTIES
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 14
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS ON
+    )
+    target_include_directories(caver_android_objs PRIVATE ${CAVER_ANDROID_INCLUDES})
+    target_compile_options(caver_android_objs PRIVATE ${CAVER_ANDROID_FLAGS})
+
+    file(GLOB_RECURSE caver_jolt_sources CONFIGURE_DEPENDS "${caver_thirdparty}/jolt/Jolt/*.cpp")
+    add_library(caver_jolt_objs OBJECT
+        ${caver_jolt_sources}
+        "${caver_engine}/caver/physics/World3DSession.cpp"
+    )
+    set_target_properties(caver_jolt_objs PROPERTIES
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS ON
+    )
+    target_include_directories(caver_jolt_objs PRIVATE
+        ${CAVER_ANDROID_INCLUDES}
+        ${caver_thirdparty}/jolt
+    )
+    target_compile_options(caver_jolt_objs PRIVATE ${CAVER_ANDROID_FLAGS})
+
+    file(GLOB caver_lua_sources CONFIGURE_DEPENDS "${caver_lua}/*.c")
+    list(FILTER caver_lua_sources EXCLUDE REGEX "/(lua|luac|print)\\.c$")
+    set_source_files_properties(${caver_lua_sources} PROPERTIES LANGUAGE CXX)
+
+    file(GLOB caver_protobuf_sources CONFIGURE_DEPENDS
+        "${caver_protobuf}/google/protobuf/*.cc"
+        "${caver_protobuf}/google/protobuf/io/*.cc"
+        "${caver_protobuf}/google/protobuf/stubs/*.cc"
+    )
+    list(FILTER caver_protobuf_sources EXCLUDE REGEX "(test|unittest)")
+    set_source_files_properties("${caver_protobuf}/google/protobuf/message.cc" PROPERTIES
+        COMPILE_OPTIONS "-include;istream;-include;ostream"
+    )
+
+    set(caver_pvr_sources
+        "${caver_pvr}/PVRTModelPOD.cpp"
+        "${caver_pvr}/PVRTString.cpp"
+        "${caver_pvr}/PVRTResourceFile.cpp"
+        "${caver_pvr}/PVRTBoneBatch.cpp"
+        "${caver_pvr}/PVRTDecompress.cpp"
+        "${caver_pvr}/PVRTError.cpp"
+        "${caver_pvr}/PVRTMisc.cpp"
+        "${caver_pvr}/PVRTGeometry.cpp"
+        "${caver_pvr}/PVRTTriStrip.cpp"
+        "${caver_pvr}/PVRTVertex.cpp"
+        "${caver_pvr}/PVRTMatrixF.cpp"
+        "${caver_pvr}/PVRTQuaternionF.cpp"
+        "${caver_pvr}/PVRTTrans.cpp"
+        "${caver_pvr}/PVRTTexture.cpp"
+        "${caver_pvr}/PVRTTextureBuffer.cpp"
+        "${caver_pvr}/OGLES/PVRTglesExt.cpp"
+        "${caver_pvr}/OGLES/PVRTTextureAPI.cpp"
+    )
+
+    add_library(caver_vendor_objs OBJECT
+        ${caver_lua_sources}
+        ${caver_protobuf_sources}
+        ${caver_pvr_sources}
+        "${caver_thirdparty}/etc1/etc1.cpp"
+    )
+    set_target_properties(caver_vendor_objs PROPERTIES
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS ON
+    )
+    target_include_directories(caver_vendor_objs PRIVATE ${CAVER_ANDROID_INCLUDES})
+    target_compile_options(caver_vendor_objs PRIVATE ${CAVER_ANDROID_FLAGS} -DHAVE_PTHREAD)
+
+    file(GLOB caver_asm_sources CONFIGURE_DEPENDS "${caver_engine}/asm/*.s")
+    add_library(caver_asm_objs OBJECT ${caver_asm_sources})
+    target_compile_options(caver_asm_objs PRIVATE -Wno-unused-command-line-argument)
+
+    set(MOBILE_BACKEND_TOOLS_SOURCES ${BACKEND_TOOLS_SOURCES})
+    list(REMOVE_ITEM MOBILE_BACKEND_TOOLS_SOURCES
+        src/tools/av_renderer.cpp
+        src/tools/scene_player.cpp
+        src/tools/scene_lua.cpp
+        src/stb/stb_image_impl.c
+    )
+
     add_library(ruby SHARED
         ${MOBILE_SOURCES}
-        ${BACKEND_TOOLS_SOURCES}
+        ${MOBILE_BACKEND_TOOLS_SOURCES}
         ${LUA_SOURCES}
-        ${recaver_source}/engine/caver/editor/EditorViewportTouch.cpp
+        $<TARGET_OBJECTS:caver_android_objs>
+        $<TARGET_OBJECTS:caver_jolt_objs>
+        $<TARGET_OBJECTS:caver_vendor_objs>
+        $<TARGET_OBJECTS:caver_asm_objs>
     )
+
+    set_property(TARGET ruby PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android")
 
     target_include_directories(ruby PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -404,9 +559,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         ${CMAKE_SOURCE_DIR}/src/platform
         ${CMAKE_SOURCE_DIR}/src/stb
         ${CMAKE_SOURCE_DIR}/src/lua
-        ${recaver_source}/engine
-        ${recaver_source}/thirdparty/boost
-        ${recaver_source}/thirdparty/protobuf/src
+        ${caver_engine}
+        ${caver_thirdparty}/boost
+        ${caver_protobuf}
     )
 
     target_compile_definitions(ruby PRIVATE
@@ -414,8 +569,27 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         BATCH_CONVERTER_NO_UI
         CAVER_MOBILE_EDITOR=1
         RUBY_CAVER=1
+        CAVER_MOD_SUPPORT=1
         RUBY_STUDIO_VERSION="${PROJECT_VERSION}"
     )
+
+    target_compile_options(ruby PRIVATE
+        -ffunction-sections
+        -fdata-sections
+        -U_FORTIFY_SOURCE
+        -D_FORTIFY_SOURCE=0
+        -Wno-deprecated-declarations
+    )
+
+    target_link_options(ruby PRIVATE
+        -Wl,--gc-sections
+        -Wl,--allow-multiple-definition
+    )
+
+    set(RUBY_OPENAL_SO "${CMAKE_SOURCE_DIR}/android/libs/${ANDROID_ABI}/libopenal-soft.so")
+    if(NOT EXISTS "${RUBY_OPENAL_SO}")
+        set(RUBY_OPENAL_SO "${recaver_source}/android/app/src/main/jniLibs/${ANDROID_ABI}/libopenal-soft.so")
+    endif()
 
     target_link_libraries(ruby PRIVATE
         Qt6::Core
@@ -426,13 +600,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         Qt6::Network
         Qt6::Svg
         ZLIB::ZLIB
+        ${RUBY_OPENAL_SO}
         GLESv2
         GLESv1_CM
         EGL
+        OpenSLES
+        mediandk
         android
         log
         m
     )
+
+    add_library(ruby_runner SHARED
+        android/runner/runner_jni.c
+        android/runner/runner_crasher.c
+    )
+    target_include_directories(ruby_runner PRIVATE ${CMAKE_SOURCE_DIR}/android/runner)
+    target_link_libraries(ruby_runner PRIVATE log dl)
 else()
 
 add_executable(ruby_studio
@@ -440,6 +624,12 @@ add_executable(ruby_studio
     ${RUBY_SOURCES}
     ${BACKEND_TOOLS_SOURCES}
     ${LUA_SOURCES}
+)
+
+qt_add_resources(ruby_studio ruby_branding
+    PREFIX "/ruby"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/src/assets"
+    FILES src/assets/icon_app.png
 )
 
 target_include_directories(ruby_studio PRIVATE
@@ -478,6 +668,13 @@ target_link_libraries(ruby_studio PRIVATE
 )
 
 if(ENABLE_RECAVER)
+    find_package(Qt6 REQUIRED COMPONENTS QuickWidgets)
+    target_link_libraries(ruby_studio PRIVATE Qt6::QuickWidgets)
+    qt_add_resources(ruby_studio ruby_desktop_picker
+        PREFIX "/ruby/authoring"
+        BASE "src/ruby/editor/qml"
+        FILES "src/ruby/editor/qml/PlaceObjectDialog.qml"
+    )
     if(DEFINED ENV{CAVER_ENGINE_PATH})
         set(recaver_source_default "$ENV{CAVER_ENGINE_PATH}")
     else()
@@ -497,6 +694,7 @@ if(ENABLE_RECAVER)
         src/ruby/editor/world_mesh_panel.cpp
         src/ruby/editor/world_mesh_panel.h
         src/ruby/editor/native_scene_tools.cpp
+        src/ruby/editor/native_scene_clipboard.cpp
         src/ruby/editor/native_template_palette.cpp
     )
     target_compile_definitions(ruby_studio PRIVATE AEVORA_HAS_RECAVER=1)

@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <cmath>
 #include <iomanip>
+#include <set>
 #include <sstream>
 #include "ruby/editor/script_ide_widget.h"
 #include "tools/scene_loader.h"

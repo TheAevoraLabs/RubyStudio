@@ -655,7 +655,9 @@ void AssetBrowserPanel::select_and_reveal_file(const QString& file_path) {
 
     // If file is not inside currently viewed root, navigate to its enclosing folder
     const QString current_root = m_file_model->rootPath();
-    if (!clean.startsWith(current_root) || current_root.isEmpty()) {
+    const auto relative = QDir(current_root).relativeFilePath(clean);
+    if (current_root.isEmpty() || QDir::isAbsolutePath(relative) ||
+        relative == ".." || relative.startsWith("../")) {
         navigate_to(parent_dir, true);
     }
 
@@ -793,6 +795,10 @@ void AssetBrowserPanel::onCustomContextMenu(const QPoint& pt) {
     connect(import_act, &QAction::triggered, this, [this, target_folder]() {
         emit importAssetsRequested(target_folder);
     });
+
+    if (!idx.isValid() || m_file_model->isDir(idx))
+        menu->addAction(tr("Open as Folder Workspace"), this,
+                        [this, target_folder] { emit openFolderWorkspaceRequested(target_folder); });
 
     if (idx.isValid() && !m_file_model->isDir(idx)) {
         auto* open_act = menu->addAction("Open in Editor");

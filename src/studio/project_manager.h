@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QList>
 #include <QJsonObject>
 #include <QMap>
@@ -18,7 +19,9 @@ struct ModProject {
     QString description;
     QString author;
     QString icon_path;    // local path to icon image
-    QString local_path;   // ~/SwordigoStudio/projects/<id>/
+    QString vanilla_source; // Transient APK or asset folder used to create the project.
+    QString local_path;   // Project root directory.
+    bool folder_project = false;
 };
 
 class ProjectManager : public QObject {
@@ -33,6 +36,13 @@ public:
     bool choose_recaver_executable(QWidget* parent = nullptr);
     bool set_game_resources(const QString& path);
     bool is_project_directory(const QString& path) const;
+    bool is_folder_project(const QString& path) const;
+    static bool contains_path(const QString& root, const QString& path);
+    static QString workspace_for_file(const QString& file, const QString& active_workspace = {});
+    static QString resource_directory(const QString& root);
+    void remember_workspace(const QString& path, bool as_folder);
+    QStringList recent_folders() const;
+    bool add_folder_project(const QString& path, QString* error = nullptr);
     QString studio_cache_dir() const;
     bool is_vanilla_resource(const QString& path) const;
     QString project_resource_path_for_vanilla(const QString& vanilla_path) const;

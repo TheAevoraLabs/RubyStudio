@@ -571,7 +571,8 @@ void WorldMeshPanel::applyGeneratedAsset(bool createNewObject) {
     auto* comp = selectedComponent();
     if (!comp) return;
     if (comp->IsLinkedTemplate() && !comp->TemplateName().empty()) {
-        Caver::WorldTemplateRegistry::Shared()->RegisterAsset(comp->TemplateName(), asset);
+        if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
+            registry->RegisterAsset(comp->TemplateName(), asset);
         comp->SetSharedAsset(asset, comp->TemplateName());
     } else {
         comp->SetLocalAsset(asset, comp->LocalWMeshPath());
@@ -627,10 +628,12 @@ void WorldMeshPanel::onImportGLB() {
         return;
     }
 
-    auto* reg = Caver::WorldTemplateRegistry::Shared();
-    reg->RegisterAsset(tplName.toStdString(), asset, wmeshPath.toStdString());
-    if (m_viewport && m_viewport->editorSession() && m_viewport->editorSession()->GetScene()) {
-        reg->RegisterTemplatesIntoLibrary(m_viewport->editorSession()->GetScene()->m_objectLibrary.get());
+    if (m_viewport) {
+        auto* session = m_viewport->editorSession();
+        if (auto* registry = session->GetWorldTemplateRegistry()) {
+            registry->RegisterAsset(tplName.toStdString(), asset, wmeshPath.toStdString());
+            registry->RegisterTemplatesIntoLibrary(session->GetScene()->m_objectLibrary.get());
+        }
     }
 
     if (m_spawnAfterImport->isChecked() && m_viewport) {
@@ -657,8 +660,9 @@ void WorldMeshPanel::onSaveWMesh() {
         m_localPathEdit->setText(path);
     }
     if (comp->SaveLocalWMesh(path.toStdString())) {
-        if (!comp->TemplateName().empty()) {
-            Caver::WorldTemplateRegistry::Shared()->RegisterAsset(comp->TemplateName(), comp->Asset(), path.toStdString());
+        if (!comp->TemplateName().empty() && m_viewport) {
+            if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
+                registry->RegisterAsset(comp->TemplateName(), comp->Asset(), path.toStdString());
         }
         if (m_viewport) m_viewport->notifySceneMutated();
     } else {
@@ -685,9 +689,10 @@ void WorldMeshPanel::onTemplateModeChanged(int index) {
     auto* comp = selectedComponent();
     if (!comp) return;
     if (index == 0) {
-        const std::string tpl = m_templateNameEdit->text().trimmed().toStdString();
-        if (!tpl.empty()) comp->SetTemplateName(tpl);
-        comp->RelinkTemplate();
+        auto key = m_templateNameEdit->text().trimmed().toStdString();
+        if (key.empty()) key = comp->TemplateName();
+        if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
+            comp->SetSharedAsset(registry->FindAsset(key), key);
     } else {
         comp->UnlinkTemplate();
     }

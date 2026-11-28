@@ -23,6 +23,7 @@ private:
     QLineEdit* m_name;
     QLineEdit* m_version;
     QLineEdit* m_author;
+    QLineEdit* m_source;
     QTextEdit* m_description;
     QLabel* m_destination;
     QLabel* m_icon;

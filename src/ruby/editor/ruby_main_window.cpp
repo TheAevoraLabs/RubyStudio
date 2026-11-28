@@ -76,6 +76,7 @@
 #include <QtConcurrentRun>
 #include <QLabel>
 #include <QMenu>
+#include <QTextEdit>
 #include <QMessageBox>
 #include <QSettings>
 #include <QSaveFile>
@@ -566,6 +567,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
     top_toolbar->setFloatable(false);
     m_title_bar = new ruby::editor::RubyTitleBar(this, menu_bar);
     connect(m_title_bar, &ruby::editor::RubyTitleBar::searchRequested, this, &RubyMainWindow::onSearchEverywhere);
+    connect(m_title_bar, &ruby::editor::RubyTitleBar::addObjectRequested, this, &RubyMainWindow::onAddObject);
     connect(m_title_bar, &ruby::editor::RubyTitleBar::launchGameRequested, this, &RubyMainWindow::onLaunchGame);
     connect(m_title_bar, &ruby::editor::RubyTitleBar::stopRequested, this, &RubyMainWindow::onStopReCaver);
     top_toolbar->addWidget(m_title_bar);
@@ -680,6 +682,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
     set_status_indication("Ruby Studio Ready.", "#94a3b8", 4000);
     if (ProjectManager::instance().has_project()) {
+        ruby::core::ProjectContext::instance().set_project_dir(workspace_root().toStdString());
         load_project_session();
     }
     sync_views();
@@ -764,6 +767,7 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     auto* proj_menu = menu_bar->addMenu("&Project");
     proj_menu->addAction("&New Mod Project...", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), this, &RubyMainWindow::onNewProject);
     proj_menu->addAction("&Open Mod Project...", QKeySequence(Qt::CTRL | Qt::Key_O), this, &RubyMainWindow::onOpenProject);
+    proj_menu->addAction(tr("Add Folder as Project…"), this, &RubyMainWindow::onAddFolderProject);
     proj_menu->addAction("&Import Assets/Resources...", this, [this]() { onImportResources(); });
 
     auto* recent_menu = proj_menu->addMenu("&Recent Projects");
@@ -781,6 +785,15 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
                 });
             }
         }
+    });
+
+    auto* foldersMenu = proj_menu->addMenu(tr("Recent Folders"));
+    connect(foldersMenu, &QMenu::aboutToShow, this, [this, foldersMenu] {
+        foldersMenu->clear();
+        for (const auto& path : ProjectManager::instance().recent_folders())
+            foldersMenu->addAction(QDir::toNativeSeparators(path), this, [this, path] { open_folder_workspace(path); });
+        if (foldersMenu->isEmpty())
+            foldersMenu->addAction(tr("No Recent Folders"))->setEnabled(false);
     });
 
     proj_menu->addAction(tr("&Close Workspace"), this, &RubyMainWindow::onCloseProject);
@@ -1006,6 +1019,8 @@ void RubyMainWindow::setup_dock_panels() {
 
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::fileSelected,
             this, &RubyMainWindow::onFileSelectedInBrowser);
+    connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::openFolderWorkspaceRequested,
+            this, &RubyMainWindow::open_folder_workspace);
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::newFileRequested,
             this, &RubyMainWindow::onNewFile);
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::importAssetsRequested,
@@ -1992,14 +2007,14 @@ void RubyMainWindow::onCloseProject() {
         set_status_indication(tr("No workspace is open."), QString(), 3000);
         return;
     }
-    const bool wasProject = projects.has_project();
     save_project_session();
     if (!close_all_documents(false)) return;
     m_folder_workspace.clear();
-    if (wasProject) {
-        projects.close_project();
-        QSettings().remove("last_project_path");
-    }
+    if (projects.has_project()) projects.close_project();
+    QSettings settings;
+    settings.remove("last_workspace_path");
+    settings.remove("last_workspace_is_folder");
+    settings.remove("last_project_path");
     ruby::git::RubyGit::init_or_open({});
     ruby::core::ProjectContext::instance().set_project_dir({});
     m_return_to_welcome = true;
@@ -2086,8 +2101,23 @@ void RubyMainWindow::onCut() {
         m_script_ide->cut();
         return;
     }
+    if (auto* edit = qobject_cast<QLineEdit*>(focus)) {
+        edit->cut();
+        return;
+    }
+    if (auto* edit = qobject_cast<QTextEdit*>(focus)) {
+        edit->cut();
+        return;
+    }
+    if (auto* edit = qobject_cast<QPlainTextEdit*>(focus)) {
+        edit->cut();
+        return;
+    }
 #if AEVORA_HAS_RECAVER
-    if (active_native_viewport()) return;
+    if (active_native_viewport()) {
+        copy_native_selection(true);
+        return;
+    }
 #endif
     int mode = m_mode_tabs ? m_mode_tabs->currentIndex() : 0;
     if ((mode == 0 || mode == 3) && m_viewport_3d) {
@@ -2106,8 +2136,23 @@ void RubyMainWindow::onCopy() {
         m_script_ide->copy();
         return;
     }
+    if (auto* edit = qobject_cast<QLineEdit*>(focus)) {
+        edit->copy();
+        return;
+    }
+    if (auto* edit = qobject_cast<QTextEdit*>(focus)) {
+        edit->copy();
+        return;
+    }
+    if (auto* edit = qobject_cast<QPlainTextEdit*>(focus)) {
+        edit->copy();
+        return;
+    }
 #if AEVORA_HAS_RECAVER
-    if (active_native_viewport()) return;
+    if (active_native_viewport()) {
+        copy_native_selection();
+        return;
+    }
 #endif
     int mode = m_mode_tabs ? m_mode_tabs->currentIndex() : 0;
     if ((mode == 0 || mode == 3) && m_viewport_3d) {
@@ -2122,8 +2167,23 @@ void RubyMainWindow::onPaste() {
         m_script_ide->paste();
         return;
     }
+    if (auto* edit = qobject_cast<QLineEdit*>(focus)) {
+        edit->paste();
+        return;
+    }
+    if (auto* edit = qobject_cast<QTextEdit*>(focus)) {
+        edit->paste();
+        return;
+    }
+    if (auto* edit = qobject_cast<QPlainTextEdit*>(focus)) {
+        edit->paste();
+        return;
+    }
 #if AEVORA_HAS_RECAVER
-    if (active_native_viewport()) return;
+    if (active_native_viewport()) {
+        paste_native_selection();
+        return;
+    }
 #endif
     int mode = m_mode_tabs ? m_mode_tabs->currentIndex() : 0;
     if ((mode == 0 || mode == 3) && m_viewport_3d) {
@@ -2138,7 +2198,10 @@ void RubyMainWindow::onPaste() {
 
 void RubyMainWindow::onDuplicate() {
 #if AEVORA_HAS_RECAVER
-    if (active_native_viewport()) return;
+    if (active_native_viewport()) {
+        paste_native_selection(true);
+        return;
+    }
 #endif
     int mode = m_mode_tabs ? m_mode_tabs->currentIndex() : 0;
     if ((mode == 0 || mode == 3) && m_viewport_3d) {
@@ -2153,7 +2216,10 @@ void RubyMainWindow::onDuplicate() {
 
 void RubyMainWindow::onDelete() {
 #if AEVORA_HAS_RECAVER
-    if (active_native_viewport()) return;
+    if (active_native_viewport()) {
+        delete_native_selection();
+        return;
+    }
 #endif
     int mode = m_mode_tabs ? m_mode_tabs->currentIndex() : 0;
     if ((mode == 0 || mode == 3) && m_viewport_3d) {
@@ -2184,22 +2250,25 @@ void RubyMainWindow::onSelectAll() {
 
 void RubyMainWindow::onOpenRecentProject(const QString& local_path) {
     auto& projects = ProjectManager::instance();
-    if (!projects.is_project_directory(local_path)) {
+    const auto root = QDir(local_path).canonicalPath();
+    if (root.isEmpty() || !projects.is_project_directory(root)) {
         set_status_indication(tr("That folder does not contain a Ruby project."), "#EF4444", 5000);
         return;
     }
     save_project_session();
     if (!close_all_documents(false)) return;
-    if (!projects.open_project(local_path)) {
-        set_status_indication(tr("Could not read project metadata in %1.").arg(local_path), "#EF4444", 5000);
+    if (!projects.open_project(root)) {
+        set_status_indication(tr("Could not read project metadata in %1.").arg(root), "#EF4444", 5000);
         return;
     }
     m_folder_workspace.clear();
-    m_asset_browser->set_root_path(local_path);
+    m_asset_browser->set_root_path(root);
+    ruby::core::ProjectContext::instance().set_project_dir(root.toStdString());
+    const auto project = projects.current_project();
+    const bool openGit = !project.folder_project || QFileInfo::exists(QDir(root).filePath(".git"));
+    ruby::git::RubyGit::init_or_open(openGit ? root : QString());
     refresh_workspace_context();
-    ruby::core::ProjectContext::instance().set_project_dir(local_path.toStdString());
-    ruby::git::RubyGit::init_or_open(local_path);
-    ruby::core::ProjectContext::instance().set_status("Project loaded: " + local_path);
+    ruby::core::ProjectContext::instance().set_status(tr("Project loaded: %1").arg(root));
     load_project_session();
 }
 
@@ -2208,10 +2277,9 @@ void RubyMainWindow::onImportResources(const QString& target_folder) {
     if (!target_folder.isEmpty() && QDir(target_folder).exists()) {
         dest_dir = target_folder;
     } else if (ProjectManager::instance().has_project()) {
-        dest_dir = QDir(ProjectManager::instance().current_project().local_path).filePath("resources");
+        dest_dir = ProjectManager::resource_directory(workspace_root());
     } else if (!m_folder_workspace.isEmpty()) {
-        const auto resources = QDir(m_folder_workspace).filePath("resources");
-        dest_dir = QDir(resources).exists() ? resources : m_folder_workspace;
+        dest_dir = ProjectManager::resource_directory(m_folder_workspace);
     } else if (m_viewport_3d && m_viewport_3d->has_scene() && !m_viewport_3d->editable_scene().filepath.empty()) {
         dest_dir = QString::fromStdString(fs::path(m_viewport_3d->editable_scene().filepath).parent_path().string());
     } else if (m_asset_browser && !m_asset_browser->current_selected_folder().isEmpty() && QDir(m_asset_browser->current_selected_folder()).exists()) {
@@ -2280,119 +2348,84 @@ void RubyMainWindow::onImportResources(const QString& target_folder) {
     }
 }
 
+QString RubyMainWindow::workspace_root() const {
+    const auto& projects = ProjectManager::instance();
+    return projects.has_project() ? QDir(projects.current_project().local_path).canonicalPath()
+                                  : m_folder_workspace;
+}
+
 void RubyMainWindow::save_project_session() {
-    if (!ProjectManager::instance().has_project()) return;
-    const QString root = ProjectManager::instance().current_project().local_path;
-    if (root.isEmpty() || !QDir(root).exists()) return;
+    const auto root = workspace_root();
+    if (root.isEmpty() || m_loading_doc) return;
+    const auto& projects = ProjectManager::instance();
+    const bool allowExternalFiles = projects.has_project() && !projects.current_project().folder_project;
+    const QDir workspace(root);
+    const auto sessionPath = workspace.filePath(".studio/session.json");
+    const auto toStoredPath = [&](const QString& path) {
+        const auto real = QFileInfo(path).canonicalFilePath();
+        if (real.isEmpty()) return QString();
+        if (ProjectManager::contains_path(root, real)) return workspace.relativeFilePath(real);
+        return allowExternalFiles ? real : QString();
+    };
 
-    QDir(root).mkpath(".studio");
-    const QString session_file = QDir(root).filePath(".studio/session.json");
-
-    QJsonObject obj;
-    QJsonArray open_files;
-    QStringList paths;
+    QJsonArray files;
     for (const auto& doc : m_docs) {
-        if (!doc.path.isEmpty() && QFile::exists(doc.path)) {
-            open_files.append(doc.path);
-            paths.append(doc.path);
-        }
+        const auto path = toStoredPath(doc.path);
+        if (!path.isEmpty()) files.append(path);
     }
-    obj["open_files"] = open_files;
-
-    QString active_path;
-    if (m_active_doc >= 0 && m_active_doc < m_docs.size()) {
-        active_path = m_docs[m_active_doc].path;
-        obj["active_file"] = active_path;
-        obj["active_index"] = m_active_doc;
+    const auto active = m_active_doc >= 0 && m_active_doc < m_docs.size()
+        ? toStoredPath(m_docs[m_active_doc].path) : QString();
+    const QJsonObject state{{"open_files", files}, {"active_file", active},
+                            {"fly_speed", m_viewport_3d ? m_viewport_3d->fly_speed() : 40.0f}};
+    const auto bytes = QJsonDocument(state).toJson(QJsonDocument::Indented);
+    QFile old(sessionPath);
+    bool saved = old.open(QIODevice::ReadOnly) && old.readAll() == bytes;
+    old.close();
+    if (!saved && !workspace.isRoot() && root != QDir::home().canonicalPath() && workspace.mkpath(".studio")) {
+        QSaveFile file(sessionPath);
+        saved = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
     }
-
-    const float speed = m_viewport_3d ? m_viewport_3d->fly_speed() : 40.0f;
-    obj["fly_speed"] = speed;
-
-    QJsonDocument jdoc(obj);
-    QFile f(session_file);
-    if (f.open(QIODevice::WriteOnly)) {
-        f.write(jdoc.toJson(QJsonDocument::Indented));
-        f.close();
-    }
-
     QSettings settings;
-    settings.setValue("last_project_path", root);
-    settings.setValue("project_sessions/" + root + "/fly_speed", speed);
-    settings.setValue("project_sessions/" + root + "/open_files", paths);
-    if (!active_path.isEmpty()) {
-        settings.setValue("project_sessions/" + root + "/active_file", active_path);
-    }
+    const auto fallback = "workspace_sessions/" + root;
+    if (saved)
+        settings.remove(fallback);
+    else
+        settings.setValue(fallback, bytes);
 }
 
 void RubyMainWindow::load_project_session() {
-    if (!ProjectManager::instance().has_project()) return;
-    const QString root = ProjectManager::instance().current_project().local_path;
-    if (root.isEmpty() || !QDir(root).exists()) return;
-
-    const QString session_file = QDir(root).filePath(".studio/session.json");
-    QStringList files_to_open;
-    QString active_target;
-    float restored_fly_speed = 40.0f;
-    bool has_speed = false;
-
-    if (QFile::exists(session_file)) {
-        QFile f(session_file);
-        if (f.open(QIODevice::ReadOnly)) {
-            QJsonDocument jdoc = QJsonDocument::fromJson(f.readAll());
-            if (jdoc.isObject()) {
-                QJsonObject obj = jdoc.object();
-                if (obj.contains("fly_speed")) {
-                    restored_fly_speed = static_cast<float>(obj["fly_speed"].toDouble(40.0));
-                    has_speed = true;
-                }
-                if (obj.contains("open_files") && obj["open_files"].isArray()) {
-                    for (const auto& val : obj["open_files"].toArray()) {
-                        QString p = val.toString();
-                        if (!files_to_open.contains(p)) {
-                            files_to_open.append(p);
-                        }
-                    }
-                }
-                if (obj.contains("active_file")) {
-                    active_target = obj["active_file"].toString();
-                }
-            }
-            f.close();
-        }
-    }
-
+    const auto root = workspace_root();
+    if (root.isEmpty()) return;
+    const auto& projects = ProjectManager::instance();
+    const bool traditional = projects.has_project() && !projects.current_project().folder_project;
+    const QDir workspace(root);
     QSettings settings;
-    if (!has_speed && settings.contains("project_sessions/" + root + "/fly_speed")) {
-        restored_fly_speed = settings.value("project_sessions/" + root + "/fly_speed", 40.0f).toFloat();
-        has_speed = true;
-    }
 
-    if (m_viewport_3d && has_speed) {
-        m_viewport_3d->set_fly_speed(restored_fly_speed);
+    auto state = QJsonDocument::fromJson(settings.value("workspace_sessions/" + root).toByteArray()).object();
+    if (state.isEmpty()) {
+        QFile file(workspace.filePath(".studio/session.json"));
+        if (file.open(QIODevice::ReadOnly)) state = QJsonDocument::fromJson(file.readAll()).object();
     }
-
-    if (files_to_open.isEmpty() && settings.contains("project_sessions/" + root + "/open_files")) {
-        files_to_open = settings.value("project_sessions/" + root + "/open_files").toStringList();
-        if (active_target.isEmpty()) {
-            active_target = settings.value("project_sessions/" + root + "/active_file").toString();
-        }
+    QStringList files_to_open;
+    for (const auto& value : state.value("open_files").toArray())
+        if (value.isString()) files_to_open.append(value.toString());
+    const auto legacyRoot = "project_sessions/" + projects.current_project().local_path;
+    const bool firstOpen = state.isEmpty() && !settings.contains(legacyRoot + "/open_files");
+    if (state.isEmpty() && traditional && !firstOpen) {
+        files_to_open = settings.value(legacyRoot + "/open_files").toStringList();
+        state.insert("active_file", settings.value(legacyRoot + "/active_file").toString());
+        state.insert("fly_speed", settings.value(legacyRoot + "/fly_speed", 40.f).toFloat());
     }
+    if (m_viewport_3d)
+        m_viewport_3d->set_fly_speed(static_cast<float>(state.value("fly_speed").toDouble(40.0)));
 
-    auto resolve_path = [&](const QString& p) -> QString {
-        if (p.isEmpty()) return QString();
-        if (QFile::exists(p)) return p;
-        const QString fname = QFileInfo(p).fileName();
-        QString rel_cand = QDir(root).filePath(p);
-        if (QFile::exists(rel_cand)) return rel_cand;
-        QString res_cand = QDir(root).filePath("resources/" + fname);
-        if (QFile::exists(res_cand)) return res_cand;
-        QString vdir = ProjectManager::instance().vanilla_resources_dir();
-        QString vcand = QDir(vdir).filePath(fname);
-        if (QFile::exists(vcand)) return vcand;
-        QString vcache = QDir::homePath() + "/.local/share/SwordigoStudio/vanilla_resources/" + fname;
-        if (QFile::exists(vcache)) return vcache;
-        return QString();
+    const auto active_target = state.value("active_file").toString();
+    const auto resolve_path = [&](const QString& path) {
+        if (path.isEmpty()) return QString();
+        const QFileInfo file(workspace.filePath(path));
+        if (!file.isFile()) return QString();
+        const auto real = file.canonicalFilePath();
+        return traditional || ProjectManager::contains_path(root, real) ? real : QString();
     };
 
     ++m_loading_doc;
@@ -2407,27 +2440,22 @@ void RubyMainWindow::load_project_session() {
     QString resolved_active = resolve_path(active_target);
     if (!resolved_active.isEmpty()) {
         for (int i = 0; i < m_docs.size(); ++i) {
-            if (m_docs[i].path == resolved_active ||
-                QFileInfo(m_docs[i].path).fileName() == QFileInfo(resolved_active).fileName()) {
+            if (m_docs[i].path == resolved_active) {
                 active_idx = i;
                 break;
             }
         }
     }
 
-    // Fallback: If no files were opened from session, automatically open world.scmap or first .scene in resources
-    if (m_docs.isEmpty()) {
-        QString scm = root + "/resources/world.scmap";
-        if (QFileInfo::exists(scm)) {
-            open_document(scm);
-        } else {
-            QDir res_dir(root + "/resources");
-            QStringList scenes = res_dir.entryList({"*.scene"}, QDir::Files);
-            if (!scenes.isEmpty()) {
-                open_document(res_dir.filePath(scenes.first()));
-            }
+    if (traditional && firstOpen && m_docs.isEmpty()) {
+        const QDir resources(ProjectManager::resource_directory(root));
+        const auto map = resources.filePath("world.scmap");
+        if (QFileInfo(map).isFile())
+            open_document(map);
+        else {
+            const auto scenes = resources.entryList({"*.scene"}, QDir::Files);
+            if (!scenes.isEmpty()) open_document(resources.filePath(scenes.first()));
         }
-        if (!m_docs.isEmpty()) active_idx = 0;
     }
 
     if (active_idx >= 0 && active_idx < m_docs.size()) {
@@ -2451,7 +2479,12 @@ void RubyMainWindow::onDeleteModProject() {
     });
     if (dialog.exec() != QDialog::Accepted) return;
     if (!active.isEmpty() && !projects.has_project()) {
-        QSettings().remove("last_project_path");
+        QSettings settings;
+        if (settings.value("last_workspace_path").toString() == active) {
+            settings.remove("last_workspace_path");
+            settings.remove("last_workspace_is_folder");
+        }
+        settings.remove("last_project_path");
         ruby::core::ProjectContext::instance().set_project_dir("");
         m_asset_browser->set_root_path(projects.projects_base_dir());
     }
@@ -2577,36 +2610,8 @@ void RubyMainWindow::onJumpToObject() {
 
 void RubyMainWindow::onAddObject() {
 #if AEVORA_HAS_RECAVER
-    if (auto* viewport = active_native_viewport()) {
-        const QString path = m_docs[m_active_doc].path;
-        if (!viewport->hasScene() || viewport->isSimulating() || scene_has_user_text_edits(path)) {
-            set_status_indication(tr("Stop simulation and save scene text edits before adding objects."),
-                                  "#F59E0B", 4000);
-            return;
-        }
-        const QStringList types = {tr("Empty"), tr("Spawn Point"), tr("Portal"),
-                                   tr("Collision Shape"), tr("Terrain")};
-        const auto type = QInputDialog::getItem(this, tr("Add Object"), tr("Object type"),
-                                                types, 0, false);
-        if (type.isEmpty()) return;
-        const QStringList names = {"Object", "SpawnPoint", "Portal", "CollisionShape", "Terrain"};
-        const QString name = QInputDialog::getText(this, tr("Add Object"), tr("Object name"),
-            QLineEdit::Normal, names[types.indexOf(type)]).trimmed();
-        if (name.isEmpty()) return;
-        const auto id = name.toStdString();
-        av::SceneData single;
-        av::SceneObject object;
-        switch (types.indexOf(type)) {
-        case 1: object = av::scene_build_spawn_object(id, 0, 0); break;
-        case 2: object = av::scene_build_portal_object(id, 0, 0); break;
-        case 3: object = av::scene_build_collision_shape_object(id, 0, 0); break;
-        case 4: object = av::scene_build_grass_ground_mesh_object(id, 0, 0, 0, 300, 120, "graveyard_grass"); break;
-        default: object.name = id; break;
-        }
-        single.objects.push_back(std::move(object));
-        if (!viewport->appendObject(QByteArray::fromStdString(av::scene_serialize(single)),
-                                    name, viewport->placementPoint()))
-            set_status_indication(tr("Could not add %1 to the scene.").arg(name), "#EF4444", 5000);
+    if (active_native_viewport()) {
+        open_native_object_picker();
         return;
     }
 #endif
@@ -2647,35 +2652,12 @@ void RubyMainWindow::onConfigureReCaverPath() {
 }
 
 std::shared_ptr<SceneResources> RubyMainWindow::resources_for_scene(const QString& path, bool requireGameResources, QString& error) const {
-    auto& project = ProjectManager::instance();
-    const QString local = project.has_project()
-        ? QDir(project.current_project().local_path).filePath("resources") : QString();
-    const QDir scene(QFileInfo(path).absoluteDir().canonicalPath());
-    const QString sceneDir = scene.absolutePath();
-    const QStringList candidates = {sceneDir, local, project.vanilla_resources_dir()};
-    QString looseRoot;
-    if (!project.has_project()) {
-        if (!m_folder_workspace.isEmpty()) {
-            const auto relative = QDir(m_folder_workspace).relativeFilePath(sceneDir);
-            if (!QDir::isAbsolutePath(relative) && relative != ".." && !relative.startsWith("../"))
-                looseRoot = m_folder_workspace;
-        }
-        if (looseRoot.isEmpty()) {
-            looseRoot = sceneDir;
-            // A standalone scene may be beside resources/ or inside it.
-            QDir parent(scene);
-            if (parent.cdUp() && (parent.exists("resources") || parent.exists("assets/resources")))
-                looseRoot = parent.absolutePath();
-            for (QDir ancestor(scene); ancestor.cdUp(); ) {
-                if (ancestor.dirName().compare("resources", Qt::CaseInsensitive) == 0) {
-                    looseRoot = ancestor.absolutePath();
-                    break;
-                }
-            }
-        }
-    }
+    const auto& projects = ProjectManager::instance();
+    const auto root = ProjectManager::workspace_for_file(path, workspace_root());
+    const auto projectResources = projects.is_project_directory(root) ? ProjectManager::resource_directory(root) : QString();
     auto view = std::make_shared<SceneResources>();
-    return view->prepare(path, candidates, local, requireGameResources, error, looseRoot) ? view : nullptr;
+    return view->prepare(path, {projects.vanilla_resources_dir()}, projectResources, requireGameResources, error, root)
+        ? view : nullptr;
 }
 
 #if AEVORA_HAS_RECAVER
@@ -2701,8 +2683,8 @@ void RubyMainWindow::onAddModelCollision() {
     if (!viewport || m_mode_tabs->currentIndex() != Tab3D) return;
     const int index = viewport->selectedObjectIndex();
     const auto info = viewport->inspectObject(index);
-    if (scene_has_user_text_edits(m_docs[m_active_doc].path)) {
-        set_status_indication(tr("Save scene text edits before adding collision."), "#F59E0B", 5000);
+    if (!native_scene_editable()) {
+        set_status_indication(tr("Finish the current scene edit before adding collision."), "#F59E0B", 5000);
         return;
     }
     if (info && info->modelCollision) {
@@ -2761,11 +2743,18 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             invalidate_graph_view();
             refresh_tab_labels();
         });
-        connect(viewport, &RecaverViewport::templateDropped, this, [this, viewport](const QString& name) {
-            if (active_native_viewport() == viewport) add_native_template(name);
+        connect(viewport, &RecaverViewport::templateDropped, this,
+                [this, viewport](const QString& name, const QVector3D& position) {
+            if (active_native_viewport() == viewport) add_native_template(name, position);
         });
-        connect(viewport, &RecaverViewport::modelDropped, this, [this, viewport](const QString& model) {
-            if (active_native_viewport() == viewport) add_native_model(model, QFileInfo(model).completeBaseName());
+        connect(viewport, &RecaverViewport::modelDropped, this,
+                [this, viewport](const QString& model, const QVector3D& position) {
+            if (active_native_viewport() == viewport)
+                add_native_model(model, QFileInfo(model).completeBaseName(), position);
+        });
+        connect(viewport, &RecaverViewport::objectMenuRequested, this,
+                [this, viewport](int index, const QPoint& position) {
+            if (active_native_viewport() == viewport) show_native_object_menu(index, position);
         });
         connect(viewport, &RecaverViewport::stateChanged, this, [this, viewport] {
             if (active_native_viewport() == viewport) refresh_native_template_palette();
@@ -2845,7 +2834,12 @@ void RubyMainWindow::start_game(const QString& scenePath) {
         args << "--assets" << m_launch_resources->directory()
              << "--scene" << QFileInfo(scenePath).completeBaseName();
     } else {
-        const auto assets = ProjectManager::instance().vanilla_resources_dir();
+        auto& projects = ProjectManager::instance();
+        const auto local = ProjectManager::resource_directory(workspace_root());
+        const QDir resources(local);
+        const auto assets = !local.isEmpty() && resources.exists("menu.scene") &&
+                            resources.exists("game_common_atlas.atlas")
+            ? resources.absolutePath() : projects.vanilla_resources_dir();
         if (!assets.isEmpty()) args << "--assets" << assets;
     }
     if (!m_recaver_process) {
@@ -2948,7 +2942,7 @@ void RubyMainWindow::onScmapLevelDoubleClicked(const QString& level_name) {
 
     QString found_path;
     if (ProjectManager::instance().has_project()) {
-        QString p = ProjectManager::instance().current_project().local_path + "resources/" + target;
+        QString p = QDir(ProjectManager::resource_directory(workspace_root())).filePath(target);
         if (QFileInfo::exists(p)) found_path = p;
         else {
             p = ProjectManager::instance().current_project().local_path + "/" + target;
@@ -2991,8 +2985,19 @@ void RubyMainWindow::onOpenProject() {
 }
 
 void RubyMainWindow::onOpenFolder() {
-    const auto path = QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_folder_workspace);
+    const auto path = QFileDialog::getExistingDirectory(this, tr("Open Folder"), workspace_root());
     if (!path.isEmpty()) open_folder_workspace(path);
+}
+
+void RubyMainWindow::onAddFolderProject() {
+    const auto path = QFileDialog::getExistingDirectory(this, tr("Add Folder as Project"), workspace_root());
+    if (path.isEmpty()) return;
+    QString error;
+    if (!ProjectManager::instance().add_folder_project(path, &error)) {
+        set_status_indication(error, "#EF4444", 5000);
+        return;
+    }
+    onOpenRecentProject(path);
 }
 
 void RubyMainWindow::open_folder_workspace(const QString& folder) {
@@ -3002,12 +3007,13 @@ void RubyMainWindow::open_folder_workspace(const QString& folder) {
         set_status_indication(tr("Could not read folder %1.").arg(folder), "#EF4444", 5000);
         return;
     }
-    if (root != m_folder_workspace) {
+    auto& projects = ProjectManager::instance();
+    const bool switching = root != m_folder_workspace || projects.has_project();
+    if (switching) {
         save_project_session();
         if (!close_all_documents(false)) return;
-        m_folder_workspace = root;
-        auto& projects = ProjectManager::instance();
         if (projects.has_project()) projects.close_project();
+        m_folder_workspace = root;
         ruby::git::RubyGit::init_or_open({});
         ruby::core::ProjectContext::instance().set_project_dir(root.toStdString());
     }
@@ -3015,6 +3021,9 @@ void RubyMainWindow::open_folder_workspace(const QString& folder) {
     m_asset_dock->show();
     m_asset_dock->raise();
     refresh_workspace_context();
+    projects.remember_workspace(root, true);
+    if (switching) load_project_session();
+    save_project_session();
     set_status_indication(tr("Opened folder %1.").arg(QDir::toNativeSeparators(root)), "#38bdf8", 4000);
 }
 
@@ -3022,7 +3031,7 @@ void RubyMainWindow::onOpenFile() {
     QString file = QFileDialog::getOpenFileName(this, "Open Swordigo Asset", QString(),
         "Swordigo Assets (*.pod *.POD *.glb *.GLB *.gltf *.GLTF *.obj *.OBJ *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scl *.SCL *.scene *.SCENE *.scn *.SCN *.lua *.LUA *.swdm *.SWDM *.gmesh *.gdata *.GDATA *.gopt *.GOPT *.gplayer *.GPLAYER *.gstate *.GSTATE *.scmap *.SCMAP *.sounds *.SOUNDS *.fnt *.FNT *.atlas *.ATLAS *.fr *.FR);;FileRift Markdown (*.md);;All Files (*)");
     if (!file.isEmpty()) {
-        onFileSelectedInBrowser(file);
+        open_external_file(file);
     }
 }
 
@@ -3745,11 +3754,12 @@ void RubyMainWindow::on_model_add_requested(const QString& pod_path,
 }
 
 #if AEVORA_HAS_RECAVER
-void RubyMainWindow::add_native_model(const QString& path, const QString& displayName) {
+void RubyMainWindow::add_native_model(const QString& path, const QString& displayName,
+                                      std::optional<QVector3D> placement) {
     auto* viewport = active_native_viewport();
     if (!viewport) return;
     const auto scenePath = m_docs[m_active_doc].path;
-    if (!viewport->hasScene() || viewport->isSimulating() || scene_has_user_text_edits(scenePath)) {
+    if (!native_scene_editable()) {
         set_status_indication(tr("Return to authoring and save scene text edits before adding a model."),
                               "#F59E0B", 5000);
         return;
@@ -3826,7 +3836,7 @@ void RubyMainWindow::add_native_model(const QString& path, const QString& displa
         set_status_indication(error, "#EF4444", 6000);
         return;
     }
-    const auto position = viewport->placementPoint();
+    const auto position = placement.value_or(viewport->placementPoint());
     bool placed;
     if (extension == "glb") {
         placed = viewport->appendGLB(key, name, position);
@@ -4165,47 +4175,27 @@ bool RubyMainWindow::check_and_handle_filename_collision(const QString& clean_pa
     return true;
 }
 
-void RubyMainWindow::open_external_file(const QString& raw_path) {
-    if (raw_path.isEmpty()) return;
-    const QString clean = QDir::cleanPath(raw_path);
-    const QFileInfo fi(clean);
-    if (!fi.exists()) return;
-
-    if (fi.isDir()) {
-        if (ProjectManager::instance().is_project_directory(clean))
-            onOpenRecentProject(clean);
+void RubyMainWindow::open_external_file(const QString& path) {
+    const QFileInfo file(path);
+    const auto absolute = file.canonicalFilePath();
+    if (absolute.isEmpty()) return;
+    auto& projects = ProjectManager::instance();
+    if (file.isDir()) {
+        if (projects.is_project_directory(absolute))
+            onOpenRecentProject(absolute);
         else
-            open_folder_workspace(clean);
+            open_folder_workspace(absolute);
         return;
     }
-    if (!m_folder_workspace.isEmpty()) {
-        open_document(clean);
-        return;
+    if (workspace_root().isEmpty() && !m_loading_doc) {
+        const auto root = ProjectManager::workspace_for_file(absolute);
+        if (projects.is_project_directory(root))
+            onOpenRecentProject(root);
+        else
+            open_folder_workspace(root);
     }
-
-    // Determine smart asset root
-    QDir dir = fi.absoluteDir();
-    QString root = dir.absolutePath();
-    if (dir.dirName().compare("resources", Qt::CaseInsensitive) == 0) {
-        dir.cdUp();
-        root = dir.absolutePath();
-    }
-
-    if (!ProjectManager::instance().has_project()) {
-        if (QFile::exists(root + "/.studio/project.json") || QFile::exists(root + "/project.json") || QFile::exists(root + "/properties.toml")) {
-            ProjectManager::instance().open_project(root);
-        }
-    }
-    if (ruby::core::ProjectContext::instance().project_dir().empty()) {
-        ruby::core::ProjectContext::instance().set_project_dir(root.toStdString());
-    }
-
-    if (m_asset_browser) {
-        m_asset_browser->navigate_to(root, true);
-        m_asset_browser->select_and_reveal_file(clean);
-    }
-
-    open_document(clean);
+    open_document(absolute);
+    if (m_asset_browser) m_asset_browser->select_and_reveal_file(absolute);
 }
 
 void RubyMainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -4711,6 +4701,8 @@ void RubyMainWindow::activate_document(int index) {
     }
 
     m_inspector->inspect_file(doc.path);
+    ruby::core::ProjectContext::instance().set_project_dir(
+        ProjectManager::workspace_for_file(doc.path, workspace_root()).toStdString());
     ruby::core::ProjectContext::instance().set_active_file(doc.path.toStdString());
     if (m_history) {
         m_history->set_target_file(doc.path);

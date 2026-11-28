@@ -800,7 +800,8 @@ private:
     struct SelLineCache { GLuint ebo = 0; int line_count = 0; GLuint src_pos_vbo = 0; int src_vertex_count = 0; };
     std::unordered_map<uint64_t, SelLineCache> m_sel_line_cache;
     // Guarded parse (size+mtime-validated, FileRift-text recovery, exact read).
-    av::SceneData parse_scene_from_disk(const std::string& scene_path);
+    av::SceneData parse_scene_from_disk(const std::string& scene_path,
+                                        const std::vector<std::string>& asset_roots);
     void draw_grid();
     void draw_scene_background();
     void draw_texture_poster();

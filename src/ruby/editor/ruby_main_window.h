@@ -24,6 +24,8 @@
 #include <QSet>
 #include <QString>
 #include <QVector>
+#include <QVector3D>
+#include <optional>
 #include <QProcess>
 #include <vector>
 #include <memory>
@@ -112,6 +114,7 @@ public slots:
     void onNewFile(const QString& target_dir = QString());
     void onOpenProject();
     void onOpenFolder();
+    void onAddFolderProject();
     void onOpenFile();
     void onImportResources(const QString& target_folder = QString());
     void save_project_session();
@@ -179,11 +182,18 @@ private:
     RecaverViewport* active_native_viewport() const;
     void open_native_scene(const QString& path);
     bool save_native_scene(const QString& path);
-    void add_native_model(const QString& path, const QString& displayName);
+    bool native_scene_editable() const;
+    void copy_native_selection(bool cut = false);
+    void paste_native_selection(bool duplicate = false);
+    void delete_native_selection();
+    void show_native_object_menu(int index, const QPoint& globalPosition);
+    void open_native_object_picker();
+    void add_native_model(const QString& path, const QString& displayName,
+                          std::optional<QVector3D> placement = {});
     void onAddModel();
     void onAddModelCollision();
     void refresh_native_template_palette();
-    void add_native_template(const QString& name);
+    void add_native_template(const QString& name, std::optional<QVector3D> placement = {});
     std::weak_ptr<SceneResources> m_native_template_resources;
     QByteArray m_native_template_library;
     QAction* m_add_model_act = nullptr;
@@ -195,6 +205,7 @@ private:
     void setup_workspace_navigation(QMenu* viewMenu);
     void set_workspace_focused(bool focused);
     void refresh_workspace_context();
+    QString workspace_root() const;
     void setup_dock_panels();
     void build_panels_menu(QMenu* view_menu);  // per-dock respawn toggles
     void show_default_panels();

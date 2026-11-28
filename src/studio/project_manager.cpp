@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStandardPaths>
+#include <QSet>
 #include <QDateTime>
 #include <QTextStream>
 #include <QSettings>
@@ -28,6 +29,75 @@ namespace {
 bool is_executable_file(const QString& path) {
     const QFileInfo file(path);
     return !path.isEmpty() && file.isFile() && file.isExecutable();
+}
+
+QString copyAssetTree(const QDir& source, const QDir& destination) {
+    QDirIterator files(source.absolutePath(), QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const auto path = files.next();
+        const auto target = destination.filePath(source.relativeFilePath(path));
+        if (!QDir().mkpath(QFileInfo(target).absolutePath()) || !QFile::copy(path, target))
+            return QObject::tr("Could not copy asset %1.").arg(path);
+    }
+    return {};
+}
+
+QString seedVanillaAssets(const QString& source, const QDir& destination, const QString& resources) {
+    const QFileInfo input(source);
+    if (input.isDir()) {
+        if (resources.isEmpty())
+            return QObject::tr("Choose an extracted Swordigo assets or resources folder containing menu.scene and game_common_atlas.atlas.");
+        const QDir resourceDir(resources);
+        QDir parent(resourceDir);
+        parent.cdUp();
+        const bool assetTree = resourceDir.dirName() == "resources" &&
+            (parent.dirName() == "assets" || input.canonicalFilePath() == parent.absolutePath());
+        const QDir from = assetTree ? parent : resourceDir;
+        const QDir to(assetTree ? destination.absolutePath() : destination.filePath("resources"));
+        const auto relative = from.relativeFilePath(to.absolutePath());
+        if (!QDir::isAbsolutePath(relative) && relative != ".." && !relative.startsWith("../"))
+            return QObject::tr("The project destination must be outside the source assets folder.");
+        return copyAssetTree(from, to);
+    }
+
+    if (!input.isFile() || input.suffix().compare("apk", Qt::CaseInsensitive) != 0)
+        return QObject::tr("Choose a vanilla Swordigo APK or an extracted assets folder.");
+
+    const auto path = QFile::encodeName(input.absoluteFilePath()).toStdString();
+    std::vector<zip::Entry> entries;
+    if (!zip::read_entries(path, entries))
+        return QObject::tr("Could not read the APK archive.");
+
+    bool manifest = false, menu = false, atlas = false;
+    for (const auto& entry : entries) {
+        manifest |= entry.name == "AndroidManifest.xml";
+        menu |= entry.name == "assets/resources/menu.scene";
+        atlas |= entry.name == "assets/resources/game_common_atlas.atlas";
+    }
+    if (!manifest || !menu || !atlas)
+        return QObject::tr("The APK does not contain the expected Swordigo game assets.");
+
+    std::string bytes;
+    for (const auto& entry : entries) {
+        if (entry.name.compare(0, 7, "assets/") != 0 || entry.name.back() == '/')
+            continue;
+        const auto relative = QString::fromStdString(entry.name.substr(7));
+        if (relative.isEmpty() || QDir::isAbsolutePath(relative) || relative != QDir::cleanPath(relative) ||
+            relative == ".." || relative.startsWith("../") || relative.contains('\\') ||
+            relative.contains(':') || relative.contains(QChar(u'\0')) ||
+            relative.section('/', 0, 0).startsWith('.')) {
+            return QObject::tr("The APK contains an invalid asset path.");
+        }
+        QFile output(destination.filePath(relative));
+        if (!zip::read_entry(path, entry, bytes) ||
+            !QDir().mkpath(QFileInfo(output.fileName()).absolutePath()) ||
+            !output.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+            output.write(bytes.data(), static_cast<qint64>(bytes.size())) != static_cast<qint64>(bytes.size()) ||
+            !output.flush()) {
+            return QObject::tr("Could not extract asset %1.").arg(relative);
+        }
+    }
+    return {};
 }
 }
 
@@ -107,7 +177,6 @@ QString ProjectManager::vanilla_resources_dir() const {
                                   qEnvironmentVariable("RECAVER_ASSETS"),
                                   engine.isEmpty() ? QString() : QFileInfo(engine).absolutePath(),
                                   app, QDir(app).filePath("../../resources"),
-                                  QDir::current().filePath("resources"),
                                   QDir::home().filePath(".local/share/SwordigoStudio/vanilla_resources"),
                                   QDir::home().filePath("SwordigoStudio/resources")}) {
         const auto path = normalized_game_resources(candidate);
@@ -132,6 +201,111 @@ bool ProjectManager::is_project_directory(const QString& path) const {
            QFileInfo(dir.filePath("project.json")).isFile();
 }
 
+bool ProjectManager::is_folder_project(const QString& path) const {
+    if (path.isEmpty()) return false;
+    QFile file(QDir(path).filePath(".studio/project.json"));
+    return file.open(QIODevice::ReadOnly) &&
+           QJsonDocument::fromJson(file.readAll()).object().value("folder_project").toBool();
+}
+
+bool ProjectManager::contains_path(const QString& root, const QString& path) {
+    if (root.isEmpty() || path.isEmpty()) return false;
+    const auto relative = QDir(root).relativeFilePath(path);
+    return !QDir::isAbsolutePath(relative) && relative != ".." && !relative.startsWith("../");
+}
+
+QString ProjectManager::workspace_for_file(const QString& path, const QString& activeWorkspace) {
+    const QFileInfo input(path);
+    if (path.isEmpty()) return {};
+    const auto real = input.canonicalFilePath();
+    const QFileInfo file(real.isEmpty() ? path : real);
+    const auto directory = file.isDir() ? file.canonicalFilePath() : file.absoluteDir().canonicalPath();
+    if (directory.isEmpty()) return {};
+    const auto active = activeWorkspace.isEmpty() ? QString() : QDir(activeWorkspace).canonicalPath();
+    const auto home = QDir::home().canonicalPath();
+    QDir dir(directory);
+    QString layout;
+    do {
+        const auto candidate = dir.absolutePath();
+        if (candidate == active) return active;
+        if (dir.isRoot() || candidate == home) break;
+        if (QFileInfo(dir.filePath(".studio/project.json")).isFile() ||
+            QFileInfo(dir.filePath("project.json")).isFile() ||
+            QFileInfo(dir.filePath("properties.toml")).isFile() ||
+            QFileInfo(dir.filePath(".studio/session.json")).isFile())
+            return candidate;
+        if (layout.isEmpty() &&
+            (QDir(dir.filePath("resources")).exists() || QDir(dir.filePath("assets/resources")).exists()))
+            layout = candidate;
+    } while (dir.cdUp());
+    return layout.isEmpty() ? directory : layout;
+}
+
+QString ProjectManager::resource_directory(const QString& root) {
+    if (root.isEmpty()) return {};
+    const QDir dir(root);
+    for (const auto* sub : {"resources", "assets/resources"}) {
+        const auto path = QDir(dir.filePath(QLatin1String(sub))).canonicalPath();
+        if (!path.isEmpty()) return path;
+    }
+    return dir.canonicalPath();
+}
+
+void ProjectManager::remember_workspace(const QString& path, bool asFolder) {
+    const auto root = QDir(path).canonicalPath();
+    if (root.isEmpty()) return;
+    QSettings settings("TheAevoraLabs", "RubyStudio");
+    settings.setValue("last_workspace_path", root);
+    settings.setValue("last_workspace_is_folder", asFolder);
+    if (!asFolder) settings.setValue("last_project_path", root);
+    const auto key = asFolder ? "recent_folders" : "recent_projects";
+    auto recents = settings.value(key).toStringList();
+    recents.removeAll(root);
+    recents.prepend(root);
+    if (recents.size() > 20) recents.resize(20);
+    settings.setValue(key, recents);
+}
+
+QStringList ProjectManager::recent_folders() const {
+    const QSettings settings("TheAevoraLabs", "RubyStudio");
+    auto paths = settings.value("recent_folders").toStringList();
+    paths.removeIf([](const QString& path) { return !QFileInfo(path).isDir(); });
+    return paths;
+}
+
+bool ProjectManager::add_folder_project(const QString& path, QString* error) {
+    const QFileInfo folder(path);
+    const auto root = folder.canonicalFilePath();
+    if (root.isEmpty() || !folder.isDir() || QDir(root).isRoot() || root == QDir::home().canonicalPath()) {
+        if (error) *error = tr("Choose a folder to add as a project.");
+        return false;
+    }
+    if (is_project_directory(root)) return true;
+
+    const auto name = QFileInfo(root).fileName();
+    const auto id = sanitize_id(name);
+    QJsonObject json{{"id", id.isEmpty() ? QStringLiteral("folder") : id}, {"name", name},
+                     {"version", "1.0"}, {"folder_project", true}};
+    QDir dir(root);
+    QSaveFile file(dir.filePath(".studio/project.json"));
+    const auto bytes = QJsonDocument(json).toJson(QJsonDocument::Indented);
+    if (!dir.mkpath(".studio") || !file.open(QIODevice::WriteOnly) ||
+        file.write(bytes) != bytes.size() || !file.commit()) {
+        if (error) *error = tr("Could not write project metadata in %1.").arg(root);
+        return false;
+    }
+    QSettings settings("TheAevoraLabs", "RubyStudio");
+    auto folders = recent_folders();
+    folders.removeAll(root);
+    settings.setValue("recent_folders", folders);
+    auto projects = settings.value("recent_projects").toStringList();
+    projects.removeAll(root);
+    projects.prepend(root);
+    if (projects.size() > 20) projects.resize(20);
+    settings.setValue("recent_projects", projects);
+    return true;
+}
+
 QString ProjectManager::studio_cache_dir() const {
     QString base;
     if (m_has_project && !m_current.local_path.isEmpty()) {
@@ -151,7 +325,7 @@ bool ProjectManager::is_vanilla_resource(const QString& path) const {
 QString ProjectManager::project_resource_path_for_vanilla(const QString& vanilla_path) const {
     if (!m_has_project || !is_vanilla_resource(vanilla_path)) return {};
     const auto relative = QDir(vanilla_resources_dir()).relativeFilePath(vanilla_path);
-    return QDir(m_current.local_path).filePath("resources/" + relative);
+    return QDir(resource_directory(m_current.local_path)).filePath(relative);
 }
 
 QString ProjectManager::sanitize_id(const QString& raw) const {
@@ -210,7 +384,7 @@ void ProjectManager::load_vanilla_manifest(const QString& manifest_path) {
 
 bool ProjectManager::is_file_modified(const QString& local_file) const {
     if (!m_has_project) return false;
-    QDir res_dir(m_current.local_path + "resources");
+    QDir res_dir(resource_directory(m_current.local_path));
     QString rel = res_dir.relativeFilePath(local_file);
     auto original = m_vanilla_hashes.value(rel).toLatin1();
     if (original.isEmpty()) {
@@ -222,7 +396,7 @@ bool ProjectManager::is_file_modified(const QString& local_file) const {
 
 void ProjectManager::revert_to_vanilla(const QString& local_file) {
     if (!m_has_project) return;
-    QDir res_dir(m_current.local_path + "resources");
+    QDir res_dir(resource_directory(m_current.local_path));
     QString rel = res_dir.relativeFilePath(local_file);
     QString pristine = m_current.local_path + ".studio/vanilla_resources/" + rel;
     if (QFile::exists(pristine)) {
@@ -253,6 +427,11 @@ bool ProjectManager::create_project(ModProject& proj, QString* out_error) {
     const QDir folder(root);
     if (!folder.mkdir("resources") || !folder.mkdir(".studio"))
         return fail(tr("Could not create the project folders."));
+    const auto seedError = seedVanillaAssets(proj.vanilla_source, folder,
+                                             normalized_game_resources(proj.vanilla_source));
+    if (!seedError.isEmpty())
+        return fail(seedError);
+    proj.vanilla_source.clear();
     if (!write_properties_toml(proj))
         return fail(tr("Could not save properties.toml."));
 
@@ -294,42 +473,19 @@ bool ProjectManager::create_project(ModProject& proj, QString* out_error) {
 }
 
 bool ProjectManager::open_project(const QString& local_path) {
-    QString norm = local_path;
-    if (!norm.endsWith('/')) norm += '/';
+    const auto canonical = QFileInfo(local_path).canonicalFilePath();
+    if (canonical.isEmpty() || !QFileInfo(canonical).isDir()) return false;
+    const auto root = canonical.endsWith('/') ? canonical : canonical + '/';
 
-    QString json_path = norm + ".studio/project.json";
-    if (!QFile::exists(json_path)) json_path = norm + "project.json";
-
-    ModProject proj;
-    if (QFile::exists(json_path)) {
-        proj = load_project_json(json_path);
-    } else if (QFile::exists(norm + "properties.toml")) {
-        proj = load_properties_toml(norm + "properties.toml", norm);
-    }
+    auto proj = load_project_json(root + ".studio/project.json");
+    if (proj.id.isEmpty()) proj = load_project_json(root + "project.json");
+    if (proj.id.isEmpty()) proj = load_properties_toml(root + "properties.toml", root);
     if (proj.id.isEmpty()) return false;
 
-    proj.local_path = norm;
-    m_current       = proj;
-    m_has_project   = true;
-
-    // Ensure .studio/project.json is written and up to date
-    QDir(norm).mkpath(".studio");
-    QJsonObject json;
-    json["id"]          = proj.id;
-    json["name"]        = proj.name;
-    json["version"]     = proj.version;
-    json["description"] = proj.description;
-    json["author"]      = proj.author;
-    json["icon_path"]   = proj.icon_path;
-    json["local_path"]  = proj.local_path;
-    QFile jf(norm + ".studio/project.json");
-    if (jf.open(QIODevice::WriteOnly)) {
-        jf.write(QJsonDocument(json).toJson(QJsonDocument::Indented));
-        jf.close();
-    }
-
-    // Load manifest
-    load_vanilla_manifest(norm + ".studio/manifest.json");
+    proj.local_path = root;
+    m_current = proj;
+    m_has_project = true;
+    load_vanilla_manifest(root + ".studio/manifest.json");
 
     save_recent(proj);
     emit projectOpened(proj);
@@ -402,34 +558,31 @@ ModProject ProjectManager::load_project_json(const QString& path) {
     proj.author      = obj["author"].toString();
     proj.icon_path   = obj["icon_path"].toString();
     proj.local_path  = obj["local_path"].toString();
+    proj.folder_project = obj["folder_project"].toBool();
     return proj;
 }
 
 QList<ModProject> ProjectManager::list_recent_projects() {
-    QList<ModProject> result;
-    QString base = projects_base_dir();
-    QDir dir(base);
-    for (const QString& sub : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        QString p = base + "/" + sub;
-        QString json_path = p + "/.studio/project.json";
-        if (!QFile::exists(json_path)) json_path = p + "/project.json";
-        if (QFile::exists(json_path)) {
-            ModProject pr = load_project_json(json_path);
-            if (!pr.id.isEmpty()) {
-                result.append(pr);
-                continue;
-            }
-        }
-        // Fallback: check properties.toml
-        QString toml_path = p + "/properties.toml";
-        if (QFile::exists(toml_path)) {
-            ModProject pr = load_properties_toml(toml_path, p + "/");
-            if (!pr.id.isEmpty()) {
-                result.append(pr);
-            }
-        }
+    const QSettings settings("TheAevoraLabs", "RubyStudio");
+    auto paths = settings.value("recent_projects").toStringList();
+    const QDir dir(projects_base_dir());
+    for (const auto& sub : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        paths.append(dir.filePath(sub));
+    QList<ModProject> projects;
+    QSet<QString> seen;
+    for (const auto& path : paths) {
+        const auto root = QDir(path).canonicalPath();
+        if (root.isEmpty() || seen.contains(root)) continue;
+        seen.insert(root);
+        const QDir folder(root);
+        auto project = load_project_json(folder.filePath(".studio/project.json"));
+        if (project.id.isEmpty()) project = load_project_json(folder.filePath("project.json"));
+        if (project.id.isEmpty()) project = load_properties_toml(folder.filePath("properties.toml"), root);
+        if (project.id.isEmpty()) continue;
+        project.local_path = root + '/';
+        projects.append(project);
     }
-    return result;
+    return projects;
 }
 
 void ProjectManager::save_recent(const ModProject& proj) {
@@ -449,10 +602,13 @@ void ProjectManager::save_recent(const ModProject& proj) {
     obj["icon_path"]    = proj.icon_path;
     obj["local_path"]   = proj.local_path;
     obj["last_opened"]  = QDateTime::currentDateTime().toString(Qt::ISODate);
-    if (jf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        jf.write(QJsonDocument(obj).toJson());
-        jf.close();
-    }
+    obj["folder_project"] = proj.folder_project;
+    QDir(proj.local_path).mkpath(".studio");
+    QSaveFile output(p);
+    const auto bytes = QJsonDocument(obj).toJson();
+    if (output.open(QIODevice::WriteOnly) && output.write(bytes) == bytes.size())
+        output.commit();
+    remember_workspace(proj.local_path, false);
 }
 
 ModProject ProjectManager::current_project() const {
@@ -477,6 +633,13 @@ bool ProjectManager::export_mod_zip(const QString& dest_zip_path) {
     // 1. Copy properties.toml
     if (QFile::exists(m_current.local_path + "properties.toml")) {
         QFile::copy(m_current.local_path + "properties.toml", staging + "/properties.toml");
+    } else if (m_current.folder_project) {
+        auto exported = m_current;
+        exported.local_path = staging + '/';
+        if (!write_properties_toml(exported)) {
+            QDir(staging).removeRecursively();
+            return false;
+        }
     }
 
     // 2. Copy icon.png if exists
@@ -485,8 +648,8 @@ bool ProjectManager::export_mod_zip(const QString& dest_zip_path) {
     }
 
     // 3. Copy modified resources into staging/resources/...
-    QDir res_dir(m_current.local_path + "resources");
-    QDirIterator it(m_current.local_path + "resources", QDir::Files, QDirIterator::Subdirectories);
+    QDir res_dir(resource_directory(m_current.local_path));
+    QDirIterator it(res_dir.absolutePath(), QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         it.next();
         QString f = it.filePath();
@@ -522,9 +685,9 @@ bool ProjectManager::update_project_metadata(const ModProject& updated) {
     m_current.description = updated.description;
     m_current.icon_path = updated.icon_path;
 
-    if (!write_properties_toml(m_current)) return false;
+    if (!m_current.folder_project && !write_properties_toml(m_current)) return false;
 
-    // Synchronize .studio/project.json
+    // Synchronize .studio/project.json atomically.
     QJsonObject json;
     json["id"]          = m_current.id;
     json["name"]        = m_current.name;
@@ -533,12 +696,12 @@ bool ProjectManager::update_project_metadata(const ModProject& updated) {
     json["author"]      = m_current.author;
     json["icon_path"]   = m_current.icon_path;
     json["local_path"]  = m_current.local_path;
+    json["folder_project"] = m_current.folder_project;
     QDir(m_current.local_path).mkpath(".studio");
-    QFile jf(m_current.local_path + ".studio/project.json");
-    if (jf.open(QIODevice::WriteOnly)) {
-        jf.write(QJsonDocument(json).toJson(QJsonDocument::Indented));
-        jf.close();
-    }
+    QSaveFile jf(m_current.local_path + ".studio/project.json");
+    const auto bytes = QJsonDocument(json).toJson(QJsonDocument::Indented);
+    if (!jf.open(QIODevice::WriteOnly) || jf.write(bytes) != bytes.size() || !jf.commit())
+        return false;
 
     save_recent(m_current);
     emit statusMessage(tr("Project settings saved."), "success");
@@ -553,6 +716,10 @@ bool ProjectManager::delete_mod(const QString& mod_id_or_path, QString* out_erro
     if (path == QDir::rootPath() || path == QDir::home().canonicalPath() ||
         path == QDir(projects_base_dir()).canonicalPath() || !is_project_directory(path)) {
         if (out_error) *out_error = tr("Choose a local folder with project metadata.");
+        return false;
+    }
+    if (is_folder_project(path)) {
+        if (out_error) *out_error = tr("Linked project folders are managed outside Ruby.");
         return false;
     }
     const bool active = m_has_project && QDir(m_current.local_path).canonicalPath() == path;

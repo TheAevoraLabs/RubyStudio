@@ -30,10 +30,16 @@ public:
                         const QByteArray& encodedScene);
     bool saveScene(const QString& scenePath);
     QByteArray sceneBytes() const;
-    QVector3D placementPoint() const;
+    QVector3D placementPoint(std::optional<QPointF> cursor = {}) const;
+    QByteArray copySelection() const;
+    bool pasteSelection(const QByteArray& clipboard, bool duplicate = false);
+    bool selectionCanBeRemoved() const;
+    bool removeSelection();
+    bool hasPlacementDraft() const;
     bool appendObject(const QByteArray& object, const QString& name, const QVector3D& position,
                       bool requireModel = false);
     bool hasTemplate(const QString& name) const;
+    QByteArray templateDefinition(const QString& name) const;
     bool appendGLB(const QString& resourceKey, const QString& name, const QVector3D& position);
     bool addModelCollision(int index);
     bool modelRotation(int index, float& x, float& y) const;
@@ -86,8 +92,9 @@ signals:
     void stateChanged();
     void gameLightingChanged(bool enabled);
     void errorOccurred(const QString& message);
-    void templateDropped(const QString& name);
-    void modelDropped(const QString& path);
+    void templateDropped(const QString& name, const QVector3D& position);
+    void modelDropped(const QString& path, const QVector3D& position);
+    void objectMenuRequested(int index, const QPoint& globalPosition);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -98,6 +105,7 @@ protected:
     void focusOutEvent(QFocusEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;

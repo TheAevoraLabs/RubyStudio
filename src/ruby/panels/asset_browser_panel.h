@@ -41,6 +41,7 @@ public:
 
 signals:
     void fileSelected(const QString& file_path);
+    void openFolderWorkspaceRequested(const QString& directory);
     void newFileRequested(const QString& target_folder);
     void importAssetsRequested(const QString& target_folder);
     void deleteFileRequested(const QString& file_path);

@@ -9,6 +9,7 @@
 #include "tools/rubymesh_meta.h"
 #include "tools/scene_loader.h"
 
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -246,21 +247,227 @@ QByteArray serializedObjectLibrary(const QByteArray& scene) {
     }
 }
 
+namespace {
+
+template<class Visitor>
+void visitTemplates(const QByteArray& library, Visitor visitor) {
+    using Object = Caver::Proto::SceneObject;
+    using Template = Caver::Proto::ObjectTemplate;
+    visit(view(library), [&](const auto& field, auto) {
+        if (field.field_number != Caver::Proto::ObjectLibrary::kTemplateFieldNumber ||
+            field.wire_type != proto::WIRE_LEN)
+            return;
+        const auto object = fieldValue(field.bytes_val, Template::kObjectFieldNumber);
+        visitor(QString::fromStdString(fieldValue(object, Object::kIdentifierFieldNumber)), field.bytes_val);
+    });
+}
+
+} // namespace
+
 QByteArray serializedTemplate(const QByteArray& library, const QString& name) {
     try {
-        using Object = Caver::Proto::SceneObject;
-        using Template = Caver::Proto::ObjectTemplate;
-        const auto key = name.toStdString();
         QByteArray result;
-        visit(view(library), [&](const auto& field, auto) {
-            if (field.field_number != Caver::Proto::ObjectLibrary::kTemplateFieldNumber ||
-                field.wire_type != proto::WIRE_LEN)
-                return;
-            const auto object = fieldValue(field.bytes_val, Template::kObjectFieldNumber);
-            if (fieldValue(object, Object::kIdentifierFieldNumber) == key)
-                result = QByteArray::fromStdString(field.bytes_val);
+        visitTemplates(library, [&](const auto& key, const auto& bytes) {
+            if (key == name)
+                result = QByteArray::fromStdString(bytes);
         });
         return result;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QMap<QString, QByteArray> serializedTemplates(const QByteArray& library) {
+    try {
+        QMap<QString, QByteArray> result;
+        visitTemplates(library, [&](const auto& key, const auto& bytes) {
+            if (!key.isEmpty())
+                result.insert(key, QByteArray::fromStdString(bytes));
+        });
+        return result;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray copyObjects(const QByteArray& scene, const QList<int>& indices,
+                       const QMap<QString, QByteArray>& templates,
+                       const QMap<QString, QString>& resolvedNames) {
+    using Scene = Caver::Proto::Scene;
+    using Library = Caver::Proto::ObjectLibrary;
+    using Object = Caver::Proto::SceneObject;
+    const QSet<int> selected(indices.begin(), indices.end());
+    std::string copied;
+    try {
+        int row = 0;
+        visit(view(scene), [&](const auto& field, auto wire) {
+            if (field.field_number != Scene::kObjectFieldNumber || field.wire_type != proto::WIRE_LEN ||
+                !selected.contains(row++))
+                return;
+            const auto authored = QString::fromStdString(fieldValue(field.bytes_val, Object::kTemplateNameFieldNumber));
+            const auto resolved = resolvedNames.value(authored);
+            if (resolved.isEmpty() || resolved == authored)
+                copied.append(wire);
+            else
+                copied += packet(Scene::kObjectFieldNumber, replaceFields(field.bytes_val,
+                    {Object::kTemplateNameFieldNumber},
+                    packet(Object::kTemplateNameFieldNumber, resolved.toStdString())));
+        });
+        if (copied.empty()) return {};
+        std::string library;
+        for (const auto& entry : templates)
+            library += packet(Library::kTemplateFieldNumber, entry.toStdString());
+        if (!library.empty()) copied += packet(Scene::kObjectLibraryFieldNumber, library);
+        return QByteArray::fromStdString(copied);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray pasteObjects(const QByteArray& scene, const QByteArray& clipboard, const QVector3D& anchor,
+                        const std::function<QByteArray(const QString&)>& templateDefinition, int& addedCount) {
+    using Scene = Caver::Proto::Scene;
+    using Object = Caver::Proto::SceneObject;
+    using Library = Caver::Proto::ObjectLibrary;
+    using Template = Caver::Proto::ObjectTemplate;
+    addedCount = 0;
+    Scene incoming, destination;
+    if (!incoming.ParseFromArray(clipboard.constData(), clipboard.size()) || incoming.object_size() == 0 ||
+        !destination.ParseFromArray(scene.constData(), scene.size()))
+        return {};
+    try {
+        QMap<QString, QString> templateNames;
+        QSet<QString> reserved, incomingNames;
+        const auto& incomingLibrary = incoming.object_library();
+        for (int i = 0; i < incomingLibrary.template__size(); ++i)
+            incomingNames.insert(QString::fromStdString(incomingLibrary.template_(i).object().identifier()));
+        std::string addedTemplates;
+        const auto sourceTemplates = serializedTemplates(serializedObjectLibrary(clipboard));
+        const auto shadows = [&](const QString& name) {
+            const auto variant = name + "_3d";
+            return !name.endsWith("_3d") && (incomingNames.contains(variant) ||
+                   reserved.contains(variant) || !templateDefinition(variant).isNull());
+        };
+        for (int i = 0; i < incomingLibrary.template__size(); ++i) {
+            const auto& entry = incomingLibrary.template_(i);
+            const auto name = QString::fromStdString(entry.object().identifier());
+            const auto bytes = sourceTemplates.value(name);
+            if (name.isEmpty() || bytes.isEmpty() || templateNames.contains(name)) return {};
+            QString unique = name;
+            if (templateDefinition(name) != QByteArray::fromStdString(entry.SerializeAsString()) || shadows(name)) {
+                const QString ending = name.endsWith("_co") ? QStringLiteral("_co") : QString();
+                const auto stem = name.chopped(ending.size());
+                for (int suffix = 2; !templateDefinition(unique).isNull() || reserved.contains(unique) ||
+                                     (unique != name && incomingNames.contains(unique)) || shadows(unique); ++suffix)
+                    unique = stem + "_" + QString::number(suffix) + ending;
+                auto payload = bytes.toStdString();
+                if (unique != name) {
+                    const auto object = fieldValue(payload, Template::kObjectFieldNumber);
+                    const auto renamed = replaceFields(object, {Object::kIdentifierFieldNumber},
+                        packet(Object::kIdentifierFieldNumber, unique.toStdString()));
+                    payload = replaceFields(payload, {Template::kObjectFieldNumber},
+                        packet(Template::kObjectFieldNumber, renamed));
+                }
+                addedTemplates += packet(Library::kTemplateFieldNumber, payload);
+            }
+            reserved.insert(unique);
+            templateNames.insert(name, unique);
+        }
+        QSet<QString> names;
+        for (int i = 0; i < destination.object_size(); ++i)
+            names.insert(QString::fromStdString(destination.object(i).identifier()));
+        QVector3D center;
+        for (int i = 0; i < incoming.object_size(); ++i) {
+            const auto& object = incoming.object(i);
+            center += QVector3D(object.position().x(), object.position().y(), object.depth()) /
+                      incoming.object_size();
+        }
+        const auto offset = anchor - center;
+
+        std::string objects;
+        int row = 0;
+        visit(view(clipboard), [&](const auto& field, auto) {
+            if (field.field_number != Scene::kObjectFieldNumber || field.wire_type != proto::WIRE_LEN)
+                return;
+            const auto& object = incoming.object(row++);
+            const auto sourceName = QString::fromStdString(object.identifier());
+            const auto base = sourceName.isEmpty() ? QStringLiteral("Object") : sourceName;
+            auto unique = base;
+            for (int suffix = 2; names.contains(unique); ++suffix)
+                unique = base + "_" + QString::number(suffix);
+            names.insert(unique);
+            const auto position = QVector3D(object.position().x(), object.position().y(), object.depth()) + offset;
+            if (!std::isfinite(position.x()) || !std::isfinite(position.y()) || !std::isfinite(position.z()))
+                throw std::invalid_argument("Invalid clipboard object position");
+            auto payload = field.bytes_val;
+            if (object.has_template_name()) {
+                const auto original = QString::fromStdString(object.template_name());
+                const auto name = templateNames.value(original);
+                if (name.isEmpty() && !original.isEmpty() && templateDefinition(original).isNull())
+                    throw std::invalid_argument("Missing clipboard template");
+                if (!name.isEmpty() && name != original)
+                    payload = replaceFields(payload, {Object::kTemplateNameFieldNumber},
+                        packet(Object::kTemplateNameFieldNumber, name.toStdString()));
+            }
+            using Point = Caver::Proto::Vector2;
+            proto::Writer point, fields;
+            point.write_float_field(Point::kXFieldNumber, position.x());
+            point.write_float_field(Point::kYFieldNumber, position.y());
+            const auto coordinates = replaceFields(fieldValue(payload, Object::kPositionFieldNumber),
+                {Point::kXFieldNumber, Point::kYFieldNumber}, point.to_string());
+            fields.write_string_field(Object::kIdentifierFieldNumber, unique.toStdString());
+            fields.write_bytes_field(Object::kPositionFieldNumber, coordinates);
+            fields.write_float_field(Object::kDepthFieldNumber, position.z());
+            objects += packet(Scene::kObjectFieldNumber, replaceFields(payload,
+                {Object::kIdentifierFieldNumber, Object::kPositionFieldNumber, Object::kDepthFieldNumber},
+                fields.to_string()));
+        });
+        addedCount = row;
+        return (addedTemplates.empty() ? scene : mergeLibrary(scene, addedTemplates)) +
+               QByteArray::fromStdString(objects);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray removeObjects(const QByteArray& scene, const QList<int>& indices) {
+    using Scene = Caver::Proto::Scene;
+    using Object = Caver::Proto::SceneObject;
+    using Group = Caver::Proto::SceneObjectGroup;
+    const QSet<int> selected(indices.begin(), indices.end());
+    if (selected.isEmpty()) return {};
+    try {
+        int row = 0;
+        QSet<QString> removedNames, retainedNames;
+        visit(view(scene), [&](const auto& field, auto) {
+            if (field.field_number != Scene::kObjectFieldNumber || field.wire_type != proto::WIRE_LEN)
+                return;
+            auto& names = selected.contains(row++) ? removedNames : retainedNames;
+            names.insert(QString::fromStdString(fieldValue(field.bytes_val, Object::kIdentifierFieldNumber)));
+        });
+        removedNames.subtract(retainedNames);
+        removedNames.remove(QString());
+        row = 0;
+        std::string remaining;
+        visit(view(scene), [&](const auto& field, auto wire) {
+            if (field.field_number == Scene::kObjectFieldNumber && field.wire_type == proto::WIRE_LEN &&
+                selected.contains(row++))
+                return;
+            if (field.field_number == Scene::kGroupFieldNumber && field.wire_type == proto::WIRE_LEN &&
+                !removedNames.isEmpty()) {
+                std::string group;
+                visit(field.bytes_val, [&](const auto& member, auto memberWire) {
+                    if (member.field_number != Group::kObjectIdentifierFieldNumber ||
+                        member.wire_type != proto::WIRE_LEN ||
+                        !removedNames.contains(QString::fromStdString(member.bytes_val)))
+                        group.append(memberWire);
+                });
+                remaining += packet(Scene::kGroupFieldNumber, group);
+            } else {
+                remaining.append(wire);
+            }
+        });
+        return QByteArray(remaining.data(), static_cast<qsizetype>(remaining.size()));
     } catch (const std::exception&) {
         return {};
     }

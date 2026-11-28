@@ -58,24 +58,7 @@ QString DesktopIntegration::get_executable_path() {
 }
 
 QString DesktopIntegration::get_icon_source_path() {
-    // 1. Try dev root from os_external
-    std::string dev_root = os_external::dev_root_dir();
-    if (!dev_root.empty()) {
-        QString cand = QString::fromStdString(dev_root + "/src/assets/icon_app.png");
-        if (QFileInfo::exists(cand)) return QDir::cleanPath(cand);
-    }
-
-    // 2. Search upwards from application dir
-    QDir dir(QCoreApplication::applicationDirPath());
-    for (int i = 0; i < 5; ++i) {
-        QString cand = dir.filePath("src/assets/icon_app.png");
-        if (QFileInfo::exists(cand)) return QDir::cleanPath(cand);
-        cand = dir.filePath("packaging/deb/icon.png");
-        if (QFileInfo::exists(cand)) return QDir::cleanPath(cand);
-        if (!dir.cdUp()) break;
-    }
-
-    return QString();
+    return QStringLiteral(":/ruby/icon_app.png");
 }
 
 QString DesktopIntegration::get_installed_desktop_file_path() {

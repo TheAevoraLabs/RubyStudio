@@ -42,6 +42,7 @@ public:
 
 signals:
     void searchRequested();
+    void addObjectRequested();
     void launchGameRequested();
     void stopRequested();
 

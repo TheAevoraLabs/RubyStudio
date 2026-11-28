@@ -1,68 +1,146 @@
-# RubyStudio
+# RubyNeo
 
-> **Status: ACTIVE DEVELOPMENT**  
-> **RubyStudio** (also referred to internally as **RubyShell**, **RubyNeo**, and **`in.aevora.neo`**) is the source-available **Qt 6 Engine Studio** for **CaverEngine**.
+**RubyNeo** (`in.aevora.ruby` / `in.aevora.neo`) is the source-available **Qt 6** modding and scene authoring suite for **CaverEngine** (ReCaver), built for both desktop and mobile workflows:
 
----
-
-## Source-Available Shell vs. Closed-Source Core
-
-This repository contains **only the RubyStudio editor shell** under the **[AevoraOpenSource License (AOSL-1.0)](LICENSE)**.
-
-- **RubyStudio (This Repo)**: Source-available Qt 6 desktop shell (`AevoraOpenSource` — GPLv3-aligned copyleft for third parties, with Aevora Labs reserved/ARR-flexible rights).
-- **CaverEngine (External Dependency)**: Closed-source native C++ runtime, renderer, scene system, and physics engine guarded by its own custom license. **CaverEngine is not bundled, mirrored, or forked here.**
+- **Ruby Studio** — Desktop editor for Linux and Windows built with **Qt 6 Widgets** and **ReCaver OpenGL 3.3**.
+- **Ruby Touch** — Android (`arm64-v8a`) mobile editor built with **Qt 6 QML**, **ReCaver OpenGL ES 1.1**, and an isolated **`libswordigo.so` scene launcher** for on-device playtesting.
 
 ---
 
-## Architecture: Upstream as Single Source of Truth
+## License and Scope
 
-RubyStudio **never forks CaverEngine**. All engine-side editor hooks live upstream behind pure `#if defined(RUBY_CAVER) && RUBY_CAVER` guards:
+This repository contains **only the RubyNeo editor shell** under the **[AevoraOpenSource License (AOSL-1.0)](LICENSE)**.
 
-1. **Direct Upstream Compilation (`cmake/ReCaverEditor.cmake`)**:
-   - At configure time, CMake resolves an external upstream `CaverEngine` checkout via `-DCAVER_ENGINE_PATH=/path/to/CaverEngine` (defaulting to `../CaverEngine`).
-   - Compiles two static object targets directly from upstream sources with GNU `libstdc++` to match Qt 6's C++ ABI:
-     - `recaver_editor` (`C++14`): `engine/caver`, `engine/platform`, `engine/desktop`, Lua, Protobuf, PVRTools, plus vendored `ImGui`, `ImGuizmo`, and `ImPlot` (`include/`).
-     - `jolt_editor` (`C++17`): `thirdparty/jolt/Jolt` and `engine/caver/physics/World3DSession.cpp`.
-   - Defines `RUBY_CAVER=1`, `CAVER_DESKTOP=1`, `CAVER_DESKTOP_EXPERIMENTAL=1`, `CAVER_EXPT=1`, and `CAVER_MOD_SUPPORT=1`, linking both targets directly into `ruby_studio` (`AEVORA_HAS_RECAVER=1`).
-
-2. **Viewport & Context Sharing**:
-   - `src/studio/recaver_viewport.*` hosts `Caver::Editor::EditorSession` and `Caver::Editor::EditorViewport` inside a Qt 6 `QOpenGLWidget`, sharing the active OpenGL/EGL context so live 2D/3D simulation, selection passes, gizmos, and `WorldMesh` editing execute on the real engine runtime.
-   - `src/ruby/editor/` provides the Qt 6 workspace shell (outliner, inspector, template/world registries, FileRift/Lua tooling, and `WorldMesh` authoring panels).
-
-3. **No-Engine Compatibility Mode (`legacy` preset)**:
-   - When building the shell without an upstream `CaverEngine` checkout, the `legacy` preset compiles against `src/caver_bridge/ReCaverMock.cpp` into `ruby_legacy_studio`.
+- **RubyNeo (This Repository)**: Source-available Qt 6 desktop and mobile editor shell (`AOSL-1.0` — GPLv3-aligned copyleft for third parties, with reserved commercial/relicensing rights for Aevora Labs).
+- **CaverEngine (External Dependency)**: Closed-source native C++ runtime, renderer, scene graph, and physics engine governed by its own proprietary license. **CaverEngine is not bundled, mirrored, or forked here.**
 
 ---
 
-## Build and Run
+## Features
 
-### Requirements (Linux)
-- `clang++` with GNU `libstdc++`
+### Ruby Studio (Desktop — Linux / Windows)
+- **Native ReCaver Viewport (`RecaverViewport`)**: Embeds `Caver::Editor::EditorSession` and `Caver::Editor::EditorViewport` inside a Qt 6 `QOpenGLWidget` with OpenGL 3.3, supporting live 2D/3D simulation, object picking, transform gizmos, and camera controls.
+- **Folder workspaces**: Open a loose folder and RubyGX restores its scene tabs from `.studio/session.json` at the next launch. Scene assets come from the scene's own workspace and the configured game asset library. **Add Folder as Project** registers an existing folder in place using hidden project metadata.
+- **Scene authoring**: Select and copy object batches between scene tabs, drop GLB or POD models into the viewport, or use the Add Object picker beside Search Everywhere to browse models, prefabs, libraries, and primitives. Right-click a static model in the viewport or outliner to add Jolt collision.
+- **Scene & Component Inspection**: Outliner, property inspector, and native **Scene Components** panel (`recaver_components_panel`) showing authored values, extension tags, and inherited components.
+- **WorldMesh & Terrain Authoring**: Dedicated `WorldMesh` panel and viewport tool (`world_mesh_viewport_tool`), plus terrain, water, portal, lighting, and post-processing toolchains.
+- **FileRift & Lua Tooling**: Integrated FileRift schema analyzer, syntax highlighter, virtual text buffer, and Lua script IDE (`script_ide_widget`).
+- **Asset & Project Management**: Project manager, `.scmap` map editor (`scmap_editor_view`), `.gamedata` editor, GLB/POD model conversion (`model_convert_dialog`), APK session panel, and `libgit2` integration.
+- **No-Engine Compatibility Mode**: Optional `legacy` CMake preset (`-DENABLE_RECAVER=OFF`) builds `ruby_legacy_studio` without an upstream `CaverEngine` checkout.
+
+### Ruby Touch (Android `arm64-v8a`)
+- **Touch-First Qt 6 QML Workspace**: Responsive mobile UI (`src/mobile/qml/`) with hierarchy/inspector drawers, file browser, texture/audio viewers, code editor (`CodeEditorActivity`), and project workcenter.
+- **Offscreen GLES 1.1 Viewport (`RubyQuickViewport`)**: Bridges `Caver::Editor::EditorViewportTouch` (OpenGL ES 1.1 `EGLContext` + FBO) into Qt Quick's `QQuickFramebufferObject` (GLES 2/3) via `EGLImageKHR` (`glEGLImageTargetTexture2DOES`) with a `glReadPixels` fallback.
+- **In-Viewport Simulation & Touch Controls**: Orbit, pan, zoom, game-view camera, transform gizmo pad, and live Play/Pause/Stop simulation controls inside the editor viewport.
+- **Scene Launcher (`GameActivity` + `ruby_runner`)**: Launches the unmodified `libswordigo.so` runtime in a dedicated `:game` process (`android:process=":game"`) and injects the active scene via `ruby_runner` for instant on-device playtesting.
+
+---
+
+## Architecture Overview
+
+RubyNeo **never forks CaverEngine**. All engine-side editor integration lives upstream behind `#if defined(RUBY_CAVER) && RUBY_CAVER` guards and is compiled directly from an external `CaverEngine` checkout (`-DCAVER_ENGINE_PATH=/path/to/CaverEngine`, defaulting to `../CaverEngine`).
+
+```text
++-------------------------------------------------------------------------+
+|                           RubyNeo Editor Shell                          |
+|  - Desktop: Qt 6 Widgets (src/studio/, src/ruby/editor/)                |
+|  - Android: Qt 6 QML (src/mobile/, src/mobile/qml/)                     |
++------------------------------------+------------------------------------+
+                                     |
+          +--------------------------+--------------------------+
+          | Desktop (OpenGL 3.3)                                | Android arm64-v8a (GLES 1.1)
+          v                                                     v
++-----------------------------------+     +-----------------------------------+
+| cmake/ReCaverEditor.cmake         |     | libruby.so (CAVER_MOBILE_EDITOR)  |
+| - recaver_editor (C++14)          |     | - EditorViewportTouch (GLESv1_CM) |
+| - jolt_editor (C++17)             |     | - Offscreen EGLContext + FBO      |
+| - CAVER_DESKTOP_EXPERIMENTAL=1    |     | - QQuickFramebufferObject bridge  |
+| - QOpenGLWidget shared context    |     +-----------------------------------+
++-----------------------------------+                       |
+                                                            | "Play Scene in Game"
+                                                            v
+                                          +-----------------------------------+
+                                          | GameActivity (:game process)      |
+                                          | - Untouched libswordigo.so        |
+                                          | - ruby_runner scene hook          |
+                                          +-----------------------------------+
+```
+
+### Repository Layout
+- `src/main.cpp` — Desktop application entry point (`ruby_studio`).
+- `src/studio/` — Desktop windowing, project dialogs, `RecaverViewport` (`QOpenGLWidget`), and `WorldMesh` viewport tool.
+- `src/ruby/editor/` — Document routing, FileRift analyzer/highlighter, native inspector, components panel, and script IDE.
+- `src/ruby/core/`, `src/ruby/database/` — Project context (`.rbp`/TOML), diff scanner, and engine/FileRift databases.
+- `src/ruby/viewport/`, `src/ruby/render/` — Legacy Qt viewport and shader/lighting/post-processing helpers.
+- `src/scmap/`, `src/gamedata/`, `src/tools/` — `.scmap` and `.gamedata` codecs, glTF/FBX/POD asset pipelines, and terrain generators.
+- `src/mobile/` — Android Qt 6 QML application (`main_mobile.cpp`), `RubyQuickViewport`, file/audio/texture/settings bridges, and QML views/components.
+- `android/` — Android manifest, Java activities (`RubyActivity`, `GameActivity`, `CodeEditorActivity`), native `ruby_runner` (`android/runner/`), prebuilt `arm64-v8a` runtime libraries, and `build_android.sh`.
+- `cmake/ReCaverEditor.cmake` — Upstream `CaverEngine` (`RUBY_CAVER=1`) and `jolt_editor` build integration.
+- `docs/architecture.md` — Additional notes on desktop presets, panels, and source layout.
+
+---
+
+## Build Instructions
+
+### 1. Ruby Studio (Desktop — Linux)
+
+#### Requirements
+- `clang++` with GNU `libstdc++` (required for `ENABLE_RECAVER=ON` to match Qt 6's C++ ABI)
 - CMake `>= 3.20`, Ninja, `pkg-config`
-- Development headers/libraries: Qt 6 (`Widgets`, `OpenGLWidgets`, `Network`, `Concurrent`), OpenGL / EGL, `zlib`, `SDL2`, `SDL3`, `OpenAL`, `libgit2`, `mpg123`, `vorbis`
+- Qt 6 (`Core`, `Gui`, `Widgets`, `OpenGLWidgets`, `Network`, `Concurrent`) and Qt Declarative (`QuickWidgets`, Qt Quick Controls, Qt Quick Layouts) for the native editor
+- OpenGL / EGL, `zlib`, `SDL2`, `SDL3`, `OpenAL`, `libgit2`, `libmpg123`, `vorbisfile`
+- An upstream `CaverEngine` checkout (for the native `editor` preset)
 
-### Native Editor Build (with `CaverEngine`)
+#### Native ReCaver Editor Build
 ```sh
 cmake --preset editor -DCAVER_ENGINE_PATH=/path/to/CaverEngine
 cmake --build --preset editor --parallel
 ./build/bin/ruby_studio
 ```
 
-### Legacy Shell Build (without `CaverEngine`)
+#### Legacy Shell Build (without `CaverEngine`)
 ```sh
 cmake --preset legacy
 cmake --build --preset legacy --parallel
 ./build/legacy/bin/ruby_legacy_studio
 ```
 
+### 2. Ruby Studio (Desktop — Windows)
+
+#### Requirements
+- CMake `>= 3.20`, Ninja, `pkg-config` (or vcpkg / MSYS2 dependencies)
+- Qt 6 (`Core`, `Gui`, `Widgets`, `OpenGLWidgets`, `Network`, `Concurrent`) and Qt Declarative (`QuickWidgets`, Qt Quick Controls, Qt Quick Layouts) for the native editor
+- OpenGL, `zlib`, `libgit2`, `SDL3`, `libmpg123`, `vorbisfile`
+
+Configure and build with CMake pointing to your Qt 6 installation and dependency prefix:
+```powershell
+cmake -S . -B build -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_PREFIX_PATH="C:/Qt/6.6.3/msvc2019_64" `
+  -DENABLE_RECAVER=OFF
+cmake --build build --parallel
+```
+> Note: Full upstream `ReCaverEditor.cmake` (`ENABLE_RECAVER=ON`) currently targets Linux Clang + GNU `libstdc++`.
+
+### 3. Ruby Touch (Android `arm64-v8a`)
+
+#### Requirements
+- Android SDK & NDK (e.g., NDK r27d or r28+), `aapt2`, `d8`/`r8`, `zipalign`, `apksigner`
+- Qt 6.6.3 for Android (`android_arm64_v8a`) and matching host Qt 6.6.3 (`linux_gcc_64`) with `Core`, `Gui`, `Qml`, `Quick`, `QuickControls2`, `Network`, `Svg`
+- Upstream `CaverEngine` checkout (`CAVER_ENGINE_PATH`)
+- Prebuilt `libswordigo.so` and `libopenal-soft.so` in `android/libs/arm64-v8a/` for `GameActivity` scene launching
+
+#### Build and Package APK
+```sh
+export CAVER_ENGINE_PATH=/path/to/CaverEngine
+./android/build_android.sh
+```
+The script configures CMake for `arm64-v8a`, builds `libruby.so` and `ruby_runner`, packages resources/DEX/native libraries, and outputs a signed APK (e.g., `build/RubyTouch-arm64-v8a.apk`).
+
 ---
 
-## Repository Layout
-- `src/main.cpp` — Application entry point
-- `src/ruby/editor/` — Qt 6 workspace, inspector, outliner, and `WorldMesh` panels
-- `src/studio/` — `RecaverViewport` (`QOpenGLWidget`) and 3D viewport editing tools
-- `src/tools/`, `src/scmap/`, `src/gamedata/` — Asset, glTF, and format helpers
-- `cmake/ReCaverEditor.cmake` — Upstream `CaverEngine` (`RUBY_CAVER=1`) + `jolt_editor` build integration
-- `docs/architecture.md` — Detailed build and runtime architecture notes
+## Attribution
 
-Copyright © Aevora Labs (`TheAevoraLabs`) / Quantum Creeper.
+Developed and maintained by **Quantum Creeper / Aevora Labs** (`TheAevoraLabs`).
+
+Copyright (c) 2026 Aevora Labs (`TheAevoraLabs`) / Quantum Creeper.

@@ -353,13 +353,15 @@ struct SceneGroup {
 };
 
 // Load and parse a .scene file.  Returns an empty SceneData on failure.
-SceneData scene_load(const std::string& path, const std::vector<std::string>& extra_roots = {});
+SceneData scene_load(const std::string& path, const std::vector<std::string>& extra_roots = {},
+                     bool allow_discovery = true);
 // Parse a scene from an in-memory buffer. `path` is used for identity only
 // (filename/filepath/asset resolution). Lets callers re-encode FileRift text
 // scenes to binary before parsing without writing temp files.
 SceneData scene_load_bytes(const std::vector<uint8_t>& bytes,
                            const std::string& path,
-                           const std::vector<std::string>& extra_roots = {});
+                           const std::vector<std::string>& extra_roots = {},
+                           bool allow_discovery = true);
 
 // Serialize a scene without touching the filesystem (used to synchronize the
 // structured and markup editor views).

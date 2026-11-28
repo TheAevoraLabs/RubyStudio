@@ -52,11 +52,11 @@ static fs::path find_pod_recursive(const fs::path& root, const std::string& reso
 
 std::filesystem::path resolve_pod(const fs::path& scene_path,
                                   const std::string& mesh,
-                                  const std::vector<fs::path>& extra_roots) {
+                                  const std::vector<fs::path>& extra_roots, bool allow_discovery) {
     if (mesh.empty()) return {};
 
     const std::string cache_key = scene_path.string() + "|" + mesh;
-    {
+    if (allow_discovery) {
         std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
         if (s_missing_pod_cache.count(cache_key)) return {};
         auto it = s_pod_cache.find(cache_key);
@@ -72,6 +72,8 @@ std::filesystem::path resolve_pod(const fs::path& scene_path,
         dirs.push_back(dir);
         dirs.push_back(dir / "resources");
         dirs.push_back(dir / "models");
+    }
+    if (allow_discovery && !dir.empty()) {
         dirs.push_back(dir.parent_path());
         dirs.push_back(dir.parent_path() / "resources");
         dirs.push_back(dir.parent_path() / "models");
@@ -81,6 +83,7 @@ std::filesystem::path resolve_pod(const fs::path& scene_path,
     for (const auto& r : extra_roots) {
         if (r.empty()) continue;
         dirs.push_back(r);
+        if (!allow_discovery) continue;
         dirs.push_back(r / "resources");
         dirs.push_back(r / "models");
         dirs.push_back(r / "resources" / "models");
@@ -89,45 +92,49 @@ std::filesystem::path resolve_pod(const fs::path& scene_path,
         dirs.push_back(r / "assets" / "models");
     }
 
-    if (!home_path.empty()) {
-        const fs::path assets = home_path / ".local/share/swordigo-desktop/assets";
-        dirs.push_back(assets);
-        dirs.push_back(assets / "resources");
-        dirs.push_back(assets / "models");
-        dirs.push_back(assets / "resources" / "models");
-        dirs.push_back(home_path / "resources");
-        dirs.push_back(home_path / "SwordigoStudio/resources");
-        dirs.push_back(home_path / "SwordigoStudio/assets");
-        dirs.push_back(home_path / "SwordigoRefresh/assets/resources");
-        dirs.push_back(home_path / "SwordigoDesktop/assets");
-        dirs.push_back(home_path / "SwordigoDesktop/resources");
+    if (allow_discovery) {
+        if (!home_path.empty()) {
+            const fs::path assets = home_path / ".local/share/swordigo-desktop/assets";
+            dirs.push_back(assets);
+            dirs.push_back(assets / "resources");
+            dirs.push_back(assets / "models");
+            dirs.push_back(assets / "resources" / "models");
+            dirs.push_back(home_path / "resources");
+            dirs.push_back(home_path / "SwordigoStudio/resources");
+            dirs.push_back(home_path / "SwordigoStudio/assets");
+            dirs.push_back(home_path / "SwordigoRefresh/assets/resources");
+            dirs.push_back(home_path / "SwordigoDesktop/assets");
+            dirs.push_back(home_path / "SwordigoDesktop/resources");
+        }
+        for (const char* apath : {
+            "/storage/emulated/0/Download/Swordigo_Es_2.1.1/assets/resources",
+            "/storage/emulated/0/SwordigoMini.ver.7.0.build.46/assets/resources",
+            "/storage/emulated/0/Download/Swordigo_Es_2.1.1",
+            "/storage/emulated/0/Swordigo/assets/resources",
+            "/storage/emulated/0/Swordigo/resources",
+            "/sdcard/Swordigo/assets/resources",
+            "/sdcard/Download/Swordigo/resources",
+            "/sdcard/Swordigo/resources"
+        }) {
+            dirs.push_back(fs::path(apath));
+            dirs.push_back(fs::path(apath) / "resources");
+        }
+        dirs.push_back(fs::path("assets"));
+        dirs.push_back(fs::path("assets/resources"));
+        dirs.push_back(fs::path("assets/models"));
+        dirs.push_back(fs::path("resources"));
+        dirs.push_back(fs::path("models"));
     }
-    for (const char* apath : {
-        "/storage/emulated/0/Download/Swordigo_Es_2.1.1/assets/resources",
-        "/storage/emulated/0/SwordigoMini.ver.7.0.build.46/assets/resources",
-        "/storage/emulated/0/Download/Swordigo_Es_2.1.1",
-        "/storage/emulated/0/Swordigo/assets/resources",
-        "/storage/emulated/0/Swordigo/resources",
-        "/sdcard/Swordigo/assets/resources",
-        "/sdcard/Download/Swordigo/resources",
-        "/sdcard/Swordigo/resources"
-    }) {
-        dirs.push_back(fs::path(apath));
-        dirs.push_back(fs::path(apath) / "resources");
-    }
-    dirs.push_back(fs::path("assets"));
-    dirs.push_back(fs::path("assets/resources"));
-    dirs.push_back(fs::path("assets/models"));
-    dirs.push_back(fs::path("resources"));
-    dirs.push_back(fs::path("models"));
 
     // 1. Direct candidate checks
     for (const auto& base : dirs) {
         for (const std::string& suffix : {std::string(), std::string(".pod"), std::string(".POD")}) {
             const fs::path candidate = base / (mesh + suffix);
             if (regular(candidate)) {
-                std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
-                s_pod_cache[cache_key] = candidate;
+                if (allow_discovery) {
+                    std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
+                    s_pod_cache[cache_key] = candidate;
+                }
                 return candidate;
             }
         }
@@ -142,14 +149,16 @@ std::filesystem::path resolve_pod(const fs::path& scene_path,
         if (searched_roots.insert(canon).second) {
             fs::path found = find_pod_recursive(base, mesh);
             if (!found.empty()) {
-                std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
-                s_pod_cache[cache_key] = found;
+                if (allow_discovery) {
+                    std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
+                    s_pod_cache[cache_key] = found;
+                }
                 return found;
             }
         }
     }
 
-    {
+    if (allow_discovery) {
         std::lock_guard<std::mutex> lock(s_pod_cache_mutex);
         s_missing_pod_cache.insert(cache_key);
     }
@@ -166,7 +175,7 @@ std::filesystem::path resolve_pod(const fs::path& scene_path,
 
 std::vector<fs::path> texture_candidates(const fs::path& model_path,
                                         const std::string& texture_name,
-                                        const std::vector<fs::path>& extra_roots) {
+                                        const std::vector<fs::path>& extra_roots, bool allow_discovery) {
     const fs::path dir = model_path.parent_path();
     const fs::path supplied(texture_name);
     const std::string stem = supplied.stem().string().empty() ? texture_name : supplied.stem().string();
@@ -177,42 +186,47 @@ std::vector<fs::path> texture_candidates(const fs::path& model_path,
     if (!dir.empty()) {
         search_dirs.push_back(dir);
         search_dirs.push_back(dir / "resources");
+    }
+    if (allow_discovery && !dir.empty()) {
         search_dirs.push_back(dir.parent_path());
         search_dirs.push_back(dir.parent_path() / "resources");
     }
     for (const auto& r : extra_roots) {
         if (r.empty()) continue;
         search_dirs.push_back(r);
+        if (!allow_discovery) continue;
         search_dirs.push_back(r / "resources");
         search_dirs.push_back(r / "assets");
         search_dirs.push_back(r / "assets" / "resources");
     }
-    if (!home_path.empty()) {
-        search_dirs.push_back(home_path / ".local/share/swordigo-desktop/assets");
-        search_dirs.push_back(home_path / ".local/share/swordigo-desktop/assets/resources");
-        search_dirs.push_back(home_path / "resources");
-        search_dirs.push_back(home_path / "SwordigoStudio/resources");
-        search_dirs.push_back(home_path / "SwordigoStudio/assets");
-        search_dirs.push_back(home_path / "SwordigoRefresh/assets/resources");
-        search_dirs.push_back(home_path / "SwordigoDesktop/assets");
-        search_dirs.push_back(home_path / "SwordigoDesktop/resources");
+    if (allow_discovery) {
+        if (!home_path.empty()) {
+            search_dirs.push_back(home_path / ".local/share/swordigo-desktop/assets");
+            search_dirs.push_back(home_path / ".local/share/swordigo-desktop/assets/resources");
+            search_dirs.push_back(home_path / "resources");
+            search_dirs.push_back(home_path / "SwordigoStudio/resources");
+            search_dirs.push_back(home_path / "SwordigoStudio/assets");
+            search_dirs.push_back(home_path / "SwordigoRefresh/assets/resources");
+            search_dirs.push_back(home_path / "SwordigoDesktop/assets");
+            search_dirs.push_back(home_path / "SwordigoDesktop/resources");
+        }
+        for (const char* apath : {
+            "/storage/emulated/0/Download/Swordigo_Es_2.1.1/assets/resources",
+            "/storage/emulated/0/SwordigoMini.ver.7.0.build.46/assets/resources",
+            "/storage/emulated/0/Download/Swordigo_Es_2.1.1",
+            "/storage/emulated/0/Swordigo/assets/resources",
+            "/storage/emulated/0/Swordigo/resources",
+            "/sdcard/Swordigo/assets/resources",
+            "/sdcard/Download/Swordigo/resources",
+            "/sdcard/Swordigo/resources"
+        }) {
+            search_dirs.push_back(fs::path(apath));
+            search_dirs.push_back(fs::path(apath) / "resources");
+        }
+        search_dirs.push_back(fs::path("assets"));
+        search_dirs.push_back(fs::path("assets/resources"));
+        search_dirs.push_back(fs::path("resources"));
     }
-    for (const char* apath : {
-        "/storage/emulated/0/Download/Swordigo_Es_2.1.1/assets/resources",
-        "/storage/emulated/0/SwordigoMini.ver.7.0.build.46/assets/resources",
-        "/storage/emulated/0/Download/Swordigo_Es_2.1.1",
-        "/storage/emulated/0/Swordigo/assets/resources",
-        "/storage/emulated/0/Swordigo/resources",
-        "/sdcard/Swordigo/assets/resources",
-        "/sdcard/Download/Swordigo/resources",
-        "/sdcard/Swordigo/resources"
-    }) {
-        search_dirs.push_back(fs::path(apath));
-        search_dirs.push_back(fs::path(apath) / "resources");
-    }
-    search_dirs.push_back(fs::path("assets"));
-    search_dirs.push_back(fs::path("assets/resources"));
-    search_dirs.push_back(fs::path("resources"));
 
     std::vector<fs::path> out;
     for (const auto& d : search_dirs) {

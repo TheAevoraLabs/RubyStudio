@@ -26,7 +26,8 @@ DeleteModDialog::DeleteModDialog(QWidget* parent)
     QSet<QString> added;
     const auto append = [&](const QString& path, const QString& name) {
         const auto folder = QDir(path).canonicalPath();
-        if (folder.isEmpty() || added.contains(folder) || !projects.is_project_directory(folder)) return;
+        if (folder.isEmpty() || added.contains(folder) || !projects.is_project_directory(folder) ||
+            projects.is_folder_project(folder)) return;
         added.insert(folder);
         m_projects->addItem(name, folder);
     };

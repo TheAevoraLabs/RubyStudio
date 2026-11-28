@@ -17,9 +17,11 @@
 #include "caver/proto/Scene.pb.h"
 #include "tools/scene_loader.h"
 
+#include <QApplication>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QKeyEvent>
@@ -43,6 +45,18 @@ using Caver::Editor::ViewportKey;
 
 constexpr auto TemplateMime = "application/x-ruby-template";
 constexpr auto ModelMime = "application/x-ruby-model";
+
+QStringList modelDropPaths(const QMimeData& mime) {
+    QStringList paths;
+    for (const auto& url : mime.urls()) {
+        if (!url.isLocalFile()) continue;
+        const QFileInfo file(url.toLocalFile());
+        const auto suffix = file.suffix().toLower();
+        if (file.isFile() && (suffix == "glb" || suffix == "pod"))
+            paths.append(file.absoluteFilePath());
+    }
+    return paths;
+}
 
 QList<ruby::native_scene::TerrainVertex> terrainVertices(const Caver::Editor::EditorViewport& viewport) {
     QList<ruby::native_scene::TerrainVertex> points;
@@ -158,6 +172,7 @@ struct RecaverViewport::State {
     bool meshBakeRunning = false;
     bool meshPreviewDirty = false;
     bool pendingOpen = false;
+    std::optional<QPointF> contextPress;
     int lastSelection = -1;
     QList<int> lastSelectionSet;
 };
@@ -578,6 +593,7 @@ bool RecaverViewport::setObjectRotation(int index, const QVector3D& degrees) {
 
 bool RecaverViewport::replayTransform(bool redo) {
     if (!hasScene() || isSimulating()) return false;
+    const bool editingMesh = state_->renderer->MeshObject() >= 0;
     makeCurrent();
     int index;
     {
@@ -586,6 +602,11 @@ bool RecaverViewport::replayTransform(bool redo) {
     }
     doneCurrent();
     if (index == -1) return false;
+    if (editingMesh) {
+        state_->meshPreviewDirty = true;
+        update();
+        return true;
+    }
     if (index >= 0 && selectedObjectIndices().contains(index))
         selectObjects(selectedObjectIndices(), index);
     else
@@ -595,9 +616,98 @@ bool RecaverViewport::replayTransform(bool redo) {
     return true;
 }
 
-QVector3D RecaverViewport::placementPoint() const {
-    const auto point = state_->renderer->PlacementPoint();
+QVector3D RecaverViewport::placementPoint(std::optional<QPointF> cursor) const {
+    const auto point = cursor && width() > 0 && height() > 0
+        ? state_->renderer->PlacementPoint(2.f * cursor->x() / width() - 1.f,
+                                           1.f - 2.f * cursor->y() / height())
+        : state_->renderer->PlacementPoint();
     return {point.x, point.y, point.z};
+}
+
+bool RecaverViewport::hasPlacementDraft() const {
+    return state_->renderer->MeshObject() >= 0 || state_->worldMeshTool->isInteracting();
+}
+
+QByteArray RecaverViewport::copySelection() const {
+    const auto* scene = state_->session->GetScene();
+    const auto selected = selectedObjectIndices();
+    if (!scene || selected.isEmpty() || isSimulating()) return {};
+    const auto bytes = sceneBytes();
+    Caver::Proto::Scene source;
+    if (!source.ParseFromArray(bytes.constData(), bytes.size())) return {};
+    QMap<QString, QByteArray> templates;
+    QMap<QString, QString> resolvedNames;
+    QHash<QString, QMap<QString, QByteArray>> libraries;
+    for (int row : selected) {
+        if (row < 0 || row >= source.object_size()) return {};
+        const auto handle = state_->session->ObjectAt(row);
+        const auto* object = state_->session->FindObject(handle);
+        if (!object) return {};
+        if (!object->m_template) continue;
+        const auto name = QString::fromStdString(object->m_template->m_identifier);
+        const auto authored = QString::fromStdString(source.object(row).template_name());
+        if (!authored.isEmpty() && authored != name)
+            resolvedNames.insert(authored, name);
+        if (templates.contains(name)) continue;
+        const bool local = object->m_template->m_library == scene->m_objectLibrary.get();
+        const QString path = local ? QString() : QString::fromStdString(state_->session->TemplateLibraryPath(handle));
+        const auto key = local ? state_->path : path;
+        auto library = libraries.constFind(key);
+        if (library == libraries.cend()) {
+            QFile file(path);
+            QByteArray serialized;
+            if (local)
+                serialized = ruby::native_scene::serializedObjectLibrary(bytes);
+            else if (!path.isEmpty() && file.open(QIODevice::ReadOnly))
+                serialized = file.readAll();
+            libraries.insert(key, ruby::native_scene::serializedTemplates(serialized));
+            library = libraries.constFind(key);
+        }
+        auto definition = library->value(name);
+        if (definition.isEmpty()) definition = templateDefinition(name);
+        if (!definition.isEmpty()) templates.insert(name, definition);
+    }
+    return ruby::native_scene::copyObjects(bytes, selected, templates, resolvedNames);
+}
+
+bool RecaverViewport::pasteSelection(const QByteArray& clipboard, bool duplicate) {
+    if (hasPlacementDraft()) return false;
+    const int first = objectCount();
+    auto anchor = placementPoint();
+    if (duplicate) {
+        const auto rows = selectedObjectIndices();
+        QVector3D center;
+        for (int row : rows) {
+            QVector3D position;
+            if (objectTransform(row, &position, nullptr, nullptr))
+                center += position / rows.size();
+        }
+        anchor = center + placementPoint(QPointF(width() * .5f + 24.f, height() * .5f + 18.f)) - anchor;
+    }
+    int count = 0;
+    const auto bytes = ruby::native_scene::pasteObjects(sceneBytes(), clipboard, anchor,
+        [this](const auto& name) { return templateDefinition(name); }, count);
+    if (count == 0 || !applySceneEdit(bytes, first)) return false;
+    QList<int> indices;
+    indices.reserve(count);
+    for (int row = first; row < first + count; ++row) indices.append(row);
+    selectObjects(indices, first);
+    return true;
+}
+
+bool RecaverViewport::selectionCanBeRemoved() const {
+    const auto indices = selectedObjectIndices();
+    if (!hasScene() || isSimulating() || hasPlacementDraft() || indices.isEmpty()) return false;
+    for (int row : indices) {
+        const auto* object = state_->session->FindObject(state_->session->ObjectAt(row));
+        if (!object || object->IsInLockedGroup()) return false;
+    }
+    return true;
+}
+
+bool RecaverViewport::removeSelection() {
+    return selectionCanBeRemoved() &&
+           applySceneEdit(ruby::native_scene::removeObjects(sceneBytes(), selectedObjectIndices()), -1);
 }
 
 bool RecaverViewport::applySceneEdit(const QByteArray& bytes, int select, bool requireModel,
@@ -635,6 +745,13 @@ bool RecaverViewport::appendObject(const QByteArray& object, const QString& name
 bool RecaverViewport::hasTemplate(const QString& name) const {
     const auto* scene = state_->session->GetScene();
     return scene && findTemplate(*scene, name.toStdString());
+}
+
+QByteArray RecaverViewport::templateDefinition(const QString& name) const {
+    const auto* scene = state_->session->GetScene();
+    const auto* entry = scene ? findTemplate(*scene, name.toStdString()) : nullptr;
+    return entry && entry->protoTemplate ? QByteArray::fromStdString(entry->protoTemplate->SerializeAsString())
+                                        : QByteArray();
 }
 
 bool RecaverViewport::appendGLB(const QString& resourceKey, const QString& name,
@@ -904,37 +1021,69 @@ void RecaverViewport::hideEvent(QHideEvent* event) {
 }
 
 void RecaverViewport::focusOutEvent(QFocusEvent* event) {
+    state_->contextPress.reset();
     resetInput();
     QOpenGLWidget::focusOutEvent(event);
 }
 
 void RecaverViewport::leaveEvent(QEvent* event) {
+    state_->contextPress.reset();
     state_->renderer->PointerLeft();
     QOpenGLWidget::leaveEvent(event);
 }
 
 void RecaverViewport::dragEnterEvent(QDragEnterEvent* event) {
     const auto* mime = event->mimeData();
-    if (hasScene() && (mime->hasFormat(TemplateMime) || mime->hasFormat(ModelMime)))
-        event->acceptProposedAction();
-    else
+    if (hasScene() && !isSimulating() && !hasPlacementDraft() &&
+        (mime->hasFormat(TemplateMime) || mime->hasFormat(ModelMime) || !modelDropPaths(*mime).isEmpty())) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
         QOpenGLWidget::dragEnterEvent(event);
+    }
+}
+
+void RecaverViewport::dragMoveEvent(QDragMoveEvent* event) {
+    // A drag has already passed the format check in dragEnterEvent.
+    if (hasScene() && !isSimulating() && !hasPlacementDraft()) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        event->ignore();
+    }
 }
 
 void RecaverViewport::dropEvent(QDropEvent* event) {
     const auto* mime = event->mimeData();
-    if (hasScene() && mime->hasFormat(TemplateMime)) {
-        emit templateDropped(QString::fromUtf8(mime->data(TemplateMime)));
-    } else if (hasScene() && mime->hasFormat(ModelMime)) {
-        emit modelDropped(QString::fromUtf8(mime->data(ModelMime)));
-    } else {
+    if (!hasScene() || isSimulating() || hasPlacementDraft()) {
         QOpenGLWidget::dropEvent(event);
         return;
     }
-    event->acceptProposedAction();
+    const auto position = placementPoint(event->position());
+    if (mime->hasFormat(TemplateMime)) {
+        emit templateDropped(QString::fromUtf8(mime->data(TemplateMime)), position);
+    } else if (mime->hasFormat(ModelMime)) {
+        emit modelDropped(QString::fromUtf8(mime->data(ModelMime)), position);
+    } else {
+        const auto paths = modelDropPaths(*mime);
+        if (paths.isEmpty()) {
+            QOpenGLWidget::dropEvent(event);
+            return;
+        }
+        QPointF cursor = event->position();
+        for (const auto& path : paths) {
+            emit modelDropped(path, placementPoint(cursor));
+            cursor += QPointF(18, 18);
+        }
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
 }
 
 void RecaverViewport::mouseMoveEvent(QMouseEvent* event) {
+    if (state_->contextPress &&
+        (event->position() - *state_->contextPress).manhattanLength() > QApplication::startDragDistance())
+        state_->contextPress.reset();
     state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
     if (!state_->worldMeshTool->isInteracting())
         state_->renderer->PointerMoved(event->position().x(), event->position().y());
@@ -952,7 +1101,10 @@ void RecaverViewport::mousePressEvent(QMouseEvent* event) {
             return;
         }
         state_->renderer->PointerMoved(event->position().x(), event->position().y());
-        state_->renderer->PointerButton(*button, true, event->modifiers().testFlag(Qt::ControlModifier));
+        state_->renderer->PointerButton(*button, true, event->modifiers().testAnyFlags(
+            Qt::ControlModifier | Qt::ShiftModifier));
+        if (*button == ViewportButton::Look && !isSimulating() && !hasPlacementDraft())
+            state_->contextPress = event->position();
         event->accept();
         return;
     }
@@ -970,6 +1122,20 @@ void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
         }
         state_->renderer->PointerMoved(event->position().x(), event->position().y());
         state_->renderer->PointerButton(*button, false);
+        if (*button == ViewportButton::Look) {
+            const auto press = std::exchange(state_->contextPress, {});
+            const auto pos = event->position();
+            if (press && context() && context()->isValid() &&
+                (pos - *press).manhattanLength() <= QApplication::startDragDistance()) {
+                makeCurrent();
+                const auto scale = devicePixelRatioF();
+                const int row = state_->renderer->PickObject(pos.x(), pos.y(), defaultFramebufferObject(),
+                    qRound(width() * scale), qRound(height() * scale), width(), height());
+                doneCurrent();
+                if (row >= 0)
+                    emit objectMenuRequested(row, event->globalPosition().toPoint());
+            }
+        }
         event->accept();
         return;
     }

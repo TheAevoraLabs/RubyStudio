@@ -4,7 +4,6 @@
 
 #include "studio_theme.h"
 #include <QPainter>
-#include <QPainterPath>
 #include <QFontDatabase>
 #include <QApplication>
 #include <QDir>
@@ -104,118 +103,11 @@ QIcon StudioTheme::fa_icon(const char* utf8, QColor color, int size) {
 }
 
 QPixmap StudioTheme::app_logo(int size) {
-    const int scale = 2;
-    const int px = size * scale;
-
-    static QPixmap s_cached_source;
-    static bool s_loaded = false;
-    if (!s_loaded) {
-        s_loaded = true;
-        QStringList paths = {
-            QApplication::applicationDirPath() + "/../assets/icon.png",
-            QApplication::applicationDirPath() + "/assets/icon.png",
-            QDir::currentPath() + "/assets/icon.png",
-            QString(ASSETS_DIR) + "/icon.png",
-            QDir::currentPath() + "/src/assets/icon_app.png",
-            QString(ASSETS_DIR) + "/../src/assets/icon_app.png",
-            QDir::homePath() + "/SwordigoStudio/assets/icon.png"
-        };
-        for (const QString& p : paths) {
-            if (QFile::exists(p)) {
-                s_cached_source.load(p);
-                if (!s_cached_source.isNull()) break;
-            }
-        }
-    }
-
-    if (!s_cached_source.isNull()) {
-        QPixmap scaled = s_cached_source.scaled(px, px, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        scaled.setDevicePixelRatio(scale);
-        return scaled;
-    }
-
-    QPixmap pix(px, px);
-    pix.fill(Qt::transparent);
-
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-
-    const float s = static_cast<float>(px);
-    const float pad = s * 0.06f;
-
-    // Outer Faceted Shield / Diamond Path
-    QPainterPath shield;
-    shield.moveTo(s * 0.5f, pad);
-    shield.lineTo(s - pad, s * 0.28f);
-    shield.lineTo(s - pad * 1.5f, s * 0.72f);
-    shield.lineTo(s * 0.5f, s - pad * 0.5f);
-    shield.lineTo(pad * 1.5f, s * 0.72f);
-    shield.lineTo(pad, s * 0.28f);
-    shield.closeSubpath();
-
-    // Background Gradient: Ruby Crimson to Deep Velvet Garnet
-    QLinearGradient bgGrad(s * 0.2f, pad, s * 0.8f, s - pad);
-    bgGrad.setColorAt(0.0f, QColor(0xFF, 0x57, 0x78)); // vibrant ruby top
-    bgGrad.setColorAt(0.45f, QColor(0xE9, 0x45, 0x60)); // signature crimson
-    bgGrad.setColorAt(1.0f, QColor(0x8B, 0x14, 0x2A)); // deep velvet garnet
-
-    p.fillPath(shield, bgGrad);
-
-    // Bevel stroke / rim glow
-    QPen rimPen(QColor(0xFF, 0x94, 0xA8, 180), s * 0.035f);
-    p.strokePath(shield, rimPen);
-
-    // Top-left facet highlight
-    QPainterPath facet;
-    facet.moveTo(s * 0.5f, pad);
-    facet.lineTo(pad, s * 0.28f);
-    facet.lineTo(s * 0.5f, s * 0.5f);
-    facet.closeSubpath();
-    p.fillPath(facet, QColor(255, 255, 255, 50));
-
-    // Bottom-right facet shadow
-    QPainterPath shadowFacet;
-    shadowFacet.moveTo(s * 0.5f, s * 0.5f);
-    shadowFacet.lineTo(s - pad * 1.5f, s * 0.72f);
-    shadowFacet.lineTo(s * 0.5f, s - pad * 0.5f);
-    shadowFacet.closeSubpath();
-    p.fillPath(shadowFacet, QColor(0, 0, 0, 60));
-
-    // Central Emblem: Stylized Gaming Sword
-    const float cx = s * 0.5f;
-    const float bladeTop = s * 0.20f;
-    const float bladeBottom = s * 0.82f;
-    const float bladeW = s * 0.075f;
-
-    // Crossguard
-    p.setBrush(QColor(0xF0, 0xF6, 0xFC));
-    p.setPen(Qt::NoPen);
-    p.drawRoundedRect(QRectF(cx - s * 0.18f, s * 0.56f, s * 0.36f, s * 0.055f), s * 0.02f, s * 0.02f);
-
-    // Blade
-    QPainterPath blade;
-    blade.moveTo(cx, bladeTop);
-    blade.lineTo(cx + bladeW, s * 0.30f);
-    blade.lineTo(cx + bladeW * 0.9f, bladeBottom);
-    blade.lineTo(cx, bladeBottom + s * 0.03f);
-    blade.lineTo(cx - bladeW * 0.9f, bladeBottom);
-    blade.lineTo(cx - bladeW, s * 0.30f);
-    blade.closeSubpath();
-
-    QLinearGradient bladeGrad(cx - bladeW, bladeTop, cx + bladeW, bladeBottom);
-    bladeGrad.setColorAt(0.0f, QColor(0xFF, 0xFF, 0xFF));
-    bladeGrad.setColorAt(0.5f, QColor(0xE6, 0xED, 0xF3));
-    bladeGrad.setColorAt(1.0f, QColor(0x8B, 0x94, 0x9E));
-    p.fillPath(blade, bladeGrad);
-
-    // Pommel jewel: Cyan neon power gem
-    p.setBrush(QColor(0x00, 0xD2, 0xFF));
-    p.drawEllipse(QPointF(cx, s * 0.25f), s * 0.045f, s * 0.045f);
-
-    p.end();
-    pix.setDevicePixelRatio(scale);
-    return pix;
+    constexpr int scale = 2;
+    static const QPixmap source(QStringLiteral(":/ruby/icon_app.png"));
+    auto icon = source.scaled(size * scale, size * scale, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    icon.setDevicePixelRatio(scale);
+    return icon;
 }
 
 QString StudioTheme::tab_close_icon_path() {

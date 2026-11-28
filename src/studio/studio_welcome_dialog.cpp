@@ -14,6 +14,8 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStyle>
+#include <QFileInfo>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QVBoxLayout>
@@ -54,15 +56,17 @@ StudioWelcomeDialog::StudioWelcomeDialog(QWidget* parent) : QDialog(parent) {
     auto* openProject = new QPushButton(tr("Open Project…"), projectPage);
     auto* openFolder = new QPushButton(tr("Open Folder…"), projectPage);
     auto* openFile = new QPushButton(tr("Open File…"), projectPage);
+    auto* addFolder = new QPushButton(tr("Add Folder as Project…"), projectPage);
     actions->addWidget(create);
     actions->addWidget(openProject);
     actions->addWidget(openFolder);
     actions->addWidget(openFile);
+    actions->addWidget(addFolder);
     actions->addStretch();
     projectsLayout->addLayout(actions);
     m_filter = new QLineEdit(projectPage);
-    m_filter->setPlaceholderText(tr("Find recent projects"));
-    m_filter->setAccessibleName(tr("Filter recent projects"));
+    m_filter->setPlaceholderText(tr("Find recent projects and folders"));
+    m_filter->setAccessibleName(tr("Filter recent projects and folders"));
     m_filter->setClearButtonEnabled(true);
     projectsLayout->addWidget(m_filter);
     m_projects = new QListWidget(projectPage);
@@ -109,12 +113,29 @@ StudioWelcomeDialog::StudioWelcomeDialog(QWidget* parent) : QDialog(parent) {
     });
     connect(openFile, &QPushButton::clicked, this, &StudioWelcomeDialog::open_file);
     connect(m_filter, &QLineEdit::textChanged, this, &StudioWelcomeDialog::refresh_projects);
-    connect(m_projects, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
-        if (item) use_project(item->data(Qt::UserRole).toString());
+    connect(addFolder, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getExistingDirectory(this, tr("Add Folder as Project"));
+        if (path.isEmpty()) return;
+        QString error;
+        if (!ProjectManager::instance().add_folder_project(path, &error)) {
+            QMessageBox::warning(this, tr("Add Folder as Project"), error);
+            return;
+        }
+        use_project(path);
     });
-    connect(openRecent, &QPushButton::clicked, this, [this] {
-        if (auto* item = m_projects->currentItem()) use_project(item->data(Qt::UserRole).toString());
-    });
+    const auto openItem = [this](const QListWidgetItem* item) {
+        if (!item || !item->flags().testFlag(Qt::ItemIsEnabled)) return;
+        const auto path = item->data(Qt::UserRole).toString();
+        if (item->data(Qt::UserRole + 1).toBool()) {
+            m_selected_project_path = path;
+            m_open_as_folder = true;
+            accept();
+        } else {
+            use_project(path);
+        }
+    };
+    connect(m_projects, &QListWidget::itemActivated, this, openItem);
+    connect(openRecent, &QPushButton::clicked, this, [this, openItem] { openItem(m_projects->currentItem()); });
     connect(deleteRecent, &QPushButton::clicked, this, [this] {
         DeleteModDialog dialog(this);
         if (auto* item = m_projects->currentItem())
@@ -124,7 +145,8 @@ StudioWelcomeDialog::StudioWelcomeDialog(QWidget* parent) : QDialog(parent) {
     connect(m_projects, &QListWidget::currentItemChanged, this, [openRecent, deleteRecent](QListWidgetItem* item) {
         const bool selected = item && item->flags().testFlag(Qt::ItemIsEnabled);
         openRecent->setEnabled(selected);
-        deleteRecent->setEnabled(selected);
+        deleteRecent->setEnabled(selected && !item->data(Qt::UserRole + 1).toBool() &&
+                                 !item->data(Qt::UserRole + 2).toBool());
     });
     openRecent->setEnabled(false);
     deleteRecent->setEnabled(false);
@@ -156,14 +178,25 @@ void StudioWelcomeDialog::refresh_projects() {
         auto* item = new QListWidgetItem(QIcon(StudioTheme::app_logo(20)),
                                          project.name.isEmpty() ? project.id : project.name, m_projects);
         item->setData(Qt::UserRole, project.local_path);
+        item->setData(Qt::UserRole + 2, project.folder_project);
         item->setToolTip(QDir::toNativeSeparators(project.local_path));
+        item->setSizeHint(QSize(0, 34));
+    }
+    for (const auto& path : ProjectManager::instance().recent_folders()) {
+        const auto label = QFileInfo(path).fileName();
+        if (!path.contains(query, Qt::CaseInsensitive)) continue;
+        auto* item = new QListWidgetItem(style()->standardIcon(QStyle::SP_DirIcon),
+                                         tr("%1 (Folder)").arg(label.isEmpty() ? path : label), m_projects);
+        item->setData(Qt::UserRole, path);
+        item->setData(Qt::UserRole + 1, true);
+        item->setToolTip(QDir::toNativeSeparators(path));
         item->setSizeHint(QSize(0, 34));
     }
     if (m_projects->count()) {
         m_projects->setCurrentRow(0);
     } else {
-        auto* empty = new QListWidgetItem(query.isEmpty() ? tr("No recent projects.") :
-                                                            tr("No projects match your search."), m_projects);
+        auto* empty = new QListWidgetItem(query.isEmpty() ? tr("No recent workspaces.") :
+                                                            tr("No workspaces match your search."), m_projects);
         empty->setFlags(Qt::NoItemFlags);
     }
 }

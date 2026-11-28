@@ -6,6 +6,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -16,6 +17,7 @@
 NewProjectWizard::NewProjectWizard(QWidget* parent)
     : QDialog(parent), m_id(new QLineEdit(this)), m_name(new QLineEdit(this)),
       m_version(new QLineEdit("1.0", this)), m_author(new QLineEdit(this)),
+      m_source(new QLineEdit(this)),
       m_description(new QTextEdit(this)), m_destination(new QLabel(this)),
       m_icon(new QLabel(this)), m_error(new QLabel(this)) {
     setWindowTitle(tr("New Project"));
@@ -32,6 +34,23 @@ NewProjectWizard::NewProjectWizard(QWidget* parent)
     m_description->setAcceptRichText(false);
     m_description->setPlaceholderText(tr("Optional"));
     m_description->setFixedHeight(76);
+    auto* sourceRow = new QHBoxLayout;
+    m_source->setPlaceholderText(tr("Choose an original Swordigo APK or assets folder"));
+    m_source->setText(ProjectManager::instance().vanilla_resources_dir());
+    auto* chooseApk = new QPushButton(tr("Choose APK…"), this);
+    auto* chooseFolder = new QPushButton(tr("Choose Folder…"), this);
+    sourceRow->addWidget(m_source, 1);
+    sourceRow->addWidget(chooseApk);
+    sourceRow->addWidget(chooseFolder);
+    form->addRow(tr("Vanilla assets"), sourceRow);
+    connect(chooseApk, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, tr("Choose Vanilla Swordigo APK"), {}, tr("Android APK (*.apk)"));
+        if (!path.isEmpty()) m_source->setText(path);
+    });
+    connect(chooseFolder, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getExistingDirectory(this, tr("Choose Extracted Swordigo Assets"));
+        if (!path.isEmpty()) m_source->setText(path);
+    });
     form->addRow(tr("Name"), m_name);
     form->addRow(tr("Project ID"), m_id);
     form->addRow(tr("Version"), m_version);
@@ -71,7 +90,7 @@ NewProjectWizard::NewProjectWizard(QWidget* parent)
     connect(m_id, &QLineEdit::textChanged, this, &NewProjectWizard::update_destination);
     connect(m_name, &QLineEdit::textChanged, this, [this] { m_error->hide(); });
     update_destination();
-    m_name->setFocus();
+    (m_source->text().isEmpty() ? m_source : m_name)->setFocus();
 }
 
 void NewProjectWizard::update_destination() {
@@ -95,7 +114,9 @@ void NewProjectWizard::create() {
     const auto name = m_name->text().trimmed();
     const auto folder = QDir(projects.projects_base_dir()).filePath(id);
     QString error;
-    if (name.isEmpty())
+    if (!QFileInfo::exists(m_source->text().trimmed()))
+        error = tr("Choose a vanilla Swordigo APK or an extracted assets folder.");
+    else if (name.isEmpty())
         error = tr("Enter a project name.");
     else if (id.isEmpty() || id == "." || id == ".." || projects.sanitize_id(id) != id)
         error = tr("Use letters, numbers, dots, dashes, or underscores for the project ID.");
@@ -113,6 +134,7 @@ void NewProjectWizard::create() {
     m_project.author = m_author->text().trimmed();
     m_project.description = m_description->toPlainText().trimmed();
     m_project.icon_path = m_icon_path;
+    m_project.vanilla_source = m_source->text().trimmed();
     m_project.local_path = folder + '/';
     accept();
 }

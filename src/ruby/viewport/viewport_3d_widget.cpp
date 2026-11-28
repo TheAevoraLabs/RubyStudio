@@ -38,6 +38,8 @@
 #include "ruby/panels/quick_properties_dialog.h"
 #include "ruby/panels/new_object_dialog.h"
 #include "ruby/core/project_context.h"
+#include "ruby/editor/scene_resources.h"
+#include "studio/project_manager.h"
 #include "ruby/tools/zypher_look.h"   // the shared Zypher look (styles + tuning)
 #include "platform/pvr_loader.h"
 #include "tools/gltf_glb.h"
@@ -187,6 +189,18 @@ static bool guarded_read_file(const std::string& path, std::vector<uint8_t>& out
     return true;
 }
 
+static std::vector<std::string> sceneAssetRoots(const std::string& path) {
+    const auto file = QString::fromStdString(path);
+    const auto workspace = ProjectManager::workspace_for_file(file,
+        QString::fromStdString(ruby::core::ProjectContext::instance().project_dir()));
+    const auto paths = ruby::SceneResources::lookupDirectories(file, workspace,
+        ProjectManager::instance().vanilla_resources_dir());
+    std::vector<std::string> roots;
+    roots.reserve(paths.size());
+    for (const auto& directory : paths) roots.push_back(directory.toStdString());
+    return roots;
+}
+
 // Parse scene bytes into a SceneData. A FileRift text file (banner at byte 0)
 // is re-encoded in memory first — the disk file is left untouched.
 static av::SceneData parse_scene_bytes(const std::vector<uint8_t>& buf,
@@ -205,9 +219,9 @@ static av::SceneData parse_scene_bytes(const std::vector<uint8_t>& buf,
             const std::string bin = ::filerift::recode_markup(
                 std::string(buf.begin(), buf.end()), "scene");
             scene = av::scene_load_bytes(
-                std::vector<uint8_t>(bin.begin(), bin.end()), scene_path, extra_roots);
+                std::vector<uint8_t>(bin.begin(), bin.end()), scene_path, extra_roots, false);
         } else {
-            scene = av::scene_load_bytes(buf, scene_path, extra_roots);
+            scene = av::scene_load_bytes(buf, scene_path, extra_roots, false);
         }
     } catch (const std::exception& e) {
         error = std::string("parse failed: ") + e.what();
@@ -773,19 +787,7 @@ bool Viewport3DWidget::validate_scene_bytes(const std::vector<uint8_t>& bytes,
         error = "file is FileRift text, not a binary .scene: " + identity;
         return false;
     }
-    std::vector<std::string> extra_roots;
-    const std::string pdir = ruby::core::ProjectContext::instance().project_dir();
-    if (!pdir.empty()) {
-        extra_roots.push_back(pdir);
-        extra_roots.push_back((fs::path(pdir) / "resources").string());
-    }
-    fs::path sdir = fs::path(identity).parent_path();
-    if (!sdir.empty()) {
-        extra_roots.push_back(sdir.string());
-        extra_roots.push_back((sdir / "resources").string());
-        extra_roots.push_back(sdir.parent_path().string());
-        extra_roots.push_back((sdir.parent_path() / "resources").string());
-    }
+    const auto extra_roots = sceneAssetRoots(identity);
 
     std::string parse_err;
     av::SceneData scene = parse_scene_bytes(bytes, identity, extra_roots, parse_err);
@@ -842,7 +844,8 @@ void Viewport3DWidget::mark_scene_saved(const std::string& path) {
     }
 }
 
-av::SceneData Viewport3DWidget::parse_scene_from_disk(const std::string& scene_path) {
+av::SceneData Viewport3DWidget::parse_scene_from_disk(const std::string& scene_path,
+                                                     const std::vector<std::string>& extra_roots) {
     // Widget-local, size+mtime validated parse cache — replaces the shared
     // process-global scene cache. One scene's bytes can never be served for
     // another's.
@@ -868,20 +871,6 @@ av::SceneData Viewport3DWidget::parse_scene_from_disk(const std::string& scene_p
             it->second.mtime_ns == mtime_ns && !it->second.scene.objects.empty()) {
             return it->second.scene;
         }
-    }
-
-    std::vector<std::string> extra_roots;
-    const std::string pdir = ruby::core::ProjectContext::instance().project_dir();
-    if (!pdir.empty()) {
-        extra_roots.push_back(pdir);
-        extra_roots.push_back((fs::path(pdir) / "resources").string());
-    }
-    fs::path sdir = fs::path(scene_path).parent_path();
-    if (!sdir.empty()) {
-        extra_roots.push_back(sdir.string());
-        extra_roots.push_back((sdir / "resources").string());
-        extra_roots.push_back(sdir.parent_path().string());
-        extra_roots.push_back((sdir.parent_path() / "resources").string());
     }
 
     std::vector<uint8_t> buf;
@@ -3255,12 +3244,12 @@ std::vector<GLuint> Viewport3DWidget::load_pod_textures(const fs::path& pod_path
                                                         const std::vector<fs::path>& extra_roots) {
     std::vector<GLuint> textures(model.texture_filenames.size(), 0);
     for (size_t i = 0; i < model.texture_filenames.size(); ++i) {
-        for (const auto& candidate : av::assets::texture_candidates(pod_path, model.texture_filenames[i], extra_roots)) {
+        for (const auto& candidate : av::assets::texture_candidates(pod_path, model.texture_filenames[i], extra_roots, extra_roots.empty())) {
             if (fs::exists(candidate) && (textures[i] = load_texture_any(candidate.string()))) break;
         }
     }
     if (textures.empty() || textures[0] == 0) {
-        for (const auto& candidate : av::assets::texture_candidates(pod_path, pod_path.stem().string(), extra_roots)) {
+        for (const auto& candidate : av::assets::texture_candidates(pod_path, pod_path.stem().string(), extra_roots, extra_roots.empty())) {
             if (!fs::exists(candidate)) continue;
             const GLuint tex = load_texture_any(candidate.string());
             if (!tex) continue;
@@ -3765,7 +3754,8 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
 
     m_current_scene_path = scene_path;
 
-    av::SceneData loaded = parse_scene_from_disk(scene_path);
+    const auto assetRoots = sceneAssetRoots(scene_path);
+    av::SceneData loaded = parse_scene_from_disk(scene_path, assetRoots);
     if (loaded.objects.empty()) return false;
     m_scene = std::move(loaded);
     m_has_scene = true; m_scene_ready = true;
@@ -3775,36 +3765,9 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
 
     // ── STEP 1: Multi-threaded Asset Loading across all CPU cores ──
     // Build comprehensive search roots from scene directory, project context, and all imported libraries
-    std::vector<fs::path> scene_roots;
-    fs::path s_dir = fs::path(scene_path).parent_path();
-    if (!s_dir.empty()) {
-        scene_roots.push_back(s_dir);
-        scene_roots.push_back(s_dir / "resources");
-        scene_roots.push_back(s_dir / "models");
-        scene_roots.push_back(s_dir.parent_path());
-        scene_roots.push_back(s_dir.parent_path() / "resources");
-        scene_roots.push_back(s_dir.parent_path() / "models");
-    }
-    const std::string project_dir = ruby::core::ProjectContext::instance().project_dir();
-    if (!project_dir.empty()) {
-        scene_roots.push_back(fs::path(project_dir));
-        scene_roots.push_back(fs::path(project_dir) / "resources");
-        scene_roots.push_back(fs::path(project_dir) / "models");
-        scene_roots.push_back(fs::path(project_dir) / "assets");
-        scene_roots.push_back(fs::path(project_dir) / "assets" / "resources");
-        scene_roots.push_back(fs::path(project_dir) / "assets" / "models");
-    }
-    for (const auto& lib_path : m_scene.imported_library_paths) {
-        if (!lib_path.empty()) {
-            fs::path lp(lib_path);
-            scene_roots.push_back(lp.parent_path());
-            scene_roots.push_back(lp.parent_path() / "models");
-            scene_roots.push_back(lp.parent_path() / "resources");
-            scene_roots.push_back(lp.parent_path().parent_path());
-            scene_roots.push_back(lp.parent_path().parent_path() / "resources");
-            scene_roots.push_back(lp.parent_path().parent_path() / "models");
-        }
-    }
+    std::vector<fs::path> scene_roots(assetRoots.cbegin(), assetRoots.cend());
+    for (const auto& library : m_scene.imported_library_paths)
+        if (!library.empty()) scene_roots.push_back(fs::path(library).parent_path());
 
     // 1A. Unique models
     std::unordered_map<std::string, std::string> unique_models;
@@ -3821,7 +3784,7 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
     };
     std::vector<ModelTask> model_tasks;
     for (const auto& [mesh_name, template_name] : unique_models) {
-        fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+        fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
         if (!pod_path.empty()) {
             model_tasks.push_back({mesh_name, template_name, pod_path});
         }
@@ -3865,7 +3828,7 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
     std::unordered_map<std::string, std::string> resolved_ground_paths;
     std::unordered_set<std::string> textures_to_decode;
     for (const auto& name : unique_ground_names) {
-        for (const auto& cand : av::assets::texture_candidates(fs::path(scene_path), name, scene_roots)) {
+        for (const auto& cand : av::assets::texture_candidates(fs::path(scene_path), name, scene_roots, false)) {
             std::error_code ec;
             if (fs::is_regular_file(cand, ec)) {
                 resolved_ground_paths[name] = cand.string();
@@ -3951,9 +3914,9 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
 
     std::vector<std::future<void>> model_tex_futures;
     for (const auto& [mesh_name, model] : m_scene_models) {
-        const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+        const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
         for (const auto& tex_name : model.texture_filenames) {
-            for (const auto& cand : av::assets::texture_candidates(pod_path, tex_name, scene_roots)) {
+            for (const auto& cand : av::assets::texture_candidates(pod_path, tex_name, scene_roots, false)) {
                 std::error_code ec;
                 if (fs::is_regular_file(cand, ec)) {
                     model_tex_futures.push_back(std::async(std::launch::async, [cand]() {
@@ -3976,7 +3939,7 @@ bool Viewport3DWidget::load_scene(const std::string& scene_path) {
     for (auto& [mesh_name, model] : m_scene_models) {
         // VBO/EBO upload, cached per pod path (see m_pod_gpu_cache) — re-loading
         // a scene reuses these buffers instead of recompiling every mesh.
-        const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+        const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
         std::vector<MeshGpu> gpus = upload_pod_gpu(pod_path.string(), model);
         for (const auto& g : gpus)
             if (g.valid()) m_all_mesh_gpu.push_back(g);
@@ -4295,23 +4258,21 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
     if (m_scene_loader_thread.joinable()) {
         m_scene_loader_thread.join();
     }
-    m_scene_loader_thread = std::thread([this, scene_path, seq, prev_scene_path, prev_had_scene, bytes_copy]() {
+    const auto assetRoots = sceneAssetRoots(scene_path);
+    m_scene_loader_thread = std::thread([this, scene_path, seq, prev_scene_path, prev_had_scene, bytes_copy, assetRoots]() {
         if (m_destructing.load() || seq != m_scene_load_seq) return;
         av::SceneData loaded;
         if (!bytes_copy.empty()) {
             // Parse a re-encoded binary supplied by the caller (unsaved FileRift
             // edits) in memory — no temp file, no disk touch. The real path
             // stays the scene's identity for asset resolution + saves.
-            std::vector<std::string> extra_roots;
-            const std::string pdir = ruby::core::ProjectContext::instance().project_dir();
-            if (!pdir.empty()) extra_roots.push_back(pdir);
             std::vector<uint8_t> raw(bytes_copy.begin(), bytes_copy.end());
             std::string parse_err;
-            loaded = parse_scene_bytes(raw, scene_path, extra_roots, parse_err);
+            loaded = parse_scene_bytes(raw, scene_path, assetRoots, parse_err);
             if (!loaded.objects.empty())
                 std::cerr << "[viewport] in-memory re-encode loaded: " << scene_path << "\n";
         } else {
-            loaded = parse_scene_from_disk(scene_path);
+            loaded = parse_scene_from_disk(scene_path, assetRoots);
         }
         if (loaded.objects.empty()) {
             QMetaObject::invokeMethod(this, [this, seq, scene_path]() {
@@ -4326,36 +4287,9 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
             return;
         }
 
-        std::vector<fs::path> scene_roots;
-        fs::path s_dir = fs::path(scene_path).parent_path();
-        if (!s_dir.empty()) {
-            scene_roots.push_back(s_dir);
-            scene_roots.push_back(s_dir / "resources");
-            scene_roots.push_back(s_dir / "models");
-            scene_roots.push_back(s_dir.parent_path());
-            scene_roots.push_back(s_dir.parent_path() / "resources");
-            scene_roots.push_back(s_dir.parent_path() / "models");
-        }
-        const std::string project_dir = ruby::core::ProjectContext::instance().project_dir();
-        if (!project_dir.empty()) {
-            scene_roots.push_back(fs::path(project_dir));
-            scene_roots.push_back(fs::path(project_dir) / "resources");
-            scene_roots.push_back(fs::path(project_dir) / "models");
-            scene_roots.push_back(fs::path(project_dir) / "assets");
-            scene_roots.push_back(fs::path(project_dir) / "assets" / "resources");
-            scene_roots.push_back(fs::path(project_dir) / "assets" / "models");
-        }
-        for (const auto& lib_path : loaded.imported_library_paths) {
-            if (!lib_path.empty()) {
-                fs::path lp(lib_path);
-                scene_roots.push_back(lp.parent_path());
-                scene_roots.push_back(lp.parent_path() / "models");
-                scene_roots.push_back(lp.parent_path() / "resources");
-                scene_roots.push_back(lp.parent_path().parent_path());
-                scene_roots.push_back(lp.parent_path().parent_path() / "resources");
-                scene_roots.push_back(lp.parent_path().parent_path() / "models");
-            }
-        }
+        std::vector<fs::path> scene_roots(assetRoots.cbegin(), assetRoots.cend());
+        for (const auto& library : loaded.imported_library_paths)
+            if (!library.empty()) scene_roots.push_back(fs::path(library).parent_path());
 
         std::unordered_map<std::string, std::string> unique_models;
         for (const auto& obj : loaded.objects) {
@@ -4371,7 +4305,7 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
         };
         std::vector<ModelTask> model_tasks;
         for (const auto& [mesh_name, template_name] : unique_models) {
-            fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+            fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
             if (!pod_path.empty()) {
                 model_tasks.push_back({mesh_name, template_name, pod_path});
             }
@@ -4409,7 +4343,7 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
         std::unordered_map<std::string, std::string> resolved_ground_paths;
         std::unordered_set<std::string> textures_to_decode;
         for (const auto& name : unique_ground_names) {
-            for (const auto& cand : av::assets::texture_candidates(fs::path(scene_path), name, scene_roots)) {
+            for (const auto& cand : av::assets::texture_candidates(fs::path(scene_path), name, scene_roots, false)) {
                 std::error_code ec;
                 if (fs::is_regular_file(cand, ec)) {
                     resolved_ground_paths[name] = cand.string();
@@ -4502,9 +4436,9 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
             std::vector<std::string> model_tex_paths;
             for (const auto& [mesh_name, model] : pre_models) {
                 const fs::path pod_path =
-                    av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+                    av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
                 for (const auto& tex_name : model.texture_filenames) {
-                    for (const auto& cand : av::assets::texture_candidates(pod_path, tex_name, scene_roots)) {
+                    for (const auto& cand : av::assets::texture_candidates(pod_path, tex_name, scene_roots, false)) {
                         std::error_code ec;
                         if (fs::is_regular_file(cand, ec)) {
                             const std::string cs = cand.string();
@@ -4556,7 +4490,7 @@ void Viewport3DWidget::load_scene_async(const std::string& scene_path,
             for (auto& [mesh_name, model] : m_scene_models) {
                 // VBO/EBO upload, cached per pod path — reusing buffers across
                 // scene loads / save reloads (m_pod_gpu_cache).
-                const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots);
+                const fs::path pod_path = av::assets::resolve_pod(fs::path(scene_path), mesh_name, scene_roots, false);
                 std::vector<MeshGpu> gpus = upload_pod_gpu(pod_path.string(), model);
                 for (const auto& g : gpus)
                     if (g.valid()) m_all_mesh_gpu.push_back(g);
@@ -7041,7 +6975,7 @@ void Viewport3DWidget::ensure_pasted_model_resources(const av::SceneObject& obj)
 
     const std::vector<fs::path> scene_roots = current_scene_roots();
     const fs::path pod_path =
-        av::assets::resolve_pod(fs::path(m_current_scene_path), mesh_name, scene_roots);
+        av::assets::resolve_pod(fs::path(m_current_scene_path), mesh_name, scene_roots, false);
     if (pod_path.empty()) return;
 
     av::PODModel model = load_pod_to_ram(pod_path.string(), obj.template_name);
@@ -7145,7 +7079,7 @@ int Viewport3DWidget::append_render_object_for_index(int index) {
             const std::string name =
                 mi < obj.ground_mesh_textures.size() ? obj.ground_mesh_textures[mi] : std::string();
             if (name.empty()) continue;
-            for (const auto& candidate : av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots)) {
+            for (const auto& candidate : av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots, false)) {
                 if (fs::exists(candidate)) {
                     GLuint tex = load_texture_any(candidate.string());
                     if (tex) {
@@ -7737,7 +7671,7 @@ void Viewport3DWidget::mesh_resync_gpu(int idx) {
             }
             if (!tex && !name.empty()) {
                 for (const auto& candidate :
-                     av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots)) {
+                     av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots, false)) {
                     if (fs::exists(candidate)) {
                         tex = load_texture_any(candidate.string());
                         if (tex) break;
@@ -9021,7 +8955,7 @@ int Viewport3DWidget::add_ground_mesh_object(av::SceneObject obj) {
     for (size_t mesh_index = 0; mesh_index < obj.ground_meshes.size(); ++mesh_index) {
         const std::string name = mesh_index < obj.ground_mesh_textures.size() ? obj.ground_mesh_textures[mesh_index] : std::string();
         if (name.empty()) continue;
-        for (const auto& candidate : av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots)) {
+        for (const auto& candidate : av::assets::texture_candidates(fs::path(m_current_scene_path), name, scene_roots, false)) {
             if (fs::exists(candidate)) {
                 GLuint tex = load_texture_any(candidate.string());
                 if (tex) {

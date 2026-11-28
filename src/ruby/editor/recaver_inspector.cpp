@@ -76,6 +76,11 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     m_objects->setAlternatingRowColors(true);
     m_objects->setUniformItemSizes(true);
     m_objects->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_objects->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_objects, &QListWidget::customContextMenuRequested, this, [this](const QPoint& point) {
+        if (const auto* item = m_objects->itemAt(point))
+            emit m_viewport->objectMenuRequested(m_objects->row(item), m_objects->viewport()->mapToGlobal(point));
+    });
     outlinerLayout->addWidget(m_objects, 1);
     split->addWidget(outliner);
 
