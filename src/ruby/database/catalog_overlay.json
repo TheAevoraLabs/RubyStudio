@@ -1,0 +1,38 @@
+{
+  "lua:Camera3D.SetPosition": {
+    "summary": "Sets the 3D camera world position.",
+    "description": "Positions the active 3D camera in world coordinates (X, Y, Z). Only active when the scene is in 3D mode.",
+    "example": "Camera3D.SetPosition(0, 12, -20)",
+    "provenance": "Curated overlay verified against CameraController.cpp"
+  },
+  "lua:Entity3D.GetPosition": {
+    "summary": "Returns the 3D position of an entity.",
+    "description": "Accepts a SceneObject handle or object identifier and returns its 3D world position.",
+    "example": "local pos = Entity3D.GetPosition(hero)",
+    "provenance": "Curated overlay verified against ModLuaApi.cpp"
+  },
+  "lua:Mini.Character.GetHealth": {
+    "summary": "Returns current and maximum health for a character.",
+    "description": "Queries the HealthComponent attached to the target character SceneObject.",
+    "example": "local hp = Mini.Character.GetHealth(hero)",
+    "provenance": "Curated overlay verified against ModLuaApi.cpp"
+  },
+  "lua:Component.Health.Get": {
+    "summary": "Reads health component properties from a SceneObject.",
+    "description": "Returns a table with current health, maxHealth, and invulnerability state.",
+    "example": "local h = Component.Health.Get(self)",
+    "provenance": "Curated overlay verified against ModLuaApi.cpp"
+  },
+  "component:Health": {
+    "summary": "Tracks entity hit points, max health, and damage/death events.",
+    "description": "Provides health state, healing, and death/hurt Lua event hooks for SceneObjects.",
+    "example": "Component {\n\tClassName : \"Health\"\n\tHealth : 100\n\tMaxHealth : 100\n}",
+    "provenance": "Curated overlay verified against HealthComponent.cpp"
+  },
+  "component:Damage": {
+    "summary": "Applies melee, projectile, or hazard damage on collision.",
+    "description": "Configures damage amount, damage type, knockback, and target filtering.",
+    "example": "Component {\n\tClassName : \"Damage\"\n\tDamage : 15\n\tDamageType : Physical\n}",
+    "provenance": "Curated overlay verified against DamageComponent.cpp"
+  }
+}

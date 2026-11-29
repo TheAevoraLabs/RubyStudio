@@ -18,8 +18,8 @@
 
 #include <QWidget>
 #include <QPlainTextEdit>
-#include <QCompleter>
-#include <QStringListModel>
+#include <QListView>
+#include <QSet>
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
@@ -36,6 +36,7 @@
 #include "filerift_highlighter.h"
 #include "filerift_analyzer.h"
 #include "filerift_schema.h"
+#include "completion_model.h"
 
 class QLineEdit;
 class QCheckBox;
@@ -54,6 +55,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
 
 private:
     ScriptIDEWidget* m_editor = nullptr;
@@ -69,6 +71,21 @@ public:
 
     void lineNumberAreaPaintEvent(QPaintEvent* event);
     int lineNumberAreaWidth();
+    void toggle_source_fold_at(int y);
+    void lineNumberAreaClick(int x, int y);
+    int breadcrumbHeight() const;
+
+    // Public editor intelligence actions (also usable by tests & shortcuts)
+    void trigger_completion(bool explicit_invoke = false);
+    void accept_ghost_text();
+    void dismiss_ghost_text();
+    void go_to_definition();
+    void peek_definition();
+    void show_signature_help();
+    QString ghost_text() const { return m_ghost_text; }
+    QString breadcrumb_text() const;
+    bool is_completion_popup_visible() const;
+    CompletionModel* completion_model() const { return m_completion_model; }
 
     // When a FileRift schema is supplied, binary protobuf is presented as
     // editable markup and recompiled to the original binary format on save.
@@ -101,6 +118,7 @@ public:
 
     // Binary / Markup actions
     bool decode_current_binary(const QString& type = QString());
+    bool format_filerift(QString& error);
 
     // Embedded Lua chunks
     bool has_lua_chunks() const;
@@ -131,7 +149,9 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     bool event(QEvent* event) override;
 
 private slots:
@@ -140,7 +160,7 @@ private slots:
     void updateLineNumberArea(const QRect& rect, int dy);
     void onDocumentTextChanged();
     void run_filerift_analysis();
-    void insertCompletion(const QString& completion);
+    void insertCompletionIndex(const QModelIndex& index);
     void showQuickDoc();
 
     // Large-file pipeline
@@ -155,6 +175,15 @@ private slots:
 private:
     QString textUnderCursor() const;
     void updateCompleterWords();
+    bool extract_local_context(int& out_local_line,
+                               std::vector<std::string>& out_lines,
+                               ruby::filerift::AnalysisResult& out_analysis) const;
+    void update_breadcrumb();
+    void update_completion_doc_popup();
+    void position_completion_popup();
+    void apply_saved_folds();
+    void save_folds_for_current_file();
+    void show_definition_popup(const ruby::filerift::SymbolResolution& res, bool peek_mode);
 
     // ── loading pipeline helpers ────────────────────────────────────────────
     void reset_editor_state();
@@ -173,7 +202,12 @@ private:
     QString text_for_analysis();                 // full text snapshot (GUI-safe)
     std::string file_ext_or_type() const;
     void report_diagnostics_to_highlighter();
-    void capture_modified_state();               // merge doc modified -> m_edited
+    void capture_modified_state();
+    void set_source_fold(const QTextBlock& opener, bool fold);
+    void unfold_source_blocks();
+    void collapse_bytecode_blocks();
+    void reveal_source_block(const QTextBlock& block);
+    int m_foldedSourceBlocks = 0;
 
     // Run heavy work off the GUI thread; the destructor waits for stragglers.
     void spawn_worker(std::function<void()> fn);
@@ -190,11 +224,23 @@ private:
 
     // state
     QWidget* m_line_number_area = nullptr;
+    QLabel* m_breadcrumb_bar = nullptr;
     ruby::filerift::FileRiftHighlighter* m_highlighter = nullptr;
     QTimer* m_analysis_timer = nullptr;
     QTimer* m_stream_timer = nullptr;
-    QCompleter* m_completer = nullptr;
-    QStringListModel* m_completer_model = nullptr;
+    CompletionModel* m_completion_model = nullptr;
+    QListView* m_completion_popup = nullptr;
+    QLabel* m_completion_doc = nullptr;
+
+    // Ghost text & revision guard
+    QString m_ghost_text;
+    quint64 m_doc_revision = 0;
+    quint64 m_ghost_revision = 0;
+    int m_ghost_pos = -1;
+
+    // Persistent fold state across tabs & virtual paging
+    QSet<qsizetype> m_folded_abs_lines;
+    static QHash<QString, QSet<qsizetype>> s_saved_folds_by_path;
 
     ruby::filerift::AnalysisResult m_analysis_result;
     std::vector<ruby::filerift::Diagnostic> m_diagnostics;

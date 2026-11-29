@@ -19,6 +19,8 @@
 #include <cstdio>
 #include <QKeyEvent>
 #include <QWheelEvent>
+#include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QPainter>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -27,6 +29,10 @@
 #include <QTextStream>
 #include <QFontDatabase>
 #include <QAbstractItemView>
+#include <QApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
 #include <QScrollBar>
 #include <QFileInfo>
 #include <QShortcut>
@@ -41,6 +47,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QSaveFile>
+#include <QPushButton>
 #include "tools/scene_loader.h"
 #include <QCryptographicHash>
 #include <QInputDialog>
@@ -48,10 +55,13 @@
 #include "filerift_document.h"
 
 #include <cstdio>
+#include "../database/engine_catalog.h"
 #include "../database/swordigo_engine_db.h"
 #include "../database/filerift_ls.h"
 
 namespace ruby::editor {
+
+QHash<QString, QSet<qsizetype>> ScriptIDEWidget::s_saved_folds_by_path;
 
 // ─── Tunables (Charter thresholds) ─────────────────────────────────────────
 namespace {
@@ -97,6 +107,107 @@ QSize LineNumberArea::sizeHint() const {
 void LineNumberArea::paintEvent(QPaintEvent* event) {
     m_editor->lineNumberAreaPaintEvent(event);
 }
+
+void LineNumberArea::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton)
+        m_editor->lineNumberAreaClick(qRound(event->position().x()), qRound(event->position().y()));
+    else
+        QWidget::mousePressEvent(event);
+}
+
+namespace {
+enum class FoldKind { None, Bytecode, LuaFence, BraceBlock, LuaFunc };
+
+FoldKind ClassifyFoldOpener(const QString& line) {
+    const auto text = line.trimmed();
+    if (text == QStringLiteral("bytecode {"))
+        return FoldKind::Bytecode;
+    static const QRegularExpression lua(QStringLiteral(R"(^(`{3,})lua(?:[ \t]+crlf)?(?:[ \t]+no-final-newline)?$)"));
+    if (lua.match(text).hasMatch())
+        return FoldKind::LuaFence;
+    if (text.endsWith(QLatin1Char('{')) && !text.startsWith(QLatin1Char('#')) && !text.startsWith(QStringLiteral("//")))
+        return FoldKind::BraceBlock;
+    if (text.startsWith(QStringLiteral("function ")) || text.startsWith(QStringLiteral("local function ")))
+        return FoldKind::LuaFunc;
+    return FoldKind::None;
+}
+
+QString FoldTerminator(const QString& line) {
+    const auto text = line.trimmed();
+    if (text == QStringLiteral("bytecode {"))
+        return QStringLiteral("}");
+    static const QRegularExpression lua(QStringLiteral(R"(^(`{3,})lua(?:[ \t]+crlf)?(?:[ \t]+no-final-newline)?$)"));
+    return lua.match(text).captured(1);
+}
+
+// Bytecode can fit on one visible header row. Keep the closing fence for Lua/blocks.
+QTextBlock LastFoldedBlock(const QTextBlock& opener) {
+    const FoldKind kind = ClassifyFoldOpener(opener.text());
+    if (kind == FoldKind::None)
+        return {};
+    if (kind == FoldKind::Bytecode) {
+        for (auto block = opener.next(); block.isValid(); block = block.next()) {
+            const auto text = block.text().trimmed();
+            if (text == QStringLiteral("}"))
+                return block;
+            if (!text.isEmpty() && !text.startsWith(QLatin1Char('"')) && !text.startsWith(QLatin1Char('#')))
+                break;
+        }
+        return {};
+    }
+    if (kind == FoldKind::LuaFence) {
+        const auto terminator = FoldTerminator(opener.text());
+        for (auto block = opener.next(); block.isValid(); block = block.next()) {
+            if (block.text().trimmed() == terminator)
+                return block.previous();
+        }
+        return {};
+    }
+    if (kind == FoldKind::BraceBlock) {
+        int depth = 0;
+        int checked = 0;
+        for (auto block = opener; block.isValid() && checked < 2000; block = block.next(), ++checked) {
+            const QString t = block.text();
+            for (const QChar c : t) {
+                if (c == QLatin1Char('{')) ++depth;
+                else if (c == QLatin1Char('}')) --depth;
+            }
+            if (depth <= 0 && block != opener)
+                return block.previous();
+        }
+        return {};
+    }
+    if (kind == FoldKind::LuaFunc) {
+        int depth = 1;
+        int checked = 0;
+        for (auto block = opener.next(); block.isValid() && checked < 1000; block = block.next(), ++checked) {
+            const QString t = block.text().trimmed();
+            if (t.startsWith(QStringLiteral("function ")) || t.startsWith(QStringLiteral("local function ")) ||
+                t.startsWith(QStringLiteral("if ")) || t.startsWith(QStringLiteral("for ")) ||
+                t.startsWith(QStringLiteral("while ")) || t.endsWith(QStringLiteral(" do")) ||
+                t.endsWith(QStringLiteral(" then"))) {
+                ++depth;
+            }
+            if (t == QStringLiteral("end") || t.startsWith(QStringLiteral("end ")) || t.startsWith(QStringLiteral("end)"))) {
+                --depth;
+                if (depth <= 0)
+                    return block.previous();
+            }
+        }
+        return {};
+    }
+    return {};
+}
+
+void SetFoldVisibility(QTextBlock first, const QTextBlock& last, bool fold) {
+    for (auto block = first; block.isValid(); block = block.next()) {
+        block.setVisible(!fold);
+        block.setLineCount(fold ? 0 : 1);
+        if (block == last)
+            break;
+    }
+}
+} // namespace
 
 // ─── Script IDE Widget ──────────────────────────────────────────────────────
 ScriptIDEWidget::~ScriptIDEWidget() {
@@ -205,6 +316,7 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     font.setStyleHint(QFont::Monospace);
     font.setPointSize(13);
     setFont(font);
+    document()->setDocumentMargin(10.0);
 
     // Default tabs for indentation with compact 4-space equivalent tab stop width
     setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
@@ -216,23 +328,39 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     m_highlighter = new ruby::filerift::FileRiftHighlighter(document());
     m_highlighter->set_light_theme(ruby::theme::get_current_theme() == ruby::theme::ThemeId::LightStudio);
 
-    // Autocompleter setup
-    m_completer = new QCompleter(this);
-    m_completer_model = new QStringListModel(this);
-    m_completer->setModel(m_completer_model);
-    m_completer->setModelSorting(QCompleter::CaseInsensitivelySortedModel);
-    m_completer->setCaseSensitivity(Qt::CaseInsensitive);
-    m_completer->setWrapAround(false);
-    m_completer->setWidget(this);
-    m_completer->setCompletionMode(QCompleter::PopupCompletion);
-    if (m_completer->popup()) {
-        auto* popup = m_completer->popup();
-        popup->setFont(QFont("JetBrains Mono", 10));
-        popup->setObjectName("SourceCompletion");
-        popup->setMaximumHeight(160);
-    }
-    connect(m_completer, QOverload<const QString&>::of(&QCompleter::activated),
-            this, &ScriptIDEWidget::insertCompletion);
+    // Breadcrumb outline bar
+    m_breadcrumb_bar = new QLabel(this);
+    m_breadcrumb_bar->setObjectName(QStringLiteral("EditorBreadcrumb"));
+    m_breadcrumb_bar->setText(QStringLiteral("  Ready"));
+    m_breadcrumb_bar->setStyleSheet(
+        QStringLiteral("background-color: #1a1d23; color: #8b949e; border-bottom: 1px solid #2b303a; padding: 2px 10px; font-size: 11px;"));
+
+    // Structured autocompletion model & popup (KTextEditor-inspired)
+    m_completion_model = new CompletionModel(this);
+    m_completion_popup = new QListView(this);
+    m_completion_popup->setWindowFlags(Qt::ToolTip);
+    m_completion_popup->setObjectName(QStringLiteral("SourceCompletion"));
+    m_completion_popup->setModel(m_completion_model);
+    m_completion_popup->setItemDelegate(new CompletionDelegate(m_completion_popup));
+    m_completion_popup->setFont(QFont(QStringLiteral("JetBrains Mono"), 10));
+    m_completion_popup->setUniformItemSizes(true);
+    m_completion_popup->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_completion_popup->setFocusPolicy(Qt::NoFocus);
+    m_completion_popup->setStyleSheet(
+        QStringLiteral("QListView { background-color: #1c2026; border: 1px solid #3e4451; border-radius: 4px; outline: 0; }"));
+    m_completion_popup->hide();
+
+    m_completion_doc = new QLabel(this, Qt::ToolTip);
+    m_completion_doc->setWordWrap(true);
+    m_completion_doc->setTextFormat(Qt::RichText);
+    m_completion_doc->setMaximumWidth(360);
+    m_completion_doc->setStyleSheet(
+        QStringLiteral("QLabel { background-color: #1e2227; color: #abb2bf; border: 1px solid #3e4451; border-radius: 6px; padding: 8px 10px; font-size: 11px; }"));
+    m_completion_doc->hide();
+
+    connect(m_completion_popup, &QListView::clicked, this, &ScriptIDEWidget::insertCompletionIndex);
+    connect(m_completion_popup->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, [this](const QModelIndex&, const QModelIndex&) { update_completion_doc_popup(); });
 
     // Debounced semantic analysis timer (150ms)
     m_analysis_timer = new QTimer(this);
@@ -240,13 +368,42 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     m_analysis_timer->setInterval(150);
     connect(m_analysis_timer, &QTimer::timeout, this, &ScriptIDEWidget::start_background_analysis);
     connect(this, &QPlainTextEdit::textChanged, this, &ScriptIDEWidget::onDocumentTextChanged);
+    connect(document(), &QTextDocument::contentsChange, this, [this](int position, int removed, int) {
+        if (m_materializing || m_busy_loading || !m_foldedSourceBlocks)
+            return;
+        const auto block = document()->findBlock(position);
+        const auto next = block.next();
+        const auto previous = block.previous();
+        if (!block.isValid() || (block.isVisible() && (!next.isValid() || next.isVisible()) &&
+                                (!removed || !previous.isValid() || previous.isVisible())))
+            return;
+        QTimer::singleShot(0, this, [this, generation = m_gen] {
+            if (generation == m_gen && !load_in_progress()) {
+                unfold_source_blocks();
+                collapse_bytecode_blocks();
+            }
+        });
+    });
 
     connect(this, &QPlainTextEdit::blockCountChanged, this, &ScriptIDEWidget::updateLineNumberAreaWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &ScriptIDEWidget::updateLineNumberArea);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &ScriptIDEWidget::highlightCurrentLine);
+    connect(this, &QPlainTextEdit::cursorPositionChanged, this, &ScriptIDEWidget::update_breadcrumb);
+    connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
+        if (!m_ghost_text.isEmpty() && textCursor().position() != m_ghost_pos) {
+            dismiss_ghost_text();
+        }
+    });
 
     updateLineNumberAreaWidth(0);
     highlightCurrentLine();
+
+    auto* goto_def_sc = new QShortcut(QKeySequence(Qt::Key_F12), this);
+    connect(goto_def_sc, &QShortcut::activated, this, &ScriptIDEWidget::go_to_definition);
+    auto* peek_def_sc = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_F12), this);
+    connect(peek_def_sc, &QShortcut::activated, this, &ScriptIDEWidget::peek_definition);
+    auto* sig_help_sc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Space), this);
+    connect(sig_help_sc, &QShortcut::activated, this, &ScriptIDEWidget::show_signature_help);
 
     // Progressive stream loader
     m_stream_timer = new QTimer(this);
@@ -344,32 +501,36 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     if (gg_debug()) fprintf(stderr, "[ctor] poll timer id=%d\n", m_poll_timer->timerId());
 }
 
+int ScriptIDEWidget::breadcrumbHeight() const {
+    return m_breadcrumb_bar ? 22 : 0;
+}
+
 int ScriptIDEWidget::lineNumberAreaWidth() {
-    int digits = 1;
+    int digits = 2;
     int max_blocks = std::max(1, blockCount());
     if (m_virtual_mode && m_vbuf) {
         const qsizetype total = m_vbuf->line_count();
-        if (total > max_blocks) {
-            // keep the gutter sized for the whole file
-            qint64 v = static_cast<qint64>(total);
-            while (v >= 10) { v /= 10; ++digits; }
-            if (digits < 2) digits = 2;
-            int space = 16 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
-            return space;
-        }
+        if (total > max_blocks) max_blocks = static_cast<int>(std::min<qsizetype>(total, INT_MAX));
     }
+    digits = 1;
     while (max_blocks >= 10) { max_blocks /= 10; ++digits; }
-    int space = 16 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
-    return space;
+    if (digits < 2) digits = 2;
+    // 3 separate gutter lanes: [diag 14px] + [line numbers] + [fold 18px] + padding
+    const int numW = fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
+    return 14 + 6 + numW + 6 + 18;
 }
 
 void ScriptIDEWidget::updateLineNumberAreaWidth(int /* newBlockCount */) {
-    setViewportMargins(lineNumberAreaWidth(), 0, 0, 0);
+    setViewportMargins(lineNumberAreaWidth(), breadcrumbHeight(), 0, 0);
 }
 
 void ScriptIDEWidget::updateLineNumberArea(const QRect& rect, int dy) {
-    if (dy) m_line_number_area->scroll(0, dy);
-    else m_line_number_area->update(0, rect.y(), m_line_number_area->width(), rect.height());
+    if (dy) {
+        m_line_number_area->scroll(0, dy);
+        highlightCurrentLine();
+    } else {
+        m_line_number_area->update(0, rect.y(), m_line_number_area->width(), rect.height());
+    }
 
     if (rect.contains(viewport()->rect()))
         updateLineNumberAreaWidth(0);
@@ -388,7 +549,12 @@ void ScriptIDEWidget::changeEvent(QEvent* event) {
 void ScriptIDEWidget::resizeEvent(QResizeEvent* e) {
     QPlainTextEdit::resizeEvent(e);
     QRect cr = contentsRect();
-    m_line_number_area->setGeometry(QRect(cr.left(), cr.top(), lineNumberAreaWidth(), cr.height()));
+    const int gw = lineNumberAreaWidth();
+    const int bh = breadcrumbHeight();
+    if (m_breadcrumb_bar) {
+        m_breadcrumb_bar->setGeometry(cr.left(), cr.top(), cr.width(), bh);
+    }
+    m_line_number_area->setGeometry(QRect(cr.left(), cr.top() + bh, gw, std::max(1, cr.height() - bh)));
     layout_find_bar();
 }
 
@@ -402,6 +568,20 @@ void ScriptIDEWidget::layout_find_bar() {
 
 void ScriptIDEWidget::highlightCurrentLine() {
     QList<QTextEdit::ExtraSelection> extraSelections;
+    const bool light = ruby::theme::get_current_theme() == ruby::theme::ThemeId::LightStudio;
+    const QColor regionColor(light ? "#eff5fc" : "#182435");
+    for (auto block = firstVisibleBlock(); block.isValid(); block = block.next()) {
+        const auto top = blockBoundingGeometry(block).translated(contentOffset()).top();
+        if (top > viewport()->height())
+            break;
+        if (!block.isVisible() || block.userState() <= 0)
+            continue;
+        QTextEdit::ExtraSelection region;
+        region.cursor = QTextCursor(block);
+        region.format.setBackground(regionColor);
+        region.format.setProperty(QTextFormat::FullWidthSelection, true);
+        extraSelections.append(region);
+    }
 
     if (!isReadOnly()) {
         QTextEdit::ExtraSelection selection;
@@ -413,26 +593,125 @@ void ScriptIDEWidget::highlightCurrentLine() {
         extraSelections.append(selection);
     }
 
+    // Bracket matching around caret (bounded scan)
+    const int pos = textCursor().position();
+    const int docLen = document()->characterCount();
+    auto matchBracketAt = [&](int p) -> int {
+        if (p < 0 || p >= docLen) return -1;
+        const QChar ch = document()->characterAt(p);
+        QChar openCh, closeCh;
+        int dir = 0;
+        if (ch == QLatin1Char('(')) { openCh = ch; closeCh = QLatin1Char(')'); dir = 1; }
+        else if (ch == QLatin1Char('[')) { openCh = ch; closeCh = QLatin1Char(']'); dir = 1; }
+        else if (ch == QLatin1Char('{')) { openCh = ch; closeCh = QLatin1Char('}'); dir = 1; }
+        else if (ch == QLatin1Char(')')) { openCh = QLatin1Char('('); closeCh = ch; dir = -1; }
+        else if (ch == QLatin1Char(']')) { openCh = QLatin1Char('['); closeCh = ch; dir = -1; }
+        else if (ch == QLatin1Char('}')) { openCh = QLatin1Char('{'); closeCh = ch; dir = -1; }
+        else return -1;
+
+        int depth = 1;
+        int steps = 0;
+        for (int i = p + dir; i >= 0 && i < docLen && steps < 4096; i += dir, ++steps) {
+            const QChar c = document()->characterAt(i);
+            if (dir > 0) {
+                if (c == openCh) ++depth;
+                else if (c == closeCh && --depth == 0) return i;
+            } else {
+                if (c == closeCh) ++depth;
+                else if (c == openCh && --depth == 0) return i;
+            }
+        }
+        return -1;
+    };
+    int b1 = pos;
+    int b2 = matchBracketAt(b1);
+    if (b2 < 0 && pos > 0) {
+        b1 = pos - 1;
+        b2 = matchBracketAt(b1);
+    }
+    if (b2 >= 0) {
+        const QColor matchBg = light ? QColor(180, 215, 255, 160) : QColor(62, 92, 130, 170);
+        for (int idx : {b1, b2}) {
+            QTextEdit::ExtraSelection bs;
+            QTextCursor bc(document());
+            bc.setPosition(idx);
+            bc.setPosition(idx + 1, QTextCursor::KeepAnchor);
+            bs.cursor = bc;
+            bs.format.setBackground(matchBg);
+            bs.format.setFontWeight(QFont::Bold);
+            extraSelections.append(bs);
+        }
+    }
+
     setExtraSelections(extraSelections);
 }
 
 void ScriptIDEWidget::lineNumberAreaPaintEvent(QPaintEvent* event) {
     QPainter painter(m_line_number_area);
-    painter.fillRect(event->rect(), palette().color(QPalette::Window));
+    const QColor gutterBg = palette().color(QPalette::Window);
+    painter.fillRect(event->rect(), gutterBg);
+
+    const int w = m_line_number_area->width();
+    const int diagLaneW = 14;
+    const int foldLaneW = 18;
+    const int foldLaneX = w - foldLaneW;
+    const int numLaneX = diagLaneW + 2;
+    const int numLaneW = std::max(10, foldLaneX - numLaneX - 4);
+
+    // Subtle separator between gutter and editor
+    painter.setPen(QColor(62, 68, 81, 110));
+    painter.drawLine(w - 1, event->rect().top(), w - 1, event->rect().bottom());
+
+    // Build visible-window diagnostic severity map
+    const qsizetype base = m_virtual_mode ? m_win_start : 0;
+    std::unordered_map<qsizetype, ruby::filerift::Diagnostic::Severity> diagByAbsLine;
+    for (const auto& d : m_diagnostics) {
+        auto it = diagByAbsLine.find(d.line);
+        if (it == diagByAbsLine.end() || d.severity < it->second) {
+            diagByAbsLine[d.line] = d.severity;
+        }
+    }
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
     int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
     int bottom = top + qRound(blockBoundingRect(block).height());
+    const int currentBlockNum = textCursor().blockNumber();
 
-    const qsizetype base = m_virtual_mode ? m_win_start : 0;
     while (block.isValid() && top <= event->rect().bottom()) {
         if (block.isVisible() && bottom >= event->rect().top()) {
             const qsizetype abs = base + blockNumber;
-            QString number = QString::number(abs + 1);
-            painter.setPen(palette().color(QPalette::PlaceholderText));
-            painter.drawText(0, top, m_line_number_area->width() - 8, fontMetrics().height(),
-                             Qt::AlignRight, number);
+            const int rowH = std::max(1, fontMetrics().height());
+
+            // Lane 1: Diagnostics marker
+            auto dit = diagByAbsLine.find(abs);
+            if (dit != diagByAbsLine.end()) {
+                QColor dc = (dit->second == ruby::filerift::Diagnostic::Error)
+                                ? QColor("#e06c75")
+                                : (dit->second == ruby::filerift::Diagnostic::Warning ? QColor("#e5c07b") : QColor("#61afef"));
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(dc);
+                const int cy = top + rowH / 2;
+                painter.drawEllipse(QPoint(diagLaneW / 2 + 1, cy), 3, 3);
+            }
+
+            // Lane 2: Line number
+            painter.setPen(blockNumber == currentBlockNum
+                               ? palette().color(QPalette::Text)
+                               : palette().color(QPalette::PlaceholderText));
+            painter.drawText(numLaneX, top, numLaneW, rowH,
+                             Qt::AlignRight | Qt::AlignVCenter, QString::number(abs + 1));
+
+            // Lane 3: Folding chevron or Lua-region bar
+            if (!FoldTerminator(block.text()).isEmpty()) {
+                const bool collapsed = block.next().isValid() && !block.next().isVisible();
+                painter.setPen(collapsed ? QColor("#61afef") : palette().color(QPalette::PlaceholderText));
+                painter.drawText(foldLaneX, top, foldLaneW - 2, rowH, Qt::AlignCenter,
+                                 collapsed ? QStringLiteral("▸") : QStringLiteral("▾"));
+            } else if (block.userState() > 0) {
+                painter.fillRect(foldLaneX + foldLaneW / 2 - 1, top, 2,
+                                 std::max(1, bottom - top), palette().color(QPalette::Highlight));
+            }
         }
 
         block = block.next();
@@ -442,12 +721,159 @@ void ScriptIDEWidget::lineNumberAreaPaintEvent(QPaintEvent* event) {
     }
 }
 
+void ScriptIDEWidget::lineNumberAreaClick(int x, int y) {
+    const int w = m_line_number_area->width();
+    if (x >= w - 20) {
+        toggle_source_fold_at(y);
+        return;
+    }
+    if (x < 18) {
+        // Show diagnostics at clicked line
+        auto block = firstVisibleBlock();
+        while (block.isValid()) {
+            const auto top = blockBoundingGeometry(block).translated(contentOffset()).top();
+            if (top > y) break;
+            if (block.isVisible() && y < top + blockBoundingRect(block).height()) {
+                const qsizetype abs = (m_virtual_mode ? m_win_start : 0) + block.blockNumber();
+                QStringList msgs;
+                for (const auto& d : m_diagnostics) {
+                    if (d.line == abs) msgs << QString::fromStdString(d.message);
+                }
+                if (!msgs.isEmpty()) {
+                    QToolTip::showText(m_line_number_area->mapToGlobal(QPoint(x, y)),
+                                       msgs.join(QStringLiteral("\n")), m_line_number_area);
+                }
+                return;
+            }
+            block = block.next();
+        }
+    }
+}
+
+void ScriptIDEWidget::set_source_fold(const QTextBlock& opener, bool fold) {
+    const auto first = opener.next();
+    const auto last = LastFoldedBlock(opener);
+    if (!last.isValid() || last == opener || first.isVisible() == !fold)
+        return;
+    const int end = last.position() + last.length();
+    if (fold && textCursor().position() >= first.position() && textCursor().position() < end)
+        setTextCursor(QTextCursor(opener));
+    const QScopedValueRollback<bool> paging(m_swap_pending, true);
+    SetFoldVisibility(first, last, fold);
+    m_foldedSourceBlocks += fold ? 1 : -1;
+    const qsizetype absOpener = (m_virtual_mode ? m_win_start : 0) + opener.blockNumber();
+    if (fold) m_folded_abs_lines.insert(absOpener);
+    else m_folded_abs_lines.remove(absOpener);
+    save_folds_for_current_file();
+    document()->markContentsDirty(first.position(), end - first.position());
+    highlightCurrentLine();
+    viewport()->update();
+    m_line_number_area->update();
+}
+
+void ScriptIDEWidget::save_folds_for_current_file() {
+    if (!m_file_path.isEmpty()) {
+        s_saved_folds_by_path[m_file_path] = m_folded_abs_lines;
+    }
+}
+
+void ScriptIDEWidget::apply_saved_folds() {
+    if (m_folded_abs_lines.isEmpty()) return;
+    const qsizetype base = m_virtual_mode ? m_win_start : 0;
+    const int count = document()->blockCount();
+    for (qsizetype absLine : m_folded_abs_lines) {
+        const qsizetype rel = absLine - base;
+        if (rel >= 0 && rel < count) {
+            QTextBlock blk = document()->findBlockByNumber(static_cast<int>(rel));
+            if (blk.isValid() && !FoldTerminator(blk.text()).isEmpty()) {
+                set_source_fold(blk, true);
+            }
+        }
+    }
+}
+
+void ScriptIDEWidget::collapse_bytecode_blocks() {
+    if (m_filerift_type.isEmpty() || m_highlighter->is_pure_lua())
+        return;
+
+    int firstChanged = -1;
+    int endChanged = 0;
+    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+        if (!block.isVisible() || block.text().trimmed() != QStringLiteral("bytecode {") ||
+            (block.previous().isValid() && block.previous().userState() > 0))
+            continue;
+
+        const auto first = block.next();
+        const auto last = LastFoldedBlock(block);
+        if (!last.isValid() || !first.isVisible())
+            continue;
+
+        SetFoldVisibility(first, last, true);
+        ++m_foldedSourceBlocks;
+        if (firstChanged < 0)
+            firstChanged = first.position();
+        endChanged = last.position() + last.length();
+        block = last;
+    }
+    if (firstChanged >= 0) {
+        const QScopedValueRollback<bool> paging(m_swap_pending, true);
+        document()->markContentsDirty(firstChanged, endChanged - firstChanged);
+        highlightCurrentLine();
+        viewport()->update();
+        m_line_number_area->update();
+    }
+}
+
+void ScriptIDEWidget::reveal_source_block(const QTextBlock& block) {
+    if (!block.isValid() || block.isVisible())
+        return;
+    auto opener = block.previous();
+    while (opener.isValid() && !opener.isVisible())
+        opener = opener.previous();
+    if (opener.isValid())
+        set_source_fold(opener, false);
+}
+
+void ScriptIDEWidget::unfold_source_blocks() {
+    if (!m_foldedSourceBlocks)
+        return;
+    const QScopedValueRollback<bool> paging(m_swap_pending, true);
+    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+        if (!block.isVisible()) {
+            block.setVisible(true);
+            block.setLineCount(1);
+        }
+    }
+    m_foldedSourceBlocks = 0;
+    document()->markContentsDirty(0, document()->characterCount());
+    viewport()->update();
+    m_line_number_area->update();
+}
+
+void ScriptIDEWidget::toggle_source_fold_at(int y) {
+    if (load_in_progress())
+        return;
+    auto block = firstVisibleBlock();
+    while (block.isValid()) {
+        const auto top = blockBoundingGeometry(block).translated(contentOffset()).top();
+        if (top > y)
+            return;
+        if (block.isVisible() && y < top + blockBoundingRect(block).height()) {
+            if (!block.previous().isValid() || block.previous().userState() <= 0)
+                set_source_fold(block, block.next().isVisible());
+            return;
+        }
+        block = block.next();
+    }
+}
+
 void ScriptIDEWidget::onDocumentTextChanged() {
     // Ignore programmatic re-materialization (window paging / load).
     if (m_materializing) return;
     if (m_busy_loading) return;
     if (m_mode == LoadMode::Stream && !m_stream_done) return;
 
+    ++m_doc_revision;
     if (m_mode == LoadMode::Virtual) {
         m_win_dirty = true;
         m_edited = true;
@@ -490,16 +916,52 @@ QString ScriptIDEWidget::text_for_analysis() {
 }
 
 namespace {
-std::vector<ruby::filerift::Diagnostic> native_diagnostics(const std::string& markup) {
+void native_lua_regions(const std::string& source, ruby::filerift::AnalysisResult& analysis) {
+#if AEVORA_HAS_RECAVER
+    const auto ranges = Caver::FileRift::LuaRanges(source);
+    if (!ranges.empty()) {
+        const auto size = static_cast<std::size_t>(ranges.back().closingLine + 1);
+        analysis.chunk_flag.assign(size, false);
+        analysis.chunk_start.assign(size, false);
+        analysis.chunk_end.assign(size, false);
+        for (const auto& range : ranges) {
+            analysis.chunk_start[range.openingLine] = true;
+            analysis.chunk_end[range.closingLine] = true;
+            for (int line = range.openingLine + 1; line < range.closingLine; ++line)
+                analysis.chunk_flag[line] = true;
+        }
+    }
+#else
+    (void)source;
+    (void)analysis;
+#endif
+}
+
+std::vector<ruby::filerift::Diagnostic> native_diagnostics(const std::string& markup, const std::string& type) {
     try {
-        ruby::filerift::EncodeDocument(markup, {});
+#if AEVORA_HAS_RECAVER
+        if (!ruby::filerift::HasNativeBanner(markup)) {
+            std::string error;
+            if (!Caver::FileRift::CheckSource(markup, type, &error))
+                throw std::runtime_error(error);
+        } else
+#endif
+            ruby::filerift::EncodeDocument(markup, type);
         return {};
     } catch (const std::exception& e) {
         ruby::filerift::Diagnostic diagnostic;
         int line = 1, column = 1, offset = 0;
         std::sscanf(e.what(), "Line %d, column %d: %n", &line, &column, &offset);
         diagnostic.line = std::max(0, line - 1);
-        diagnostic.start_col = std::max(0, column - 1);
+        std::size_t start = 0;
+        for (int current = 1; current < line && start < markup.size(); ++current) {
+            const auto next = markup.find('\n', start);
+            start = next == std::string::npos ? markup.size() : next + 1;
+        }
+        const auto end = markup.find('\n', start);
+        const auto bytes = std::min(static_cast<std::size_t>(std::max(0, column - 1)),
+            (end == std::string::npos ? markup.size() : end) - start);
+        diagnostic.start_col = static_cast<int>(QString::fromUtf8(markup.data() + start, bytes).size());
         diagnostic.length = 1;
         diagnostic.message = e.what() + offset;
         return {diagnostic};
@@ -531,9 +993,11 @@ void ScriptIDEWidget::run_filerift_analysis() {
     }
 
     const std::string markup = text.toStdString();
-    if (ruby::filerift::IsNativeDocument(markup)) {
+    const auto type = file_ext_or_type();
+    if (ruby::filerift::IsNativeDocument(markup, type)) {
         m_analysis_result = {};
-        m_diagnostics = native_diagnostics(markup);
+        native_lua_regions(markup, m_analysis_result);
+        m_diagnostics = native_diagnostics(markup, type);
     } else {
         m_analysis_result = ruby::filerift::FileRiftAnalyzer::analyze_lines(m_lines_cache, file_ext_or_type());
         m_diagnostics = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(m_lines_cache, m_analysis_result);
@@ -687,13 +1151,15 @@ void ScriptIDEWidget::start_background_analysis() {
         int errors = 0, warnings = 0;
         bool lua_chunks = false;
         bool from_cache = false;
-        if (pristine && !fpath.isEmpty() && fsize > 0) {
+        const std::string markup = text.toStdString();
+        const bool native = ruby::filerift::IsNativeDocument(markup, ext);
+        if (!native && pristine && !fpath.isEmpty() && fsize > 0) {
             from_cache = cache_load(fpath, fsize, fmtime, *diags, errors, warnings, lua_chunks);
         }
         if (!from_cache) {
-            const std::string markup = text.toStdString();
-            if (ruby::filerift::IsNativeDocument(markup)) {
-                *diags = native_diagnostics(markup);
+            if (native) {
+                native_lua_regions(markup, *res);
+                *diags = native_diagnostics(markup, ext);
             } else {
                 std::vector<std::string> lines;
                 const QStringList qlines = text.split(QLatin1Char('\n'));
@@ -706,7 +1172,7 @@ void ScriptIDEWidget::start_background_analysis() {
                 if (d.severity == ruby::filerift::Diagnostic::Error) ++errors;
                 else if (d.severity == ruby::filerift::Diagnostic::Warning) ++warnings;
             }
-            if (pristine && !fpath.isEmpty() && fsize > 0)
+            if (!native && pristine && !fpath.isEmpty() && fsize > 0)
                 cache_save(fpath, fsize, fmtime, *res, *diags);
         } else {
             res->chunk_start.assign(static_cast<size_t>(lua_chunks ? 1 : 0), true);
@@ -736,6 +1202,7 @@ void ScriptIDEWidget::cancel_pending_workers() {
 
 // ─── Loading pipeline ───────────────────────────────────────────────────────
 void ScriptIDEWidget::reset_editor_state() {
+    unfold_source_blocks();
     cancel_pending_workers();
     ++m_gen;
     {
@@ -792,7 +1259,7 @@ bool ScriptIDEWidget::load_file(const QString& file_path, const QString& filerif
                     fprintf(stderr, "[filerift decode] %s\n", e.what());
                 }
             } else {
-                content = QString::fromUtf8(bytes);
+                content = QString::fromStdString(ruby::filerift::EditorSource(raw, type.toStdString()));
                 ok = true;
             }
         } else {
@@ -878,6 +1345,7 @@ void ScriptIDEWidget::adopt_loaded_text(QString content, const QString& path,
         m_materializing = true;
         document()->setUndoRedoEnabled(false);
         setPlainText(m_pending_text.left(m_stream_cursor));
+        collapse_bytecode_blocks();
         document()->setUndoRedoEnabled(true);
         document()->clearUndoRedoStacks();
         m_materializing = false;
@@ -902,12 +1370,17 @@ void ScriptIDEWidget::adopt_loaded_text(QString content, const QString& path,
     m_materializing = true;
     document()->setUndoRedoEnabled(false);
     setPlainText(content);
+    collapse_bytecode_blocks();
+    m_folded_abs_lines = s_saved_folds_by_path.value(m_file_path);
+    apply_saved_folds();
     document()->setUndoRedoEnabled(true);
     document()->clearUndoRedoStacks();
     m_materializing = false;
     document()->setModified(false);
     m_busy_loading = false;
     if (m_analysis_timer) m_analysis_timer->stop();
+    highlightCurrentLine();
+    update_breadcrumb();
     emit fileFullyLoaded();
     if (lines > 2000) {
         start_background_analysis();
@@ -952,6 +1425,7 @@ void ScriptIDEWidget::stream_more() {
         setReadOnly(false);
         document()->setModified(false);
         m_busy_loading = false;
+        collapse_bytecode_blocks();
         emit fileFullyLoaded();
         // Kick the background analyzer (debounced so quick tab hops don't spam).
         start_background_analysis();
@@ -974,6 +1448,7 @@ void ScriptIDEWidget::finish_stream() {
         m_stream_done = true;
         setReadOnly(false);
         m_busy_loading = false;
+        collapse_bytecode_blocks();
         emit fileFullyLoaded();
         emit documentLoaded(m_file_path);
     }
@@ -1018,7 +1493,10 @@ void ScriptIDEWidget::materialize_virtual_window(qsizetype abs_anchor_line,
 
     m_materializing = true;
     document()->setUndoRedoEnabled(false);
+    m_foldedSourceBlocks = 0;
     setPlainText(slice);
+    collapse_bytecode_blocks();
+    apply_saved_folds();
     document()->setUndoRedoEnabled(true);
     document()->clearUndoRedoStacks();
     m_materializing = false;
@@ -1150,8 +1628,9 @@ void ScriptIDEWidget::jump_to_line(int one_based_line) {
         m_swap_pending = true;
         materialize_virtual_window(abs, nullptr, false);
         m_swap_pending = false;
-        QTextBlock block = document()->findBlockByNumber(0);
+        auto block = document()->findBlockByNumber(static_cast<int>(abs - m_win_start));
         if (block.isValid()) {
+            reveal_source_block(block);
             QTextCursor c(block);
             setTextCursor(c);
             verticalScrollBar()->setValue(0);
@@ -1162,6 +1641,7 @@ void ScriptIDEWidget::jump_to_line(int one_based_line) {
     ensure_editable();
     QTextBlock block = document()->findBlockByNumber(one_based_line - 1);
     if (block.isValid()) {
+        reveal_source_block(block);
         QTextCursor c(block);
         setTextCursor(c);
         centerCursor();
@@ -1212,6 +1692,7 @@ bool ScriptIDEWidget::save_file(const QString& file_path, QByteArray* saved_byte
 
     const std::string markup = source_text.toStdString();
     const bool markdown_target = QFileInfo(target).suffix().compare("md", Qt::CaseInsensitive) == 0;
+    const bool source_target = ruby::filerift::IsSourcePath(target.toStdString());
     const std::string target_type = markdown_target ? std::string() : ruby::filerift::DetectDocumentType(target.toStdString());
     std::string schema = m_filerift_type.toStdString();
     if (schema.empty())
@@ -1222,11 +1703,14 @@ bool ScriptIDEWidget::save_file(const QString& file_path, QByteArray* saved_byte
     }
 
     try {
-        if (markdown_target && ruby::filerift::HasDocumentBanner(markup)) {
-            ruby::filerift::EncodeDocument(markup, schema);
+        const bool native = ruby::filerift::IsNativeDocument(markup, schema);
+        if (markdown_target && (native || ruby::filerift::HasDocumentBanner(markup))) {
+            output = QByteArray::fromStdString(ruby::filerift::MarkdownForSource(markup, schema));
+        } else if (source_target || markdown_target) {
+            if (!schema.empty())
+                ruby::filerift::EncodeDocument(markup, schema);
             output = source_text.toUtf8();
         } else if (m_filerift_encode_on_save && !schema.empty()) {
-            const bool native = ruby::filerift::IsNativeDocument(markup);
             std::string binary;
             if (native && target == m_file_path) {
                 QFile original(target);
@@ -1239,7 +1723,7 @@ bool ScriptIDEWidget::save_file(const QString& file_path, QByteArray* saved_byte
             }
             if (binary.empty())
                 binary = ruby::filerift::EncodeDocument(markup, schema);
-            if (binary.empty() || (!native && ruby::filerift::DecodeDocument(binary, schema).empty())) {
+            if (!native && (binary.empty() || ruby::filerift::DecodeDocument(binary, schema).empty())) {
                 m_last_save_error = QStringLiteral("FileRift could not validate the output binary.");
                 return false;
             }
@@ -1306,12 +1790,59 @@ bool ScriptIDEWidget::decode_current_binary(const QString& type) {
     }
     try {
         const auto markup = ruby::filerift::HasDocumentBanner(raw)
-            ? raw : ruby::filerift::DecodeDocument(raw, schema.toStdString());
+            ? ruby::filerift::EditorSource(raw, schema.toStdString())
+            : ruby::filerift::DecodeDocument(raw, schema.toStdString());
         load_buffer(QString::fromStdString(markup), m_file_path, schema);
         return true;
     } catch (...) {
         return false;
     }
+}
+
+bool ScriptIDEWidget::format_filerift(QString& error) {
+#if AEVORA_HAS_RECAVER
+    if (load_in_progress()) {
+        error = tr("This document is still loading.");
+        return false;
+    }
+    const auto type = file_ext_or_type();
+    const auto source = full_text().toStdString();
+    if (Caver::FileRift::Supports(type) && ruby::filerift::IsNativeDocument(source, type)
+        && !ruby::filerift::HasNativeBanner(source) && !isReadOnly() && !load_in_progress()) {
+        std::string formatted;
+        std::string diagnostic;
+        if (!Caver::FileRift::FormatSource(source, type, formatted, &diagnostic)) {
+            error = QString::fromStdString(diagnostic);
+            return false;
+        }
+        if (source != formatted) {
+            if (!ensure_editable()) {
+                error = tr("This document is still loading.");
+                return false;
+            }
+            auto cursor = textCursor();
+            const int line = cursor.blockNumber();
+            if (m_virtual_mode && m_vbuf) {
+                const auto anchor = m_win_start + line;
+                m_vbuf->set_text(QString::fromStdString(formatted));
+                m_win_dirty = false;
+                m_edited = true;
+                jump_to_line(static_cast<int>(anchor + 1));
+                document()->setModified(true);
+                trigger_analysis();
+            } else {
+                unfold_source_blocks();
+                cursor.select(QTextCursor::Document);
+                cursor.insertText(QString::fromStdString(formatted));
+                collapse_bytecode_blocks();
+                jump_to_line(line + 1);
+            }
+        }
+        return true;
+    }
+#endif
+    error = tr("Open an editable native FileRift source document.");
+    return false;
 }
 
 bool ScriptIDEWidget::has_lua_chunks() const {
@@ -1376,40 +1907,393 @@ QString ScriptIDEWidget::textUnderCursor() const {
     return tc.selectedText();
 }
 
-void ScriptIDEWidget::insertCompletion(const QString& completion) {
-    if (m_completer->widget() != this) return;
+void ScriptIDEWidget::insertCompletionIndex(const QModelIndex& index) {
+    if (!index.isValid() || !m_completion_model) return;
+    const auto* item = m_completion_model->item_at(index.row());
+    if (!item) return;
+
     QTextCursor tc = textCursor();
-    QString prefix = m_completer->completionPrefix();
-    tc.select(QTextCursor::WordUnderCursor);
+    const QTextBlock blk = tc.block();
+    if (item->replace_start_col >= 0 && item->replace_end_col >= item->replace_start_col) {
+        tc.setPosition(blk.position() + std::min(item->replace_start_col, blk.length() - 1));
+        tc.setPosition(blk.position() + std::min(item->replace_end_col, blk.length() - 1), QTextCursor::KeepAnchor);
+    } else {
+        tc.select(QTextCursor::WordUnderCursor);
+    }
     tc.removeSelectedText();
-    tc.insertText(completion);
+    const QString ins = QString::fromStdString(item->insert_text);
+    tc.insertText(ins);
+    if (ins.endsWith(QStringLiteral("()")) && item->kind != ruby::filerift::CompletionKind::Keyword) {
+        tc.movePosition(QTextCursor::Left);
+    }
     setTextCursor(tc);
+    if (m_completion_popup) m_completion_popup->hide();
+    if (m_completion_doc) m_completion_doc->hide();
+    dismiss_ghost_text();
+}
+
+bool ScriptIDEWidget::extract_local_context(int& out_local_line,
+                                            std::vector<std::string>& out_lines,
+                                            ruby::filerift::AnalysisResult& out_analysis) const {
+    const QTextBlock curBlk = textCursor().block();
+    if (!curBlk.isValid()) return false;
+    const int curNum = curBlk.blockNumber();
+    constexpr int kRadius = 150;
+    const int startBlk = std::max(0, curNum - kRadius);
+    const int endBlk = std::min(document()->blockCount() - 1, curNum + kRadius);
+
+    out_lines.clear();
+    out_lines.reserve(static_cast<size_t>(endBlk - startBlk + 1));
+    const bool pureLua = (file_ext_or_type() == "lua" || file_ext_or_type() == ".lua");
+    out_analysis = {};
+    out_analysis.is_lua_file = pureLua;
+    out_analysis.chunk_flag.resize(static_cast<size_t>(endBlk - startBlk + 1), pureLua);
+    out_analysis.chunk_start.resize(static_cast<size_t>(endBlk - startBlk + 1), false);
+    out_analysis.chunk_end.resize(static_cast<size_t>(endBlk - startBlk + 1), false);
+    out_analysis.scope_cache.resize(static_cast<size_t>(endBlk - startBlk + 1));
+
+    for (int b = startBlk; b <= endBlk; ++b) {
+        QTextBlock blk = document()->findBlockByNumber(b);
+        out_lines.push_back(blk.text().toStdString());
+        const size_t idx = static_cast<size_t>(b - startBlk);
+        if (!pureLua) {
+            if (b < static_cast<int>(m_analysis_result.chunk_flag.size())) {
+                out_analysis.chunk_flag[idx] = m_analysis_result.chunk_flag[static_cast<size_t>(b)];
+            } else {
+                out_analysis.chunk_flag[idx] = blk.userState() > 0;
+            }
+            if (b < static_cast<int>(m_analysis_result.scope_cache.size())) {
+                out_analysis.scope_cache[idx] = m_analysis_result.scope_cache[static_cast<size_t>(b)];
+            }
+        }
+    }
+    out_analysis.template_index = m_analysis_result.template_index;
+    out_local_line = curNum - startBlk;
+    return true;
 }
 
 void ScriptIDEWidget::updateCompleterWords() {
-    if (!m_completer_model) return;
-    if (m_mode != LoadMode::Sync) return;             // huge docs: no popup spam
-    if (document()->blockCount() > kLSMaxLines) return;
-    QTextCursor tc = textCursor();
-    int line = tc.blockNumber();
-    int col = tc.positionInBlock();
+    trigger_completion(false);
+}
 
-    std::vector<std::string> lines = m_lines_cache;
-    if (lines.empty()) {
-        const QStringList qlines = toPlainText().split('\n');
-        lines.reserve(qlines.size());
-        for (const auto& ql : qlines) lines.push_back(ql.toStdString());
-    }
+void ScriptIDEWidget::trigger_completion(bool explicit_invoke) {
+    if (!m_completion_model || !m_completion_popup) return;
+    if (isReadOnly() || m_busy_loading) return;
+
+    const quint64 rev = m_doc_revision;
+    int local_line = 0;
+    std::vector<std::string> local_lines;
+    ruby::filerift::AnalysisResult local_analysis;
+    if (!extract_local_context(local_line, local_lines, local_analysis)) return;
+
+    const QTextCursor tc = textCursor();
+    const int col = tc.positionInBlock();
+    const QString prefix = textUnderCursor();
 
     auto completions = ruby::filerift::FileRiftLS::instance().get_completions(
-        lines, m_analysis_result, line, col, textUnderCursor().toStdString());
+        local_lines, local_analysis, local_line, col, prefix.toStdString());
 
-    QStringList word_list;
-    word_list.reserve(static_cast<qsizetype>(completions.size()));
-    for (const auto& item : completions) {
-        word_list.append(QString::fromStdString(item.label));
+    if (rev != m_doc_revision) return; // stale revision check
+
+    if (completions.empty()) {
+        m_completion_model->clear();
+        m_completion_popup->hide();
+        if (m_completion_doc) m_completion_doc->hide();
+        dismiss_ghost_text();
+        return;
     }
-    m_completer_model->setStringList(word_list);
+
+    // Update deterministic ghost text from top candidate if it has a suffix
+    const auto& top = completions.front();
+    if (!top.snippet_suffix.empty() && (!prefix.isEmpty() || explicit_invoke)) {
+        m_ghost_text = QString::fromStdString(top.snippet_suffix);
+        m_ghost_revision = rev;
+        m_ghost_pos = tc.position();
+    } else {
+        dismiss_ghost_text();
+    }
+    viewport()->update();
+
+    m_completion_model->set_items(std::move(completions));
+    m_completion_popup->setCurrentIndex(m_completion_model->index(0, 0));
+    position_completion_popup();
+    m_completion_popup->show();
+    update_completion_doc_popup();
+}
+
+void ScriptIDEWidget::position_completion_popup() {
+    if (!m_completion_popup) return;
+    QRect cr = cursorRect();
+    const QPoint globalBottomLeft = viewport()->mapToGlobal(cr.bottomLeft() + QPoint(0, 4));
+    const int rowCount = std::min(10, m_completion_model ? m_completion_model->rowCount() : 0);
+    const int rowH = 24;
+    const int h = std::max(28, rowCount * rowH + 6);
+    const int w = 440;
+    m_completion_popup->setGeometry(globalBottomLeft.x(), globalBottomLeft.y(), w, h);
+}
+
+void ScriptIDEWidget::update_completion_doc_popup() {
+    if (!m_completion_doc || !m_completion_popup || !m_completion_popup->isVisible()) {
+        if (m_completion_doc) m_completion_doc->hide();
+        return;
+    }
+    const QModelIndex idx = m_completion_popup->currentIndex();
+    if (!idx.isValid()) {
+        m_completion_doc->hide();
+        return;
+    }
+    const QString doc = idx.data(CompletionModel::DocRole).toString();
+    if (doc.isEmpty()) {
+        m_completion_doc->hide();
+        return;
+    }
+    m_completion_doc->setText(doc);
+    m_completion_doc->adjustSize();
+    const QRect pr = m_completion_popup->geometry();
+    m_completion_doc->move(pr.right() + 6, pr.top());
+    m_completion_doc->show();
+}
+
+void ScriptIDEWidget::accept_ghost_text() {
+    if (m_ghost_text.isEmpty() || m_ghost_revision != m_doc_revision) {
+        dismiss_ghost_text();
+        return;
+    }
+    const QString g = m_ghost_text;
+    dismiss_ghost_text();
+    QTextCursor tc = textCursor();
+    tc.insertText(g);
+    if (g.endsWith(QStringLiteral("()"))) {
+        tc.movePosition(QTextCursor::Left);
+    }
+    setTextCursor(tc);
+}
+
+void ScriptIDEWidget::dismiss_ghost_text() {
+    if (m_ghost_text.isEmpty()) return;
+    m_ghost_text.clear();
+    m_ghost_pos = -1;
+    viewport()->update();
+}
+
+bool ScriptIDEWidget::is_completion_popup_visible() const {
+    return m_completion_popup && m_completion_popup->isVisible();
+}
+
+QString ScriptIDEWidget::breadcrumb_text() const {
+    return m_breadcrumb_bar ? m_breadcrumb_bar->text().trimmed() : QString();
+}
+
+void ScriptIDEWidget::update_breadcrumb() {
+    if (!m_breadcrumb_bar) return;
+    const QTextBlock cur = textCursor().block();
+    if (!cur.isValid()) return;
+
+    QString objName;
+    QString compName;
+    QString luaSym;
+    int depth = 0;
+    int scanned = 0;
+    for (QTextBlock b = cur; b.isValid() && scanned < 400; b = b.previous(), ++scanned) {
+        const QString t = b.text().trimmed();
+        if (luaSym.isEmpty() && (t.startsWith(QStringLiteral("function ")) || t.startsWith(QStringLiteral("local function ")))) {
+            luaSym = t.section(QLatin1Char('('), 0, 0).trimmed();
+        }
+        if (luaSym.isEmpty() && t.startsWith(QStringLiteral("```lua"))) {
+            luaSym = QStringLiteral("Lua Chunk");
+        }
+        for (auto it = t.rbegin(); it != t.rend(); ++it) {
+            if (*it == QLatin1Char('}')) ++depth;
+            else if (*it == QLatin1Char('{')) --depth;
+        }
+        if (depth < 0) {
+            if (compName.isEmpty() && t.startsWith(QStringLiteral("Component"))) {
+                compName = QStringLiteral("Component");
+                for (QTextBlock c = b.next(); c.isValid() && c.blockNumber() <= cur.blockNumber(); c = c.next()) {
+                    const QString ct = c.text().trimmed();
+                    if (ct.startsWith(QStringLiteral("ClassName"), Qt::CaseInsensitive)) {
+                        compName = ct.section(QLatin1Char(':'), 1).trimmed();
+                        compName.remove(QLatin1Char('"'));
+                        break;
+                    }
+                }
+            } else if (objName.isEmpty() && (t.startsWith(QStringLiteral("Object")) || t.startsWith(QStringLiteral("Scene")) || t.startsWith(QStringLiteral("ObjectLibrary")))) {
+                objName = t.section(QLatin1Char('{'), 0, 0).trimmed();
+                for (QTextBlock c = b.next(); c.isValid() && c.blockNumber() <= b.blockNumber() + 8; c = c.next()) {
+                    const QString ct = c.text().trimmed();
+                    if (ct.startsWith(QStringLiteral("Identifier"), Qt::CaseInsensitive) ||
+                        ct.startsWith(QStringLiteral("Name"), Qt::CaseInsensitive)) {
+                        QString id = ct.section(QLatin1Char(':'), 1).trimmed();
+                        id.remove(QLatin1Char('"'));
+                        if (!id.isEmpty()) objName += QStringLiteral(" (") + id + QStringLiteral(")");
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    QStringList parts;
+    if (!m_file_path.isEmpty()) parts << QFileInfo(m_file_path).fileName();
+    if (!objName.isEmpty()) parts << objName;
+    if (!compName.isEmpty()) parts << compName;
+    if (!luaSym.isEmpty()) parts << luaSym;
+    if (parts.isEmpty()) parts << QStringLiteral("Buffer");
+    m_breadcrumb_bar->setText(QStringLiteral("  ") + parts.join(QStringLiteral("  ›  ")));
+}
+
+void ScriptIDEWidget::paintEvent(QPaintEvent* event) {
+    QPlainTextEdit::paintEvent(event);
+
+    QPainter painter(viewport());
+    const int tabPx = std::max(16, qRound(tabStopDistance()));
+    const int spaceW = std::max(4, fontMetrics().horizontalAdvance(QLatin1Char(' ')));
+    const QColor guideColor(128, 136, 152, 42);
+    painter.setPen(guideColor);
+
+    const qreal xOffset = contentOffset().x() + document()->documentMargin();
+    QTextBlock block = firstVisibleBlock();
+    while (block.isValid()) {
+        const QRectF br = blockBoundingGeometry(block).translated(contentOffset());
+        if (br.top() > event->rect().bottom()) break;
+        if (block.isVisible() && br.bottom() >= event->rect().top()) {
+            const QString txt = block.text();
+            int cols = 0;
+            for (const QChar ch : txt) {
+                if (ch == QLatin1Char('\t')) cols += 4;
+                else if (ch == QLatin1Char(' ')) cols += 1;
+                else break;
+            }
+            const int stops = cols / 4;
+            for (int s = 1; s <= stops; ++s) {
+                const int gx = qRound(xOffset + s * tabPx);
+                painter.drawLine(gx, qRound(br.top()), gx, qRound(br.bottom()));
+            }
+        }
+        block = block.next();
+    }
+
+    // Deterministic inline ghost text outside QTextDocument
+    if (!m_ghost_text.isEmpty() && m_ghost_revision == m_doc_revision &&
+        textCursor().position() == m_ghost_pos) {
+        const QRect cr = cursorRect();
+        QFont gf = font();
+        gf.setItalic(true);
+        painter.setFont(gf);
+        painter.setPen(QColor(130, 140, 160, 180));
+        painter.drawText(cr.right() + 1, cr.top(),
+                         std::max(100, viewport()->width() - cr.right()),
+                         cr.height(), Qt::AlignLeft | Qt::AlignVCenter, m_ghost_text);
+    }
+    (void)spaceW;
+}
+
+void ScriptIDEWidget::mousePressEvent(QMouseEvent* event) {
+    QPlainTextEdit::mousePressEvent(event);
+    if ((event->modifiers() & Qt::ControlModifier) && event->button() == Qt::LeftButton) {
+        go_to_definition();
+    }
+}
+
+void ScriptIDEWidget::go_to_definition() {
+    int local_line = 0;
+    std::vector<std::string> local_lines;
+    ruby::filerift::AnalysisResult local_analysis;
+    if (!extract_local_context(local_line, local_lines, local_analysis)) return;
+    const QTextCursor tc = textCursor();
+    const QString word = textUnderCursor();
+    auto res = ruby::filerift::FileRiftLS::instance().resolve_symbol(
+        local_lines, local_analysis, local_line, tc.positionInBlock(), word.toStdString());
+    if (!res.found) return;
+    if (res.is_local && res.local_line >= 0) {
+        const int base = std::max(0, tc.blockNumber() - local_line);
+        const qsizetype abs = (m_virtual_mode ? m_win_start : 0) + base + res.local_line;
+        jump_to_line(static_cast<int>(abs + 1));
+        return;
+    }
+    show_definition_popup(res, false);
+}
+
+void ScriptIDEWidget::peek_definition() {
+    int local_line = 0;
+    std::vector<std::string> local_lines;
+    ruby::filerift::AnalysisResult local_analysis;
+    if (!extract_local_context(local_line, local_lines, local_analysis)) return;
+    const QTextCursor tc = textCursor();
+    const QString word = textUnderCursor();
+    auto res = ruby::filerift::FileRiftLS::instance().resolve_symbol(
+        local_lines, local_analysis, local_line, tc.positionInBlock(), word.toStdString());
+    if (!res.found) return;
+    show_definition_popup(res, true);
+}
+
+void ScriptIDEWidget::show_definition_popup(const ruby::filerift::SymbolResolution& res, bool peek_mode) {
+    QDialog dlg(this);
+    dlg.setWindowTitle(peek_mode ? QStringLiteral("Peek Definition: ") + QString::fromStdString(res.symbol_name)
+                                 : QStringLiteral("Definition: ") + QString::fromStdString(res.symbol_name));
+    dlg.resize(620, 380);
+    auto* lay = new QVBoxLayout(&dlg);
+
+    auto* info = new QLabel(&dlg);
+    info->setWordWrap(true);
+    info->setTextFormat(Qt::RichText);
+    info->setText(QString::fromStdString(res.html_doc));
+    info->setStyleSheet(QStringLiteral("background:#1e2227; color:#abb2bf; padding:10px; border-radius:6px;"));
+    lay->addWidget(info);
+
+    if (res.is_local && res.local_line >= 0) {
+        auto* preview = new QPlainTextEdit(&dlg);
+        preview->setReadOnly(true);
+        preview->setFont(font());
+        QStringList snippet;
+        const int start = std::max(0, res.local_line - 2);
+        for (int i = start; i <= res.local_line + 8 && i < document()->blockCount(); ++i) {
+            snippet << document()->findBlockByNumber(i).text();
+        }
+        preview->setPlainText(snippet.join(QLatin1Char('\n')));
+        lay->addWidget(preview, 1);
+    } else if (!res.engine_source_path.isEmpty()) {
+        auto* viewBtn = new QPushButton(QStringLiteral("View Engine Implementation (") +
+                                        QFileInfo(res.engine_source_path).fileName() +
+                                        QStringLiteral(":") + QString::number(res.engine_source_line) + QStringLiteral(")"),
+                                        &dlg);
+        lay->addWidget(viewBtn);
+        QObject::connect(viewBtn, &QPushButton::clicked, &dlg, [&]() {
+            QDialog srcDlg(&dlg);
+            srcDlg.setWindowTitle(res.engine_source_path + QStringLiteral(":") + QString::number(res.engine_source_line));
+            srcDlg.resize(860, 560);
+            auto* sLay = new QVBoxLayout(&srcDlg);
+            auto* srcView = new ScriptIDEWidget(&srcDlg);
+            srcView->load_file(res.engine_source_path);
+            srcView->setReadOnly(true);
+            QObject::connect(srcView, &ScriptIDEWidget::fileFullyLoaded, &srcDlg, [srcView, line = res.engine_source_line]() {
+                srcView->setReadOnly(true);
+                srcView->jump_to_line(line);
+            });
+            sLay->addWidget(srcView, 1);
+            srcDlg.exec();
+        });
+    }
+
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    QObject::connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(btns);
+    dlg.exec();
+}
+
+void ScriptIDEWidget::show_signature_help() {
+    int local_line = 0;
+    std::vector<std::string> local_lines;
+    ruby::filerift::AnalysisResult local_analysis;
+    if (!extract_local_context(local_line, local_lines, local_analysis)) return;
+    auto sig = ruby::filerift::FileRiftLS::instance().get_signature_help(
+        local_lines, local_analysis, local_line, textCursor().positionInBlock());
+    if (!sig.active) return;
+
+    QString html = QStringLiteral("<div style='background:#1e2227; color:#abb2bf; padding:8px 10px; border:1px solid #3e4451; border-radius:6px; font-family:monospace; font-size:12px;'><b>%1</b></div>")
+        .arg(QString::fromStdString(sig.signature).toHtmlEscaped());
+    QToolTip::showText(viewport()->mapToGlobal(cursorRect().topLeft() - QPoint(0, 32)), html, this, QRect(), 6000);
 }
 
 void ScriptIDEWidget::keyPressEvent(QKeyEvent* event) {
@@ -1428,18 +2312,37 @@ void ScriptIDEWidget::keyPressEvent(QKeyEvent* event) {
         return;
     }
 
-    if (m_completer && m_completer->popup()->isVisible()) {
-        switch (event->key()) {
-        case Qt::Key_Enter:
-        case Qt::Key_Return:
-        case Qt::Key_Escape:
-        case Qt::Key_Tab:
-        case Qt::Key_Backtab:
-            event->ignore();
+    if (is_completion_popup_visible()) {
+        const int key = event->key();
+        if (key == Qt::Key_Down || key == Qt::Key_Up) {
+            const int cur = m_completion_popup->currentIndex().row();
+            const int cnt = m_completion_model->rowCount();
+            if (cnt > 0) {
+                int next = (key == Qt::Key_Down) ? std::min(cnt - 1, cur + 1) : std::max(0, cur - 1);
+                m_completion_popup->setCurrentIndex(m_completion_model->index(next, 0));
+                update_completion_doc_popup();
+            }
+            event->accept();
             return;
-        default:
-            break;
         }
+        if (key == Qt::Key_Enter || key == Qt::Key_Return || key == Qt::Key_Tab) {
+            insertCompletionIndex(m_completion_popup->currentIndex());
+            event->accept();
+            return;
+        }
+        if (key == Qt::Key_Escape) {
+            m_completion_popup->hide();
+            if (m_completion_doc) m_completion_doc->hide();
+            dismiss_ghost_text();
+            event->accept();
+            return;
+        }
+    }
+
+    if (event->key() == Qt::Key_Escape && !m_ghost_text.isEmpty()) {
+        dismiss_ghost_text();
+        event->accept();
+        return;
     }
 
     const Qt::KeyboardModifiers mods = event->modifiers();
@@ -1454,8 +2357,15 @@ void ScriptIDEWidget::keyPressEvent(QKeyEvent* event) {
 
     QTextCursor cursor = textCursor();
 
-    // ── Tab / Shift+Tab: indent or outdent selection using tabs ──
+    // ── Tab / Shift+Tab: accept ghost text if active, else normal indent/outdent ──
     if (event->key() == Qt::Key_Tab) {
+        if (!(mods & Qt::ShiftModifier) && !cursor.hasSelection() &&
+            !m_ghost_text.isEmpty() && m_ghost_revision == m_doc_revision &&
+            cursor.position() == m_ghost_pos) {
+            event->accept();
+            accept_ghost_text();
+            return;
+        }
         event->accept();
         cursor.beginEditBlock();
         if (cursor.hasSelection()) {
@@ -1604,28 +2514,28 @@ void ScriptIDEWidget::keyPressEvent(QKeyEvent* event) {
 
     QPlainTextEdit::keyPressEvent(event);
 
-    // ── Completer trigger after character input ──
+    // ── Completer & signature trigger after character input ──
     const bool isShortcut = (mods & Qt::ControlModifier) && event->key() == Qt::Key_Space;
     const bool isTriggerChar = (text.size() == 1 && (text[0] == '.' || text[0] == ':'));
     const bool isTyping = !text.isEmpty() && (text[0].isLetterOrNumber() || text[0] == '_' || text[0] == '$' || isTriggerChar);
 
-    if (isShortcut || isTriggerChar || (isTyping && m_completer)) {
-        updateCompleterWords();
-        QString prefix = textUnderCursor();
+    if (text == QStringLiteral("(") || text == QStringLiteral(",")) {
+        show_signature_help();
+    }
+
+    if (isShortcut || isTriggerChar || isTyping) {
+        const QString prefix = textUnderCursor();
         if (isShortcut || isTriggerChar || prefix.length() >= 2) {
-            m_completer->setCompletionPrefix(isTriggerChar ? QString() : prefix);
-            m_completer->popup()->setCurrentIndex(m_completer->completionModel()->index(0, 0));
-            QRect cr = cursorRect();
-            cr.setTop(cr.bottom() + 3);
-            const int popup_w = std::clamp(m_completer->popup()->sizeHintForColumn(0) +
-                                           m_completer->popup()->verticalScrollBar()->sizeHint().width() + 28, 140, 320);
-            cr.setWidth(popup_w);
-            m_completer->complete(cr);
+            trigger_completion(isShortcut);
         } else {
-            m_completer->popup()->hide();
+            if (m_completion_popup) m_completion_popup->hide();
+            if (m_completion_doc) m_completion_doc->hide();
+            dismiss_ghost_text();
         }
-    } else if (m_completer && m_completer->popup()->isVisible() && !isTyping) {
-        m_completer->popup()->hide();
+    } else if (is_completion_popup_visible() && !isTyping) {
+        m_completion_popup->hide();
+        if (m_completion_doc) m_completion_doc->hide();
+        dismiss_ghost_text();
     }
 
     maybe_check_window_guard();
@@ -1652,13 +2562,17 @@ bool ScriptIDEWidget::event(QEvent* event) {
             }
         }
 
-        // 2. FileRift Language Server & Engine Knowledge Base Documentation
-        if (!word.isEmpty() && m_mode == LoadMode::Sync &&
-            static_cast<qsizetype>(line_idx) < static_cast<qsizetype>(m_lines_cache.size())) {
-            std::string doc = ruby::filerift::FileRiftLS::instance().get_hover_documentation(
-                m_lines_cache, m_analysis_result, line_idx, word.toStdString());
-            if (!doc.empty()) {
-                tooltip_parts.append(QString::fromStdString(doc));
+        // 2. FileRift Language Server & Engine Catalog Documentation (local bounded context)
+        if (!word.isEmpty()) {
+            int local_line = 0;
+            std::vector<std::string> local_lines;
+            ruby::filerift::AnalysisResult local_analysis;
+            if (extract_local_context(local_line, local_lines, local_analysis)) {
+                std::string doc = ruby::filerift::FileRiftLS::instance().get_hover_documentation(
+                    local_lines, local_analysis, local_line, word.toStdString(), cursor.positionInBlock());
+                if (!doc.empty()) {
+                    tooltip_parts.append(QString::fromStdString(doc));
+                }
             }
         }
 
@@ -1678,13 +2592,15 @@ void ScriptIDEWidget::showQuickDoc() {
     QTextCursor tc = textCursor();
     tc.select(QTextCursor::WordUnderCursor);
     QString word = tc.selectedText().trimmed();
-    int line_idx = tc.blockNumber();
     if (word.isEmpty()) return;
-    if (m_mode != LoadMode::Sync ||
-        line_idx < 0 || line_idx >= static_cast<int>(m_lines_cache.size())) return;
+
+    int local_line = 0;
+    std::vector<std::string> local_lines;
+    ruby::filerift::AnalysisResult local_analysis;
+    if (!extract_local_context(local_line, local_lines, local_analysis)) return;
 
     std::string doc = ruby::filerift::FileRiftLS::instance().get_hover_documentation(
-        m_lines_cache, m_analysis_result, line_idx, word.toStdString());
+        local_lines, local_analysis, local_line, word.toStdString(), textCursor().positionInBlock());
     if (doc.empty()) return;
 
     QRect cr = cursorRect();

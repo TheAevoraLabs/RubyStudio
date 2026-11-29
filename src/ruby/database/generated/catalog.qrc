@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/catalog">
+        <file alias="ruby_engine_catalog.json">ruby_engine_catalog.json</file>
+        <file alias="lua_api_reference.md">../../docs/generated/lua_api_reference.md</file>
+        <file alias="cpp_plugins_reference.md">../../docs/generated/cpp_plugins_reference.md</file>
+        <file alias="filerift_components_reference.md">../../docs/generated/filerift_components_reference.md</file>
+    </qresource>
+</RCC>

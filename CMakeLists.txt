@@ -81,6 +81,8 @@ set(RUBY_SOURCES
     src/ruby/core/project_context.h
     src/ruby/core/project_context.cpp
 
+    src/ruby/database/engine_catalog.h
+    src/ruby/database/engine_catalog.cpp
     src/ruby/database/swordigo_engine_db.h
     src/ruby/database/swordigo_engine_db.cpp
     src/ruby/database/filerift_ls.h
@@ -163,6 +165,8 @@ set(RUBY_SOURCES
 
     src/ruby/editor/filerift_schema.h
     src/ruby/editor/filerift_schema.cpp
+    src/ruby/editor/completion_model.h
+    src/ruby/editor/completion_model.cpp
     src/ruby/editor/filerift_analyzer.h
     src/ruby/editor/filerift_analyzer.cpp
     src/ruby/editor/filerift_highlighter.h
@@ -441,7 +445,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/render/vulkan/")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/physics/World3DSession\\.cpp$")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/render/video/(Linux|Windows)VideoDecoder\\.cpp$")
-    list(FILTER caver_engine_sources EXCLUDE REGEX "/editor/(EditorOverlay|EditorViewport)\\.cpp$")
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/editor/(EditorOverlay|EditorViewport|ModelViewport)\\.cpp$")
 
     add_library(caver_android_objs OBJECT
         ${caver_proto_cc}
@@ -624,6 +628,8 @@ add_executable(ruby_studio
     ${RUBY_SOURCES}
     ${BACKEND_TOOLS_SOURCES}
     ${LUA_SOURCES}
+    src/ruby/database/generated/catalog.qrc
+    src/ruby/docs/docs.qrc
 )
 
 qt_add_resources(ruby_studio ruby_branding
@@ -687,9 +693,12 @@ if(ENABLE_RECAVER)
     target_sources(ruby_studio PRIVATE
         src/studio/recaver_viewport.cpp
         src/studio/recaver_viewport.h
+        src/studio/recaver_model_viewport.cpp
+        src/studio/recaver_model_viewport.h
         src/studio/world_mesh_viewport_tool.cpp
         src/studio/world_mesh_viewport_tool.h
         src/ruby/editor/recaver_inspector.cpp
+        src/ruby/editor/recaver_runtime_panel.cpp
         src/ruby/editor/recaver_components_panel.cpp
         src/ruby/editor/world_mesh_panel.cpp
         src/ruby/editor/world_mesh_panel.h
@@ -697,7 +706,30 @@ if(ENABLE_RECAVER)
         src/ruby/editor/native_scene_clipboard.cpp
         src/ruby/editor/native_template_palette.cpp
     )
-    target_compile_definitions(ruby_studio PRIVATE AEVORA_HAS_RECAVER=1)
+    target_compile_definitions(ruby_studio PRIVATE
+        AEVORA_HAS_RECAVER=1
+        RUBY_CAVER_ENGINE_PATH="${recaver_source}"
+        RUBY_RECAVER_SDK_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../ReCaver-SDK"
+    )
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS "${recaver_source}/engine/caver/editor/FileRiftDescriptors.h")
+        add_custom_command(
+            OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/src/ruby/database/generated/ruby_engine_catalog.json"
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_engine_catalog.py"
+                --caver "${recaver_source}"
+                --sdk "${CMAKE_CURRENT_SOURCE_DIR}/../ReCaver-SDK"
+                --ruby "${CMAKE_CURRENT_SOURCE_DIR}"
+            DEPENDS
+                "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_engine_catalog.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ruby/database/catalog_overlay.json"
+                "${recaver_source}/engine/caver/editor/FileRiftDescriptors.h"
+                "${recaver_source}/engine/caver/component/ComponentFactory.cpp"
+            COMMENT "Regenerating RubyGX engine intelligence catalog"
+        )
+        add_custom_target(ruby_generate_catalog DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/ruby/database/generated/ruby_engine_catalog.json")
+        add_dependencies(ruby_studio ruby_generate_catalog)
+    endif()
 else()
     target_compile_definitions(ruby_studio PRIVATE AEVORA_HAS_RECAVER=0)
     set_target_properties(ruby_studio PROPERTIES OUTPUT_NAME ruby_legacy_studio)

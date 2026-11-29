@@ -1,34 +1,33 @@
 // ============================================================================
-// doc_viewer_dialog.cpp — Implementation of Embedded Documentation Viewer
+// doc_viewer_dialog.cpp — Remastered Engine Catalog & Documentation Viewer
 // ============================================================================
 
 #include "doc_viewer_dialog.h"
+#include "../database/engine_catalog.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QSplitter>
 #include <QFile>
-#include <QIcon>
-#include <QStyle>
 #include <QShortcut>
 #include <QKeySequence>
-#include <QScrollBar>
-#include <QFontDatabase>
+#include <QClipboard>
+#include <QApplication>
+#include <QSet>
+#include <unordered_map>
 
 namespace ruby::editor {
 
 DocViewerDialog::DocViewerDialog(QWidget* parent) : QDialog(parent) {
-    setWindowTitle("Swordigo Caver Engine & FileRift Documentation");
-    resize(1100, 750);
+    setWindowTitle(QStringLiteral("RubyGX Engine Intelligence & Documentation"));
+    resize(1180, 780);
 
     setup_ui();
+    populate_filters();
     populate_doc_tree();
+    rebuild_lists();
 
-    // Select first document by default
-    if (m_doc_tree->topLevelItemCount() > 0) {
-        auto* first_group = m_doc_tree->topLevelItem(0);
-        if (first_group->childCount() > 0) {
-            m_doc_tree->setCurrentItem(first_group->child(0));
-        }
+    if (m_lua_list && m_lua_list->count() > 0) {
+        m_lua_list->setCurrentRow(0);
     }
 }
 
@@ -37,109 +36,296 @@ void DocViewerDialog::setup_ui() {
     main_layout->setContentsMargins(8, 8, 8, 8);
     main_layout->setSpacing(6);
 
-    // Top Navigation & Toolbar Bar
     auto* top_bar = new QHBoxLayout();
-    m_current_title_label = new QLabel("Documentation", this);
-    m_current_title_label->setStyleSheet("font-size: 15px; font-weight: bold; color: #61afef;");
+    m_current_title_label = new QLabel(QStringLiteral("Engine Catalog"), this);
+    m_current_title_label->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: bold; color: #61afef;"));
     top_bar->addWidget(m_current_title_label);
+
+    m_catalog_stats_label = new QLabel(this);
+    m_catalog_stats_label->setStyleSheet(QStringLiteral("font-size: 11px; color: #7f848e; margin-left: 10px;"));
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    if (cat.is_loaded()) {
+        m_catalog_stats_label->setText(
+            QStringLiteral("v%1 | %2 Lua APIs | %3 Events | %4 C++ SDK | %5 Components | %6 Enums")
+                .arg(QString::fromStdString(cat.catalog_version()))
+                .arg(cat.lua_apis().size())
+                .arg(cat.lua_events().size())
+                .arg(cat.cpp_plugins().size())
+                .arg(cat.components().size())
+                .arg(cat.enums().size()));
+    } else {
+        m_catalog_stats_label->setText(QStringLiteral("Catalog resource unavailable"));
+    }
+    top_bar->addWidget(m_catalog_stats_label);
     top_bar->addStretch();
 
-    auto* zoom_out_btn = new QPushButton("A-", this);
-    zoom_out_btn->setToolTip("Decrease Font Size (Ctrl+-)");
+    m_copy_example_btn = new QPushButton(QStringLiteral("Copy Example"), this);
+    m_copy_example_btn->setEnabled(false);
+    connect(m_copy_example_btn, &QPushButton::clicked, this, &DocViewerDialog::copy_current_example);
+    top_bar->addWidget(m_copy_example_btn);
+
+    auto* zoom_out_btn = new QPushButton(QStringLiteral("A-"), this);
     zoom_out_btn->setFixedWidth(32);
     connect(zoom_out_btn, &QPushButton::clicked, this, &DocViewerDialog::zoom_out);
-
-    auto* zoom_reset_btn = new QPushButton("100%", this);
-    zoom_reset_btn->setToolTip("Reset Font Size (Ctrl+0)");
+    auto* zoom_reset_btn = new QPushButton(QStringLiteral("100%"), this);
     zoom_reset_btn->setFixedWidth(48);
     connect(zoom_reset_btn, &QPushButton::clicked, this, &DocViewerDialog::reset_zoom);
-
-    auto* zoom_in_btn = new QPushButton("A+", this);
-    zoom_in_btn->setToolTip("Increase Font Size (Ctrl++)");
+    auto* zoom_in_btn = new QPushButton(QStringLiteral("A+"), this);
     zoom_in_btn->setFixedWidth(32);
     connect(zoom_in_btn, &QPushButton::clicked, this, &DocViewerDialog::zoom_in);
 
     top_bar->addWidget(zoom_out_btn);
     top_bar->addWidget(zoom_reset_btn);
     top_bar->addWidget(zoom_in_btn);
-
     main_layout->addLayout(top_bar);
 
-    // Splitter between Navigation Tree and Markdown Browser
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 
-    // Left Panel: Search Box + Tree Widget
+    // Left Panel: Search + Filters + Tabs
     auto* left_panel = new QWidget(splitter);
     auto* left_layout = new QVBoxLayout(left_panel);
     left_layout->setContentsMargins(0, 0, 0, 0);
-    left_layout->setSpacing(4);
+    left_layout->setSpacing(6);
 
     m_search_box = new QLineEdit(left_panel);
-    m_search_box->setPlaceholderText("Filter documents...");
+    m_search_box->setPlaceholderText(QStringLiteral("Search symbol, description, or alias..."));
     m_search_box->setClearButtonEnabled(true);
     connect(m_search_box, &QLineEdit::textChanged, this, &DocViewerDialog::on_search_text_changed);
     left_layout->addWidget(m_search_box);
 
-    m_doc_tree = new QTreeWidget(left_panel);
+    auto* filter_row = new QHBoxLayout();
+    m_context_filter = new QComboBox(left_panel);
+    m_category_filter = new QComboBox(left_panel);
+    connect(m_context_filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &DocViewerDialog::on_filter_changed);
+    connect(m_category_filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &DocViewerDialog::on_filter_changed);
+    filter_row->addWidget(m_context_filter, 1);
+    filter_row->addWidget(m_category_filter, 1);
+    left_layout->addLayout(filter_row);
+
+    m_tabs = new QTabWidget(left_panel);
+    m_lua_list = new QListWidget(m_tabs);
+    m_cpp_list = new QListWidget(m_tabs);
+    m_comp_list = new QListWidget(m_tabs);
+    m_doc_tree = new QTreeWidget(m_tabs);
     m_doc_tree->setHeaderHidden(true);
-    m_doc_tree->setAnimated(true);
-    m_doc_tree->setIndentation(16);
-    m_doc_tree->setStyleSheet(
-        "QTreeWidget { background-color: #21252b; border: 1px solid #181a1f; color: #abb2bf; font-size: 13px; }"
-        "QTreeWidget::item { padding: 4px 6px; margin: 1px 0; border-radius: 4px; }"
-        "QTreeWidget::item:hover { background-color: #2c313a; color: #ffffff; }"
-        "QTreeWidget::item:selected { background-color: #3b4252; color: #61afef; font-weight: bold; }"
-    );
-    connect(m_doc_tree, &QTreeWidget::currentItemChanged, this, &DocViewerDialog::on_item_selected);
-    left_layout->addWidget(m_doc_tree);
+
+    const QString listStyle = QStringLiteral(
+        "QListWidget, QTreeWidget { background-color: #21252b; border: 1px solid #181a1f; color: #abb2bf; font-size: 12px; }"
+        "QListWidget::item, QTreeWidget::item { padding: 4px 6px; border-radius: 3px; }"
+        "QListWidget::item:selected, QTreeWidget::item:selected { background-color: #3b4252; color: #61afef; font-weight: bold; }");
+    m_lua_list->setStyleSheet(listStyle);
+    m_cpp_list->setStyleSheet(listStyle);
+    m_comp_list->setStyleSheet(listStyle);
+    m_doc_tree->setStyleSheet(listStyle);
+
+    m_tabs->addTab(m_lua_list, QStringLiteral("Lua"));
+    m_tabs->addTab(m_cpp_list, QStringLiteral("C++ Plugins"));
+    m_tabs->addTab(m_comp_list, QStringLiteral("FileRift Components"));
+    m_tabs->addTab(m_doc_tree, QStringLiteral("Guides"));
+    left_layout->addWidget(m_tabs, 1);
+
+    connect(m_tabs, &QTabWidget::currentChanged, this, &DocViewerDialog::on_tab_changed);
+    connect(m_lua_list, &QListWidget::currentItemChanged, this, &DocViewerDialog::on_lua_item_selected);
+    connect(m_cpp_list, &QListWidget::currentItemChanged, this, &DocViewerDialog::on_cpp_item_selected);
+    connect(m_comp_list, &QListWidget::currentItemChanged, this, &DocViewerDialog::on_comp_item_selected);
+    connect(m_doc_tree, &QTreeWidget::currentItemChanged, this, &DocViewerDialog::on_guide_item_selected);
 
     splitter->addWidget(left_panel);
 
-    // Right Panel: Markdown TextBrowser
+    // Right Panel
     m_markdown_view = new QTextBrowser(splitter);
     m_markdown_view->setOpenExternalLinks(true);
-    m_markdown_view->setStyleSheet(
-        "QTextBrowser {"
-        "  background-color: #1e1e1e;"
-        "  color: #dcdfe4;"
-        "  border: 1px solid #181a1f;"
-        "  padding: 16px;"
-        "  selection-background-color: #3e4451;"
-        "  selection-color: #ffffff;"
-        "}"
-    );
-
+    m_markdown_view->setStyleSheet(QStringLiteral(
+        "QTextBrowser { background-color: #1e1e1e; color: #dcdfe4; border: 1px solid #181a1f; padding: 16px; }"));
     splitter->addWidget(m_markdown_view);
     splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 3);
-    splitter->setSizes({ 280, 800 });
-
+    splitter->setStretchFactor(1, 2);
+    splitter->setSizes({ 380, 780 });
     main_layout->addWidget(splitter);
 
-    // Keyboard shortcuts
     auto* sc_in = new QShortcut(QKeySequence::ZoomIn, this);
     connect(sc_in, &QShortcut::activated, this, &DocViewerDialog::zoom_in);
-
     auto* sc_out = new QShortcut(QKeySequence::ZoomOut, this);
     connect(sc_out, &QShortcut::activated, this, &DocViewerDialog::zoom_out);
-
     auto* sc_reset = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
     connect(sc_reset, &QShortcut::activated, this, &DocViewerDialog::reset_zoom);
 }
 
+void DocViewerDialog::populate_filters() {
+    m_context_filter->clear();
+    m_context_filter->addItem(QStringLiteral("All Contexts"), QString());
+    m_context_filter->addItem(QStringLiteral("Scene Lua"), QStringLiteral("scene_lua"));
+    m_context_filter->addItem(QStringLiteral("Mod Lua"), QStringLiteral("mod_lua"));
+    m_context_filter->addItem(QStringLiteral("Shared Mod/Scene"), QStringLiteral("shared_mod_scene"));
+    m_context_filter->addItem(QStringLiteral("Console Only"), QStringLiteral("console_only"));
+
+    m_category_filter->clear();
+    m_category_filter->addItem(QStringLiteral("All Categories / Modules"), QString());
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    for (const auto& rec : cat.lua_receivers()) {
+        m_category_filter->addItem(QString::fromStdString(rec), QString::fromStdString(rec));
+    }
+}
+
+void DocViewerDialog::rebuild_lists() {
+    const QString query = m_search_box ? m_search_box->text().trimmed() : QString();
+    const QString ctxFilter = m_context_filter ? m_context_filter->currentData().toString() : QString();
+    const QString catFilter = m_category_filter ? m_category_filter->currentData().toString() : QString();
+    const auto& cat = ruby::database::EngineCatalog::instance();
+
+    // 1. Lua APIs
+    m_lua_list->clear();
+    for (size_t i = 0; i < cat.lua_apis().size(); ++i) {
+        const auto& api = cat.lua_apis()[i];
+        if (!ctxFilter.isEmpty() && QString::fromStdString(api.context) != ctxFilter) continue;
+        if (!catFilter.isEmpty() && QString::fromStdString(api.receiver) != catFilter) continue;
+        const QString full = QString::fromStdString(api.full_name);
+        const QString desc = QString::fromStdString(api.summary + " " + api.description);
+        if (!query.isEmpty() && !full.contains(query, Qt::CaseInsensitive) &&
+            !desc.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(full, m_lua_list);
+        item->setData(Qt::UserRole, static_cast<qulonglong>(i));
+    }
+
+    // 2. C++ Plugins
+    m_cpp_list->clear();
+    for (size_t i = 0; i < cat.cpp_plugins().size(); ++i) {
+        const auto& cpp = cat.cpp_plugins()[i];
+        const QString name = QString::fromStdString(cpp.name);
+        const QString ns = QString::fromStdString(cpp.ns);
+        const QString desc = QString::fromStdString(cpp.summary + " " + cpp.description + " " + cpp.signature);
+        if (!query.isEmpty() && !name.contains(query, Qt::CaseInsensitive) &&
+            !ns.contains(query, Qt::CaseInsensitive) && !desc.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(QStringLiteral("%1 (%2)").arg(name, ns), m_cpp_list);
+        item->setData(Qt::UserRole, static_cast<qulonglong>(i));
+    }
+
+    // 3. FileRift Components
+    m_comp_list->clear();
+    for (size_t i = 0; i < cat.components().size(); ++i) {
+        const auto& comp = cat.components()[i];
+        const QString sname = QString::fromStdString(comp.short_name);
+        const QString cname = QString::fromStdString(comp.class_name);
+        const QString desc = QString::fromStdString(comp.summary + " " + comp.description);
+        bool matches = query.isEmpty() || sname.contains(query, Qt::CaseInsensitive) ||
+                       cname.contains(query, Qt::CaseInsensitive) || desc.contains(query, Qt::CaseInsensitive);
+        if (!matches) {
+            for (const auto& f : comp.fields) {
+                if (QString::fromStdString(f.name).contains(query, Qt::CaseInsensitive)) {
+                    matches = true;
+                    break;
+                }
+            }
+        }
+        if (!matches) continue;
+        auto* item = new QListWidgetItem(QStringLiteral("%1  (%2)").arg(sname, cname), m_comp_list);
+        item->setData(Qt::UserRole, static_cast<qulonglong>(i));
+    }
+}
+
+void DocViewerDialog::search_symbol(const QString& query) {
+    if (m_search_box) m_search_box->setText(query);
+}
+
+void DocViewerDialog::on_search_text_changed(const QString&) {
+    rebuild_lists();
+}
+
+void DocViewerDialog::on_filter_changed() {
+    rebuild_lists();
+}
+
+void DocViewerDialog::on_tab_changed(int index) {
+    if (index == 0 && m_lua_list->currentItem()) on_lua_item_selected(m_lua_list->currentItem(), nullptr);
+    else if (index == 1 && m_cpp_list->currentItem()) on_cpp_item_selected(m_cpp_list->currentItem(), nullptr);
+    else if (index == 2 && m_comp_list->currentItem()) on_comp_item_selected(m_comp_list->currentItem(), nullptr);
+    else if (index == 3 && m_doc_tree->currentItem()) on_guide_item_selected(m_doc_tree->currentItem(), nullptr);
+}
+
+void DocViewerDialog::show_html_detail(const QString& title, const QString& html, const QString& example) {
+    m_current_title_label->setText(title);
+    m_current_example = example;
+    m_copy_example_btn->setEnabled(!example.isEmpty());
+
+    QString page = QStringLiteral(
+        "<html><body style='font-family:sans-serif; font-size:%1pt; color:#dcdfe4; line-height:1.5;'>%2</body></html>")
+        .arg(m_font_point_size).arg(html);
+    m_markdown_view->setHtml(page);
+}
+
+void DocViewerDialog::on_lua_item_selected(QListWidgetItem* current, QListWidgetItem*) {
+    if (!current) return;
+    const size_t idx = static_cast<size_t>(current->data(Qt::UserRole).toULongLong());
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    if (idx >= cat.lua_apis().size()) return;
+    const auto& api = cat.lua_apis()[idx];
+    show_html_detail(QString::fromStdString(api.full_name),
+                     QString::fromStdString(cat.format_lua_html(api)),
+                     QString::fromStdString(api.example));
+}
+
+void DocViewerDialog::on_cpp_item_selected(QListWidgetItem* current, QListWidgetItem*) {
+    if (!current) return;
+    const size_t idx = static_cast<size_t>(current->data(Qt::UserRole).toULongLong());
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    if (idx >= cat.cpp_plugins().size()) return;
+    const auto& cpp = cat.cpp_plugins()[idx];
+    show_html_detail(QString::fromStdString(cpp.name),
+                     QString::fromStdString(cat.format_cpp_html(cpp)),
+                     QString::fromStdString(cpp.example));
+}
+
+void DocViewerDialog::on_comp_item_selected(QListWidgetItem* current, QListWidgetItem*) {
+    if (!current) return;
+    const size_t idx = static_cast<size_t>(current->data(Qt::UserRole).toULongLong());
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    if (idx >= cat.components().size()) return;
+    const auto& comp = cat.components()[idx];
+
+    QString html = QString::fromStdString(cat.format_component_html(comp));
+    if (!comp.fields.empty()) {
+        html += QStringLiteral("<h3>Protobuf Schema Fields</h3><table border='1' cellspacing='0' cellpadding='4' style='border-color:#3e4451; width:100%;'>"
+                               "<tr style='background:#2c313a;'><th>Field</th><th>Tag</th><th>Type</th><th>Wire</th><th>Schema Default</th><th>Runtime Default</th></tr>");
+        for (const auto& f : comp.fields) {
+            const std::string& t = f.type_name.empty() ? f.proto_type : f.type_name;
+            html += QStringLiteral("<tr><td><code>%1</code></td><td>%2</td><td><code>%3</code></td><td>%4</td><td><code>%5</code></td><td><code>%6</code></td></tr>")
+                .arg(QString::fromStdString(f.name).toHtmlEscaped())
+                .arg(f.tag)
+                .arg(QString::fromStdString(t).toHtmlEscaped())
+                .arg(QString::fromStdString(f.wire_type).toHtmlEscaped())
+                .arg(QString::fromStdString(f.schema_default.empty() ? "-" : f.schema_default).toHtmlEscaped())
+                .arg(QString::fromStdString(f.runtime_default.empty() ? "-" : f.runtime_default).toHtmlEscaped());
+        }
+        html += QStringLiteral("</table>");
+    }
+    if (!comp.example.empty()) {
+        html += QStringLiteral("<h3>Example</h3><pre style='background:#181a1f; padding:8px; border-radius:4px; color:#e5c07b;'>%1</pre>")
+            .arg(QString::fromStdString(comp.example).toHtmlEscaped());
+    }
+    show_html_detail(QString::fromStdString(comp.short_name), html, QString::fromStdString(comp.example));
+}
+
+void DocViewerDialog::copy_current_example() {
+    if (!m_current_example.isEmpty() && QApplication::clipboard()) {
+        QApplication::clipboard()->setText(m_current_example);
+    }
+}
+
 void DocViewerDialog::populate_doc_tree() {
     m_doc_items = {
-        { "Engine Architecture & ECS", "Architecture", ":/docs/engine_architecture.md", "SP_FileDialogDetailedView" },
-        { "Components Catalog (76 Components)", "Components", ":/docs/components_catalog.md", "SP_FileDialogListView" },
-        { "Lua Scripting API Reference", "Scripting", ":/docs/lua_scripting_api.md", "SP_FileDialogContentsView" },
-        { "Engine Enums & Constants", "Constants", ":/docs/enums_and_constants.md", "SP_FileIcon" },
-        { "FileRift Asset Format Specification", "File Formats", ":/docs/filerift_format_specification.md", "SP_FileIcon" }
+        { QStringLiteral("Generated Lua API Reference"), QStringLiteral("Generated Catalog"), QStringLiteral(":/catalog/lua_api_reference.md"), QString() },
+        { QStringLiteral("Generated C++ Plugins Reference"), QStringLiteral("Generated Catalog"), QStringLiteral(":/catalog/cpp_plugins_reference.md"), QString() },
+        { QStringLiteral("Generated FileRift Components Reference"), QStringLiteral("Generated Catalog"), QStringLiteral(":/catalog/filerift_components_reference.md"), QString() },
+        { QStringLiteral("Engine Architecture & ECS"), QStringLiteral("Guides"), QStringLiteral(":/docs/engine_architecture.md"), QString() },
+        { QStringLiteral("FileRift Asset Format Specification"), QStringLiteral("Guides"), QStringLiteral(":/docs/filerift_format_specification.md"), QString() }
     };
 
     m_doc_tree->clear();
-
     std::unordered_map<QString, QTreeWidgetItem*> category_nodes;
-
     for (const auto& item : m_doc_items) {
         QTreeWidgetItem* parent_node = nullptr;
         auto cat_it = category_nodes.find(item.category);
@@ -150,105 +336,77 @@ void DocViewerDialog::populate_doc_tree() {
             QFont f = parent_node->font(0);
             f.setBold(true);
             parent_node->setFont(0, f);
-            parent_node->setForeground(0, QColor("#e5c07b"));
+            parent_node->setForeground(0, QColor(QStringLiteral("#e5c07b")));
             category_nodes[item.category] = parent_node;
         } else {
             parent_node = cat_it->second;
         }
-
         auto* child = new QTreeWidgetItem(parent_node);
         child->setText(0, item.title);
         child->setData(0, Qt::UserRole, item.qrc_path);
-        child->setIcon(0, style()->standardIcon(QStyle::SP_FileIcon));
     }
-
-    m_doc_tree->expandAll();
 }
 
-void DocViewerDialog::on_item_selected(QTreeWidgetItem* current, QTreeWidgetItem* /* previous */) {
+void DocViewerDialog::on_guide_item_selected(QTreeWidgetItem* current, QTreeWidgetItem*) {
     if (!current) return;
-    QString qrc_path = current->data(0, Qt::UserRole).toString();
-    if (!qrc_path.isEmpty()) {
+    const QString qrc = current->data(0, Qt::UserRole).toString();
+    if (!qrc.isEmpty()) {
         m_current_title_label->setText(current->text(0));
-        load_markdown(qrc_path);
+        load_markdown(qrc);
     }
 }
 
 void DocViewerDialog::open_document(const QString& qrc_path) {
+    if (m_tabs) m_tabs->setCurrentIndex(3);
     for (int i = 0; i < m_doc_tree->topLevelItemCount(); ++i) {
-        auto* top = m_doc_tree->topLevelItem(i);
-        for (int j = 0; j < top->childCount(); ++j) {
-            auto* child = top->child(j);
+        auto* group = m_doc_tree->topLevelItem(i);
+        for (int j = 0; j < group->childCount(); ++j) {
+            auto* child = group->child(j);
             if (child->data(0, Qt::UserRole).toString() == qrc_path) {
                 m_doc_tree->setCurrentItem(child);
                 return;
             }
         }
     }
+    load_markdown(qrc_path);
 }
 
 void DocViewerDialog::load_markdown(const QString& qrc_path) {
     QFile file(qrc_path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        m_markdown_view->setHtml("<div style='color: #e06c75; font-size: 14px; padding: 20px;'>"
-                                 "<h3>Error loading document</h3>"
-                                 "<p>Could not open resource: <code>" + qrc_path + "</code></p></div>");
+        m_markdown_view->setHtml(QStringLiteral("<h2 style='color:#e06c75;'>Failed to load %1</h2>").arg(qrc_path));
         return;
     }
-
-    QString raw_md = QString::fromUtf8(file.readAll());
-    file.close();
-
-    // Use Qt6 native Markdown rendering
-    m_markdown_view->setMarkdown(raw_md);
-
-    // Apply document-level styling font
-    QFont doc_font = m_markdown_view->font();
-    doc_font.setPointSize(m_font_point_size);
-    m_markdown_view->setFont(doc_font);
-
-    // Scroll to top
-    m_markdown_view->verticalScrollBar()->setValue(0);
+    const QString md = QString::fromUtf8(file.readAll());
+    m_current_example.clear();
+    m_copy_example_btn->setEnabled(false);
+    m_markdown_view->setMarkdown(md);
+    QFont f = m_markdown_view->font();
+    f.setPointSize(m_font_point_size);
+    m_markdown_view->setFont(f);
 }
 
-void DocViewerDialog::on_search_text_changed(const QString& text) {
-    QString filter = text.trimmed().toLower();
-    for (int i = 0; i < m_doc_tree->topLevelItemCount(); ++i) {
-        auto* top = m_doc_tree->topLevelItem(i);
-        bool any_child_visible = false;
-        for (int j = 0; j < top->childCount(); ++j) {
-            auto* child = top->child(j);
-            bool match = filter.isEmpty() || child->text(0).toLower().contains(filter);
-            child->setHidden(!match);
-            if (match) any_child_visible = true;
-        }
-        top->setHidden(!any_child_visible);
-    }
+QString DocViewerDialog::build_styled_html(const QString& raw_markdown) {
+    return raw_markdown;
 }
 
 void DocViewerDialog::zoom_in() {
-    if (m_font_point_size < 24) {
-        m_font_point_size += 1;
-        QFont f = m_markdown_view->font();
-        f.setPointSize(m_font_point_size);
-        m_markdown_view->setFont(f);
+    if (m_font_point_size < 28) {
+        m_font_point_size += 2;
+        on_tab_changed(m_tabs ? m_tabs->currentIndex() : 0);
     }
 }
 
 void DocViewerDialog::zoom_out() {
     if (m_font_point_size > 8) {
-        m_font_point_size -= 1;
-        QFont f = m_markdown_view->font();
-        f.setPointSize(m_font_point_size);
-        m_markdown_view->setFont(f);
+        m_font_point_size -= 2;
+        on_tab_changed(m_tabs ? m_tabs->currentIndex() : 0);
     }
 }
 
 void DocViewerDialog::reset_zoom() {
     m_font_point_size = 12;
-    QFont f = m_markdown_view->font();
-    f.setPointSize(m_font_point_size);
-    m_markdown_view->setFont(f);
+    on_tab_changed(m_tabs ? m_tabs->currentIndex() : 0);
 }
 
 } // namespace ruby::editor

@@ -7,13 +7,18 @@
 #include "tools/boulder.h"
 #include "tools/boulderx.h"
 #include "tools/rubymesh_meta.h"
+#if AEVORA_HAS_RECAVER
+#include "caver/editor/CaverGroundMeshHelper.h"
+#endif
 #include "tools/scene_loader.h"
 
 #include <QSet>
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <optional>
 #include <string_view>
+#include <type_traits>
 
 namespace ruby::native_scene {
 namespace {
@@ -76,8 +81,14 @@ QByteArray editObject(const QByteArray& scene, int index, Edit edit) {
     visit(view(scene), [&](const auto& field, auto wire) {
         if (field.field_number == 1 && field.wire_type == proto::WIRE_LEN && index-- == 0) {
             const auto replacements = edit(field.bytes_val);
-            if (!replacements.empty()) {
-                bytes += packet(1, replacements);
+            const std::string* payload = nullptr;
+            if constexpr (std::is_same_v<decltype(replacements), const std::optional<std::string>>) {
+                if (replacements) payload = &*replacements;
+            } else {
+                if (!replacements.empty()) payload = &replacements;
+            }
+            if (payload) {
+                bytes += packet(1, *payload);
                 applied = true;
                 return;
             }
@@ -195,6 +206,71 @@ QByteArray serializedObject(const QByteArray& scene, int index) {
     }
 }
 
+QByteArray editObjectIdentity(const QByteArray& scene, int index, const QString* newName,
+                              const bool* hidden) {
+    using Object = Caver::Proto::SceneObject;
+    using Group = Caver::Proto::SceneObjectGroup;
+    try {
+        const auto bytes = serializedObject(scene, index);
+        if (bytes.isNull()) return {};
+        const auto previous = fieldValue(view(bytes), Object::kIdentifierFieldNumber);
+        std::string name;
+        if (newName) {
+            name = newName->toStdString();
+            if (name.empty()) return {};
+            int previousCount = 0;
+            bool duplicate = false;
+            int row = 0;
+            visit(view(scene), [&](const auto& field, auto) {
+                if (field.field_number != Caver::Proto::Scene::kObjectFieldNumber ||
+                    field.wire_type != proto::WIRE_LEN) return;
+                const auto id = fieldValue(field.bytes_val, Object::kIdentifierFieldNumber);
+                if (!previous.empty() && id == previous) ++previousCount;
+                if (row != index && id == name) duplicate = true;
+                ++row;
+            });
+            if (previousCount > 1 || duplicate) return {};
+        }
+        const auto edited = editObject(scene, index, [&](const auto& object) -> std::optional<std::string> {
+            std::string data(object);
+            if (newName)
+                data = replaceFields(data, {Object::kIdentifierFieldNumber},
+                                     packet(Object::kIdentifierFieldNumber, name));
+            if (hidden) {
+                proto::Writer writer;
+                writer.write_varint_field(Object::kHiddenFieldNumber, *hidden);
+                data = replaceFields(data, {Object::kHiddenFieldNumber}, writer.to_string());
+            }
+            return data;
+        });
+        if (!newName || previous.empty() || previous == name || edited.isNull()) return edited;
+        std::string result;
+        visit(view(edited), [&](const auto& field, auto wire) {
+            if (field.field_number != Caver::Proto::Scene::kGroupFieldNumber ||
+                field.wire_type != proto::WIRE_LEN) {
+                result.append(wire);
+                return;
+            }
+            std::string group;
+            bool changed = false;
+            visit(field.bytes_val, [&](const auto& member, auto data) {
+                if (member.field_number == Group::kObjectIdentifierFieldNumber &&
+                    member.wire_type == proto::WIRE_LEN && member.bytes_val == previous) {
+                    group += packet(Group::kObjectIdentifierFieldNumber, name);
+                    changed = true;
+                } else {
+                    group.append(data);
+                }
+            });
+            if (changed) result += packet(Caver::Proto::Scene::kGroupFieldNumber, group);
+            else result.append(wire);
+        });
+        return QByteArray::fromStdString(result);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
 QList<QByteArray> serializedComponents(const QByteArray& object) {
     QList<QByteArray> components;
     try {
@@ -285,6 +361,218 @@ QMap<QString, QByteArray> serializedTemplates(const QByteArray& library) {
                 result.insert(key, QByteArray::fromStdString(bytes));
         });
         return result;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray templateObject(const QByteArray& definition) {
+    try {
+        return QByteArray::fromStdString(fieldValue(view(definition),
+            Caver::Proto::ObjectTemplate::kObjectFieldNumber));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray packComponents(const QList<QByteArray>& components) {
+    std::string result;
+    for (const auto& component : components)
+        result += packet(Caver::Proto::SceneObject::kComponentFieldNumber, component.toStdString());
+    return QByteArray::fromStdString(result);
+}
+
+QByteArray withComponentId(const QByteArray& component, int id) {
+    if (id <= 0) return {};
+    try {
+        const auto field = Caver::Proto::Component::kIdentifierFieldNumber;
+        proto::Writer writer;
+        writer.write_varint_field(field, id);
+        return QByteArray::fromStdString(replaceFields(view(component), {field}, writer.to_string()));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray editComponents(const QByteArray& scene, int index, int localIndex,
+                          const QByteArray& expected, const QList<QByteArray>& replacements) {
+    try {
+        return editObject(scene, index, [&](const auto& object) -> std::optional<std::string> {
+            const auto encoded = packComponents(replacements).toStdString();
+            if (localIndex < 0)
+                return object + encoded;
+            std::string result;
+            int ordinal = 0;
+            bool found = false;
+            visit(object, [&](const auto& field, auto wire) {
+                if (field.field_number == Caver::Proto::SceneObject::kComponentFieldNumber &&
+                    field.wire_type == proto::WIRE_LEN && ordinal++ == localIndex &&
+                    field.bytes_val == expected.toStdString()) {
+                    result += encoded;
+                    found = true;
+                } else {
+                    result.append(wire);
+                }
+            });
+            if (!found) return std::nullopt;
+            return result;
+        });
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray unlinkTemplate(const QByteArray& scene, int index, const QByteArray& definition,
+                          float effectiveScale, const QSet<int>& inheritedIds) {
+    using Object = Caver::Proto::SceneObject;
+    try {
+        Caver::Proto::ObjectTemplate source;
+        if (definition.isEmpty() || !source.ParseFromArray(definition.constData(), definition.size()) ||
+            !source.has_object())
+            return {};
+        const auto& name = source.object().identifier();
+        if (QString::fromStdString(name).endsWith("_co"))
+            return {};
+        const auto sourceObject = templateObject(definition);
+        const auto inherited = serializedComponents(sourceObject);
+        QSet<int> identifiers;
+        QList<std::pair<int, int>> links;
+        for (const auto& raw : inherited) {
+            Caver::Proto::Component parsed;
+            if (!parsed.ParseFromArray(raw.constData(), raw.size()) || parsed.identifier() <= 0 ||
+                identifiers.contains(parsed.identifier()))
+                return {};
+            identifiers.insert(parsed.identifier());
+            links.append({parsed.identifier(), parsed.parent_component_identifier()});
+        }
+        return editObject(scene, index, [&](const auto& object) {
+            Object local;
+            if (!local.ParseFromString(object) || !local.has_template_name())
+                return std::string();
+            QSet<int> localIds;
+            for (int i = 0; i < local.component_size(); ++i)
+                localIds.insert(local.component(i).identifier());
+            QList<QByteArray> missing;
+            for (int i = 0; i < links.size(); ++i) {
+                const auto& link = links[i];
+                if (link.second != 0 && !inheritedIds.contains(link.first)) continue;
+                if (localIds.contains(link.first)) {
+                    if (link.second != 0) return std::string();
+                    continue;
+                }
+                missing.append(inherited[i]);
+            }
+            if (!std::isfinite(effectiveScale))
+                return std::string();
+            auto result = replaceFields(object, {Object::kTemplateNameFieldNumber}, {});
+            if (effectiveScale != local.scaling()) {
+                proto::Writer writer;
+                writer.write_float_field(Object::kScalingFieldNumber, effectiveScale);
+                result = replaceFields(result, {Object::kScalingFieldNumber}, writer.to_string());
+            }
+            if (!local.has_on_load() && source.object().has_on_load()) {
+                const auto inheritedProgram = fieldValue(view(sourceObject), Object::kOnLoadFieldNumber);
+                result += packet(Object::kOnLoadFieldNumber, inheritedProgram);
+            }
+            return result + packComponents(missing).toStdString();
+        });
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray localizeTemplate(const QByteArray& scene, int index, const QByteArray& definition,
+                            const QString& name) {
+    using Object = Caver::Proto::SceneObject;
+    using Template = Caver::Proto::ObjectTemplate;
+    try {
+        const auto object = templateObject(definition);
+        if (object.isEmpty() || name.isEmpty()) return {};
+        const auto renamed = replaceFields(view(object), {Object::kIdentifierFieldNumber},
+                                           packet(Object::kIdentifierFieldNumber, name.toStdString()));
+        const auto copy = replaceFields(view(definition), {Template::kObjectFieldNumber},
+                                        packet(Template::kObjectFieldNumber, renamed));
+        const auto instance = editObject(scene, index, [&](const auto& bytes) {
+            return replaceFields(bytes, {Object::kTemplateNameFieldNumber},
+                                 packet(Object::kTemplateNameFieldNumber, name.toStdString()));
+        });
+        if (instance.isNull()) return {};
+        return mergeLibrary(instance, packet(Caver::Proto::ObjectLibrary::kTemplateFieldNumber, copy));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray createSceneTemplate(const QByteArray& scene, int index, const QString& name) {
+    using Object = Caver::Proto::SceneObject;
+    using Template = Caver::Proto::ObjectTemplate;
+    try {
+        const auto source = serializedObject(scene, index);
+        Object object;
+        if (!object.ParseFromArray(source.constData(), source.size()) || object.has_template_name() ||
+            name.isEmpty())
+            return {};
+        QSet<int> identifiers;
+        for (int i = 0; i < object.component_size(); ++i) {
+            const int id = object.component(i).identifier();
+            if (id <= 0 || identifiers.contains(id)) return {};
+            identifiers.insert(id);
+        }
+        auto templateBody = packet(Object::kIdentifierFieldNumber, name.toStdString());
+        visit(view(source), [&](const auto& field, auto wire) {
+            if (field.field_number == Object::kComponentFieldNumber ||
+                field.field_number == Object::kOnLoadFieldNumber)
+                templateBody.append(wire);
+        });
+        const auto instance = editObject(scene, index, [&](const auto& bytes) {
+            return replaceFields(bytes, {Object::kComponentFieldNumber, Object::kOnLoadFieldNumber,
+                                  Object::kTemplateNameFieldNumber},
+                                 packet(Object::kTemplateNameFieldNumber, name.toStdString()));
+        });
+        if (instance.isNull()) return {};
+        const auto definition = packet(Template::kObjectFieldNumber, templateBody);
+        return mergeLibrary(instance, packet(Caver::Proto::ObjectLibrary::kTemplateFieldNumber, definition));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+QByteArray replaceSceneTemplate(const QByteArray& scene, const QString& name,
+                                const QByteArray& expected, const QByteArray& replacement) {
+    using Scene = Caver::Proto::Scene;
+    using Library = Caver::Proto::ObjectLibrary;
+    using Template = Caver::Proto::ObjectTemplate;
+    using Object = Caver::Proto::SceneObject;
+    try {
+        const auto key = name.toStdString();
+        if (expected.isEmpty() ||
+            fieldValue(view(templateObject(replacement)), Object::kIdentifierFieldNumber) != key)
+            return {};
+        std::string result;
+        int matches = 0;
+        bool replaced = false;
+        visit(view(scene), [&](const auto& field, auto wire) {
+            if (field.field_number != Scene::kObjectLibraryFieldNumber || field.wire_type != proto::WIRE_LEN) {
+                result.append(wire);
+                return;
+            }
+            std::string library;
+            visit(field.bytes_val, [&](const auto& entry, auto original) {
+                if (entry.field_number == Library::kTemplateFieldNumber && entry.wire_type == proto::WIRE_LEN &&
+                    fieldValue(fieldValue(entry.bytes_val, Template::kObjectFieldNumber),
+                               Object::kIdentifierFieldNumber) == key) {
+                    ++matches;
+                    if (entry.bytes_val == expected.toStdString()) {
+                        library += packet(Library::kTemplateFieldNumber, replacement.toStdString());
+                        replaced = true;
+                        return;
+                    }
+                }
+                library.append(original);
+            });
+            result += packet(Scene::kObjectLibraryFieldNumber, library);
+        });
+        return matches == 1 && replaced ? QByteArray::fromStdString(result) : QByteArray();
     } catch (const std::exception&) {
         return {};
     }
@@ -665,11 +953,38 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
             generated = zypher::generate_terrain_object(zypherNodes, params, name);
             if (generated.empty()) error = QString::fromStdString(zypher::last_decline_reason());
         } else if (generator == rubymeta::GenZenith) {
+#if AEVORA_HAS_RECAVER
+            std::vector<Caver::Vector2> caverPts;
+            caverPts.reserve(vertices.size());
+            for (const auto& v : vertices)
+                caverPts.emplace_back(static_cast<float>(v.position.x()), static_cast<float>(v.position.y()));
+            Caver::Editor::CaverGroundParams cp;
+            cp.meshType = zenith.mesh_type;
+            cp.surfaceWidth = static_cast<float>(zenith.surface_width);
+            cp.randomSeed = static_cast<int>(zenith.random_seed);
+            cp.horizNoise = static_cast<float>(zenith.horiz_noise);
+            cp.hatHeight = static_cast<float>(zenith.hat_height);
+            cp.hatWidthOffset1 = static_cast<float>(zenith.hat_width_offset_1);
+            cp.hatWidthOffset2 = static_cast<float>(zenith.hat_width_offset_2);
+            cp.frontTexture = ground.bottom_texture;
+            cp.frontScale = static_cast<float>(zenith.front_scale);
+            cp.frontOffset = {static_cast<float>(zenith.front_offset_x), static_cast<float>(zenith.front_offset_y)};
+            cp.surfaceTexture = ground.top_texture;
+            cp.surfaceScale = static_cast<float>(zenith.surface_scale);
+            cp.surfaceOffset = {static_cast<float>(zenith.surface_offset_x), static_cast<float>(zenith.surface_offset_y)};
+            std::string caverErr;
+            generated = Caver::Editor::CaverGroundMeshHelper::GenerateSceneObjectBytes(caverPts, cp, name, &caverErr);
+            if (generated.empty()) {
+                error = QString::fromStdString(caverErr);
+                return {};
+            }
+#else
             generated = boulderx::generate_ground_mesh_object_nodes(nodes, zenith, name, {});
             if (!boulderx::last_decline_reason().empty()) {
                 error = QString::fromStdString(boulderx::last_decline_reason());
                 return {};
             }
+#endif
         } else {
             generated = boulder::generate_ground_mesh_object(boulder::serialize_swdm(ground), name, 0);
             if (generated.empty()) error = QString::fromStdString(boulder::last_parse_error());
@@ -746,6 +1061,91 @@ QByteArray regenerateTerrain(const QByteArray& scene, int index, const QList<Ter
         error = QString::fromUtf8(e.what());
         return {};
     }
+}
+
+namespace {
+
+bool endsWithCo(const std::string& name) {
+    return name.size() >= 3 && name.compare(name.size() - 3, 3, "_co") == 0;
+}
+
+bool objectHasJoltMarker(const Caver::Proto::SceneObject& obj) {
+    if (obj.has_template_name() && endsWithCo(obj.template_name()))
+        return true;
+    for (int i = 0; i < obj.component_size(); ++i) {
+        const auto& comp = obj.component(i);
+        const auto& cls = comp.class_name();
+        if (cls == "Body3D" || cls == "Body3DComponent" ||
+            cls == "WorldMesh" || cls == "WorldMeshComponent" ||
+            cls == "CharController3D" || cls == "CharController3DComponent" ||
+            cls == "MonsterAI3D" || cls == "MonsterAI3DConfig") {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+int sceneType(const QByteArray& scene) {
+    Caver::Proto::Scene msg;
+    if (!msg.ParseFromArray(scene.constData(), scene.size()))
+        return 0;
+    return msg.has_scene_type() ? static_cast<int>(msg.scene_type()) : 0;
+}
+
+bool hasExplicitSceneType(const QByteArray& scene) {
+    Caver::Proto::Scene msg;
+    if (!msg.ParseFromArray(scene.constData(), scene.size()))
+        return false;
+    return msg.has_scene_type();
+}
+
+QByteArray setSceneType(const QByteArray& scene, int sceneType) {
+    Caver::Proto::Scene msg;
+    if (!msg.ParseFromArray(scene.constData(), scene.size()))
+        return {};
+    if (sceneType == 0) {
+        msg.clear_scene_type();
+    } else {
+        msg.set_scene_type(static_cast<Caver::Proto::SceneType>(sceneType));
+    }
+    const std::string encoded = msg.SerializeAsString();
+    return QByteArray(encoded.data(), static_cast<int>(encoded.size()));
+}
+
+bool hasLegacyJoltCollision(const QByteArray& scene) {
+    Caver::Proto::Scene msg;
+    if (!msg.ParseFromArray(scene.constData(), scene.size()))
+        return false;
+    for (int i = 0; i < msg.object_size(); ++i) {
+        if (objectHasJoltMarker(msg.object(i)))
+            return true;
+    }
+    if (msg.has_object_library()) {
+        const auto& lib = msg.object_library();
+        for (int i = 0; i < lib.template__size(); ++i) {
+            const auto& tmpl = lib.template_(i);
+            if (tmpl.has_object()) {
+                if (endsWithCo(tmpl.object().identifier()) || objectHasJoltMarker(tmpl.object()))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+QByteArray autoUpgradeLegacyJoltScene(const QByteArray& scene, bool* upgraded) {
+    if (upgraded) *upgraded = false;
+    if (scene.isEmpty() || hasExplicitSceneType(scene))
+        return scene;
+    if (!hasLegacyJoltCollision(scene))
+        return scene;
+    QByteArray result = setSceneType(scene, static_cast<int>(Caver::Proto::SCENE_3D));
+    if (result.isEmpty())
+        return scene;
+    if (upgraded) *upgraded = true;
+    return result;
 }
 
 }

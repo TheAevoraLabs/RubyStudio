@@ -4,6 +4,19 @@
 #include "ruby/editor/native_scene_tools.h"
 
 #include "caver/component/ModelComponent.h"
+#include "caver/component/ComponentManager.h"
+#include "caver/component/ComponentOutlet.h"
+#include "caver/animation/AnimKeysNode.h"
+#include "caver/component/AnimationControllerComponent.h"
+#include "caver/component/Body3DComponent.h"
+#include "caver/component/EntityComponent.h"
+#include "caver/component/GroundMeshGeneratorComponent.h"
+#include "caver/component/HealthComponent.h"
+#include "caver/component/MonsterAI3DComponent.h"
+#include "caver/component/PhysicsObjectComponent.h"
+#include "caver/component/ProgramComponent.h"
+#include "caver/core/Camera.h"
+#include "caver/editor/FileRift.h"
 #include "caver/component/WorldMeshComponent.h"
 #include "caver/editor/EditorSession.h"
 #include "caver/editor/EditorViewport.h"
@@ -35,6 +48,8 @@
 #include <QTimer>
 #include <QtConcurrentRun>
 #include <cmath>
+#include <algorithm>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -42,6 +57,44 @@ namespace {
 
 using Caver::Editor::ViewportButton;
 using Caver::Editor::ViewportKey;
+
+QString runtimeVector(const Caver::Vector3& value) {
+    return QStringLiteral("%1, %2, %3").arg(value.x, 0, 'f', 2).arg(value.y, 0, 'f', 2).arg(value.z, 0, 'f', 2);
+}
+
+template <class Value, std::size_t Count>
+QString runtimeEnum(Value value, const QString (&names)[Count]) {
+    const auto index = static_cast<std::size_t>(value);
+    return index < Count ? names[index] : QString::number(static_cast<int>(value));
+}
+
+boost::intrusive_ptr<Caver::Component> componentForValidation(const Caver::Proto::Component& packet) {
+    boost::intrusive_ptr<Caver::Component> component(
+        Caver::ComponentFactory::sharedManager()->NewComponentWithClassName(packet.class_name()));
+    if (component) component->LoadFromProtobufMessage(packet);
+    return component;
+}
+
+template <typename FindTarget>
+QString checkComponentOutlets(const Caver::Component& component, const Caver::Component* previous,
+                              FindTarget findTarget) {
+    for (const auto& entry : component.outlets()) {
+        const auto& binding = entry.second;
+        const int targetId = binding.outlet->identifier();
+        if (targetId == 0) continue;
+        if (previous) {
+            const auto old = previous->outlets().find(entry.first);
+            if (old != previous->outlets().end() && old->second.outlet->identifier() == targetId)
+                continue;
+        }
+        auto* target = findTarget(targetId);
+        if (!target || !target->ImplementsInterface(binding.outlet->Interface())) {
+            return QObject::tr("The %1 outlet cannot use component #%2.")
+                .arg(QString::fromStdString(binding.name)).arg(targetId);
+        }
+    }
+    return {};
+}
 
 constexpr auto TemplateMime = "application/x-ruby-template";
 constexpr auto ModelMime = "application/x-ruby-model";
@@ -226,14 +279,28 @@ bool RecaverViewport::openSceneImpl(const QString& path, const QString& resource
     }
 
     // A caller outside paintGL must make the widget's share group current.
+    QByteArray upgradedBytes;
+    bool legacyUpgraded = false;
+    const QByteArray* effectiveEncoded = encoded;
+    if (!effectiveEncoded && !path.isEmpty()) {
+        QFile sceneFile(path);
+        if (sceneFile.open(QIODevice::ReadOnly)) {
+            const QByteArray raw = sceneFile.readAll();
+            upgradedBytes = ruby::native_scene::autoUpgradeLegacyJoltScene(raw, &legacyUpgraded);
+            if (legacyUpgraded)
+                effectiveEncoded = &upgradedBytes;
+        }
+    }
+
     const bool switchContext = QOpenGLContext::currentContext() != context();
     if (switchContext) makeCurrent();
     bool opened;
     {
         const CurrentEngineContext scoped(state_->renderer->Context());
         state_->session->SetResourcesDirectory(resources.toStdString());
-        opened = encoded
-            ? state_->session->OpenSceneBytes(encoded->constData(), static_cast<std::size_t>(encoded->size()))
+        opened = effectiveEncoded
+            ? state_->session->OpenSceneBytes(effectiveEncoded->constData(),
+                                              static_cast<std::size_t>(effectiveEncoded->size()))
             : state_->session->OpenScene(QFile::encodeName(path).toStdString());
         if (!opened) state_->session->SetResourcesDirectory(state_->resources.toStdString());
     }
@@ -245,6 +312,7 @@ bool RecaverViewport::openSceneImpl(const QString& path, const QString& resource
     state_->renderer->SceneOpened();
     state_->worldMeshTool->onSceneOpened(state_->session.get());
     reportSelection();
+    if (legacyUpgraded) emit sceneModified();
     emit stateChanged();
     update();
     return true;
@@ -340,6 +408,11 @@ void RecaverViewport::paintGL() {
         }
         state_->meshPreview.clear();
     }
+    const int prevMeshObj = state_->renderer->MeshObject();
+    const int prevMeshVert = state_->renderer->SelectedMeshVertex();
+    const int prevMeshCount = static_cast<int>(state_->renderer->MeshPoints().size());
+    const int prevMeshTool = state_->renderer->MeshToolMode();
+
     const auto changes = state_->renderer->Render(defaultFramebufferObject(),
         qRound(width() * ratio), qRound(height() * ratio), width(), height(), seconds);
     state_->worldMeshTool->onFrameUpdate(state_->session.get(), seconds, width(), height());
@@ -362,6 +435,7 @@ void RecaverViewport::paintGL() {
         state_->meshSource.clear();
     }
     if (changes.transformedObject >= 0) reportTransformEdit(changes.transformedObject);
+    if (changes.sceneMutated) emit sceneModified();
     reportSelection();
     if (changes.simulationChanged) emit stateChanged();
     if (changes.lightingChanged) emit gameLightingChanged(gameLighting());
@@ -369,12 +443,220 @@ void RecaverViewport::paintGL() {
         QMetaObject::invokeMethod(this, &RecaverViewport::beginMeshEdit, Qt::QueuedConnection);
     if (changes.meshApplyRequested)
         QMetaObject::invokeMethod(this, &RecaverViewport::applyMeshEdit, Qt::QueuedConnection);
+    if (prevMeshObj != state_->renderer->MeshObject() ||
+        prevMeshVert != state_->renderer->SelectedMeshVertex() ||
+        prevMeshCount != static_cast<int>(state_->renderer->MeshPoints().size()) ||
+        prevMeshTool != state_->renderer->MeshToolMode() ||
+        changes.meshPreviewChanged) {
+        emit meshEditChanged();
+    }
 }
 
 bool RecaverViewport::hasScene() const { return state_->session->GetScene() != nullptr; }
 QString RecaverViewport::errorString() const { return state_->error; }
 bool RecaverViewport::isPlaying() const { return state_->session->IsPlaying(); }
 bool RecaverViewport::isSimulating() const { return state_->session->IsSimulating(); }
+
+bool RecaverViewport::evaluateSimulationLua(const QString& source, QString& output) {
+    makeCurrent();
+    std::string result;
+    bool ok;
+    {
+        const CurrentEngineContext scoped(state_->renderer->Context());
+        ok = state_->session->EvaluateSimulationLua(source.toStdString(), result);
+    }
+    doneCurrent();
+    output = QString::fromStdString(result);
+    update();
+    return ok;
+}
+
+ruby::RuntimeSnapshot RecaverViewport::runtimeSnapshot(const QString& target) const {
+    ruby::RuntimeSnapshot snapshot;
+    const auto* scene = state_->session->GetScene();
+    if (!scene) return snapshot;
+
+    const bool simulating = isSimulating();
+    const bool threeDimensional = scene->IsWorld3DActive();
+    const auto simulation = simulating ? (isPlaying() ? tr("Playing") : tr("Paused")) : tr("Authoring");
+    snapshot.status = tr("%1 · %2 · Read-only").arg(simulation, threeDimensional ? tr("3D") : tr("2.5D"));
+    const auto flag = [this](bool value) { return value ? tr("Yes") : tr("No"); };
+
+    const auto& named = scene->m_objectsByIdentifier;
+    snapshot.namedObjects.reserve(named.size());
+    for (const auto& entry : named)
+        snapshot.namedObjects.append(QString::fromStdString(entry.first));
+    ruby::RuntimeSection world{tr("Scene"), {
+        {tr("Simulation frame"), QString::number(scene->m_frameCounter)},
+        {tr("Named objects"), QString::number(named.size())},
+        {tr("Active objects"), QString::number(scene->_list232.size())},
+        {tr("Collision backend"), threeDimensional ? tr("Jolt") : tr("Legacy 2.5D")},
+    }};
+    if (const auto* physics = scene->GetWorld3DSession()) {
+        const auto counts = physics->GetRuntimeCounts();
+        world.fields.append({tr("Rigid bodies"), QString::number(counts.rigidBodies)});
+        world.fields.append({tr("Character controllers"), QString::number(counts.characters)});
+        world.fields.append({tr("Static mesh colliders"), QString::number(scene->m_worldMeshBodyIds.size())});
+        world.fields.append({tr("World gravity"), runtimeVector(physics->GetGravity())});
+    }
+    snapshot.sections.append(std::move(world));
+    snapshot.sections.append({tr("Lua VM"), {
+        {tr("Root state loaded"), flag(scene->m_rootState.GetLuaState() != nullptr)},
+        {tr("Direct child programs"), QString::number(scene->m_rootState.ChildProgramCount())},
+        {tr("Child updates enabled"), flag(scene->m_childStatesEnabled)},
+    }});
+
+    if (const auto* camera = state_->session->GetDisplayCamera()) {
+        ruby::RuntimeSection view{tr("Viewport Camera"), {
+            {tr("Position"), runtimeVector(camera->m_position)},
+            {tr("Forward"), runtimeVector(camera->ForwardDirection())},
+            {tr("Projection"), camera->m_isOrtho ? tr("Orthographic") : tr("Perspective")},
+            {tr("Clip planes"), tr("%1 to %2").arg(camera->m_nearP).arg(camera->m_farP)},
+        }};
+        if (!camera->m_isOrtho)
+            view.fields.append({tr("Vertical FOV"), tr("%1°").arg(qRadiansToDegrees(camera->m_fov), 0, 'f', 1)});
+        snapshot.sections.append(std::move(view));
+    }
+    if (state_->renderer->Context() && isValid()) {
+        const auto format = context()->format();
+        snapshot.sections.append({tr("Renderer"), {
+            {tr("Pipeline"), tr("ReCaver GL3")},
+            {tr("OpenGL context"), tr("%1.%2").arg(format.majorVersion()).arg(format.minorVersion())},
+            {tr("Framebuffer"), tr("%1 × %2 px").arg(qRound(width() * devicePixelRatioF())).arg(qRound(height() * devicePixelRatioF()))},
+            {tr("Game lighting"), flag(gameLighting())},
+        }});
+    }
+
+    const Caver::SceneObject* object = nullptr;
+    auto lookup = target.toStdString();
+    if (lookup.empty()) {
+        const int index = selectedObjectIndex();
+        if (index >= 0) object = state_->session->FindObject(state_->session->ObjectAt(index));
+        if (object && simulating) lookup = object->m_identifier;
+    }
+    if (!lookup.empty()) {
+        const auto found = named.find(lookup);
+        object = found == named.end() ? nullptr : found->second.get();
+    }
+    if (!object || object->m_scene != scene) return snapshot;
+
+    const auto identifier = QString::fromStdString(object->m_identifier);
+    const auto* tmpl = object->m_template.get();
+    snapshot.sections.append({tr("Object"), {
+        {tr("Identifier"), identifier.isEmpty() ? tr("Unnamed") : identifier},
+        {tr("Template"), tmpl ? QString::fromStdString(tmpl->m_identifier) : tr("Standalone")},
+        {tr("Position"), runtimeVector(object->m_position)},
+        {tr("Hidden"), flag(object->isHidden())},
+        {tr("Components"), QString::number(object->m_components.size())},
+    }});
+    const auto* health = static_cast<const Caver::HealthComponent*>(
+        object->ComponentWithInterface(Caver::HealthComponent::Interface()));
+    if (health)
+        snapshot.sections.append({tr("Health"), {
+            {tr("Current / maximum"), tr("%1 / %2").arg(health->m_currentHealth).arg(health->m_maxHealth)},
+            {tr("Dead"), flag(health->m_dead)},
+        }});
+
+    const auto* body = static_cast<const Caver::Body3DComponent*>(
+        object->ComponentWithInterface(Caver::Body3DComponent::Interface()));
+    if (body) {
+        const QString modes[] = {tr("Static"), tr("Dynamic"), tr("Kinematic"), tr("Character")};
+        const QString shapes[] = {tr("Box"), tr("Capsule"), tr("Sphere"), tr("Mesh")};
+        const auto handle = body->GetBodyId();
+        const bool character = body->GetMode() == Caver::Body3DMode::Character;
+        const auto* physics = body->GetWorldSession();
+        const bool bound = handle && physics && (character ? physics->HasCharacter(handle) : physics->HasBody(handle));
+        Caver::Vector3 velocity = body->GetVelocity();
+        if (bound) {
+            if (character) velocity = physics->GetCharacterVelocity(handle);
+            else physics->GetBodyVelocity(handle, &velocity);
+        }
+        ruby::RuntimeSection bodySection{tr("Body3D"), {
+            {tr("Mode"), runtimeEnum(body->GetMode(), modes)},
+            {tr("Shape"), runtimeEnum(body->GetShapeType(), shapes)},
+            {tr("Jolt handle"), bound ? QString::number(handle) : tr("Unbound")},
+            {tr("Velocity"), runtimeVector(velocity)},
+            {tr("Collision layer"), QStringLiteral("0x%1").arg(body->GetCollisionLayer(), 0, 16)},
+            {tr("Collision mask"), QStringLiteral("0x%1").arg(body->GetCollisionMask(), 0, 16)},
+        }};
+        if (bound && character) {
+            bodySection.fields.append({tr("Grounded"), flag(body->IsOnFloor())});
+            bodySection.fields.append({tr("Wall contact"), flag(body->IsOnWall())});
+            bodySection.fields.append({tr("Ceiling contact"), flag(body->IsOnCeiling())});
+            bodySection.fields.append({tr("Foot position"), runtimeVector(body->CharacterFootPosition())});
+            bodySection.fields.append({tr("Real velocity"), runtimeVector(body->GetRealVelocity())});
+            if (body->IsOnFloor())
+                bodySection.fields.append({tr("Floor normal"), runtimeVector(body->GetFloorNormal())});
+        }
+        snapshot.sections.append(std::move(bodySection));
+    }
+
+    const Caver::PhysicsObjectState* legacy = nullptr;
+    if (const auto* entity = static_cast<const Caver::EntityComponent*>(
+            object->ComponentWithInterface(Caver::EntityComponent::Interface())))
+        legacy = &entity->m_physicsState;
+    else if (const auto* physics = static_cast<const Caver::PhysicsObjectComponent*>(
+                 object->ComponentWithInterface(Caver::PhysicsObjectComponent::Interface())))
+        legacy = &physics->m_state;
+    if (legacy) {
+        const auto velocity = legacy->velocity();
+        snapshot.sections.append({tr("Legacy Physics State"), {
+            {tr("Enabled"), flag(legacy->m_enabled)},
+            {tr("Velocity XY"), QStringLiteral("%1, %2").arg(velocity.x, 0, 'f', 2).arg(velocity.y, 0, 'f', 2)},
+            {tr("Gravity"), QString::number(legacy->m_gravity)},
+        }});
+    }
+
+    if (const auto* ai = static_cast<const Caver::MonsterAI3DComponent*>(
+            object->ComponentWithInterface(Caver::MonsterAI3DComponent::Interface()))) {
+        const QString states[] = {tr("Idle"), tr("Chase"), tr("Strafe"), tr("Attack"), tr("Leap"),
+            tr("Dead"), tr("Windup"), tr("Charge"), tr("Stunned"), tr("Swoop"), tr("Hop"), tr("Retreat")};
+        const QString archetypes[] = {tr("Ground Walker"), tr("Flying Bat"), tr("Bouncer"), tr("Charger"),
+            tr("Shooter"), tr("Snapping"), tr("Static"), tr("Skelly"), tr("Generic"), tr("Lua Driven")};
+        const auto navigation = ai->GetRuntimeNavigation();
+        const auto* candidate = simulating ? ai->FindTarget() : nullptr;
+        auto targetText = candidate ? QString::fromStdString(candidate->m_identifier) : tr("None");
+        if (targetText.isEmpty()) targetText = tr("Unnamed");
+        snapshot.sections.append({tr("Monster AI 3D"), {
+            {tr("Archetype"), runtimeEnum(ai->GetArchetype(), archetypes)},
+            {tr("State"), runtimeEnum(ai->GetState(), states)},
+            {tr("Target lookup"), targetText},
+            {tr("Move intent"), runtimeVector(navigation.moveIntent)},
+            {tr("Move goal"), navigation.hasMoveGoal ? runtimeVector(navigation.moveGoal) : tr("None")},
+            {tr("Waypoints traversed"), tr("%1 / %2").arg(navigation.nextWaypoint).arg(navigation.waypointCount)},
+            {tr("Lua behavior started"), flag(navigation.luaStarted)},
+        }});
+    }
+    if (const auto* controller = static_cast<const Caver::AnimationControllerComponent*>(
+            object->ComponentWithInterface(Caver::AnimationControllerComponent::Interface()))) {
+        ruby::RuntimeSection animation{tr("Animation"), {
+            {tr("Default clip outlet ID"), QString::number(controller->m_defaultAnimationOutlet.identifier())},
+            {tr("Self-updating"), flag(controller->m_selfUpdate)},
+            {tr("Blending"), flag(static_cast<bool>(controller->m_currentBlend))},
+        }};
+        const auto* clip = dynamic_cast<const Caver::AnimKeysNode*>(controller->m_currentNode.get());
+        if (clip) {
+            if (clip->m_animation) animation.fields.append({tr("Clip"), QString::fromStdString(clip->m_animation->name)});
+            animation.fields.append({tr("Keyframe"), QString::number(clip->m_currentFrame)});
+            animation.fields.append({tr("Looping"), flag(clip->m_loop)});
+        }
+        snapshot.sections.append(std::move(animation));
+    }
+    ruby::RuntimeSection programs{tr("Object Programs"), {}};
+    for (const auto& component : object->m_components) {
+        if (!component->ImplementsInterface(Caver::ProgramComponent::Interface())) continue;
+        const auto& program = static_cast<const Caver::ProgramComponent&>(*component);
+        const auto* state = program.m_programState.get();
+        auto status = tr("Not started");
+        if (!program.m_enabled) status = tr("Disabled");
+        else if (state && state->IsFinished()) status = tr("Finished");
+        else if (state && state->IsWaitingForTimer()) status = tr("Waiting %1 s").arg(state->RemainingWaitTime(), 0, 'f', 2);
+        else if (state) status = tr("Active");
+        programs.fields.append({tr("Program #%1").arg(program.m_identifier), status});
+    }
+    if (!programs.fields.isEmpty()) snapshot.sections.append(std::move(programs));
+    return snapshot;
+}
 bool RecaverViewport::gameLighting() const { return state_->renderer->GameLighting(); }
 
 void RecaverViewport::setGameLighting(bool enabled) {
@@ -453,17 +735,55 @@ QString RecaverViewport::objectName(int index) const {
     return object ? QString::fromStdString(object->m_identifier) : QString();
 }
 
+bool RecaverViewport::setObjectIdentity(int index, const QString* name, const bool* hidden) {
+    if (isSimulating() || hasPlacementDraft() || index < 0) return false;
+    const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
+    if (!object || object->IsInLockedGroup()) return false;
+    return applySceneEdit(ruby::native_scene::editObjectIdentity(sceneBytes(), index, name, hidden), index);
+}
+
+QString RecaverViewport::objectComponentSearchText(int index) const {
+    if (index < 0 || index >= objectCount()) return {};
+    const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
+    if (!object) return {};
+    QStringList terms;
+    if (object->m_template)
+        terms.append(QString::fromStdString(object->m_template->m_identifier));
+    for (const auto& component : object->m_components) {
+        terms.append(QString::fromStdString(component->className()));
+        if (!component->m_label.empty())
+            terms.append(QString::fromStdString(component->m_label));
+    }
+    return terms.join(' ');
+}
+
+QStringList RecaverViewport::objectGroupNames(int index) const {
+    if (index < 0) return {};
+    const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
+    QStringList groups;
+    if (!object || !object->m_groups) return groups;
+    for (int i = 0; i < object->m_groups->m_count; ++i) {
+        const auto* group = object->m_groups->m_items[i];
+        if (group && !group->identifier().empty())
+            groups.append(QString::fromStdString(group->identifier()));
+    }
+    groups.sort(Qt::CaseInsensitive);
+    return groups;
+}
+
 std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int index) const {
     if (index < 0 || index >= objectCount()) return std::nullopt;
     const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
     if (!object) return std::nullopt;
 
     Caver::Proto::SceneObject authored;
-    const auto bytes = ruby::native_scene::serializedObject(sceneBytes(), index);
+    const auto scene = sceneBytes();
+    const auto bytes = ruby::native_scene::serializedObject(scene, index);
     if (bytes.isNull() || !authored.ParseFromArray(bytes.constData(), bytes.size()))
         return std::nullopt;
 
     ruby::InspectedSceneObject inspection;
+    inspection.name = QString::fromStdString(authored.identifier());
     inspection.templateName = QString::fromStdString(authored.template_name());
     inspection.templateResolved = bool(object->m_template);
     inspection.locked = object->IsInLockedGroup();
@@ -476,66 +796,438 @@ std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int ind
     if (authored.has_on_load())
         inspection.onLoad = QByteArray::fromStdString(authored.on_load().SerializeAsString());
 
-    const Caver::Proto::SceneObject* templateSource = nullptr;
-    if (const auto& objectTemplate = object->m_template) {
-        // The template can outlive its source library. Walk libraries owned by
-        // the current scene before looking up the original protobuf.
-        const auto* root = state_->session->GetScene()->m_objectLibrary.get();
-        QList<const Caver::ObjectLibrary*> pending{root};
-        QSet<const Caver::ObjectLibrary*> visited;
-        while (!pending.isEmpty()) {
-            const auto* library = pending.takeLast();
-            if (!library || visited.contains(library)) continue;
-            visited.insert(library);
-            if (library == objectTemplate->m_library) {
-                const auto entry = library->m_templates.find(authored.template_name());
-                if (entry != library->m_templates.end() &&
-                    entry->second.objectTemplate == objectTemplate && entry->second.protoTemplate) {
-                    templateSource = &entry->second.protoTemplate->object();
-                }
-                break;
-            }
-            for (const auto& imported : library->m_importedLibraries) pending.append(imported.get());
-        }
+    const auto definition = sourceTemplateDefinition(index, scene);
+    inspection.templateSourceAvailable = !definition.isEmpty();
+    if (object->m_template) {
+        const auto name = QString::fromStdString(object->m_template->m_identifier);
+        inspection.templateCollision = name.endsWith("_co");
+        inspection.sceneTemplate = object->m_template->m_library == state_->session->GetScene()->m_objectLibrary.get();
+        const auto path = QString::fromStdString(state_->session->TemplateLibraryPath(state_->session->ObjectAt(index)));
+        if (!path.isEmpty())
+            inspection.templateSourcePath = QFileInfo(path).canonicalFilePath();
     }
 
-    QHash<int, const Caver::Proto::Component*> byId;
-    if (templateSource) {
-        for (int i = 0; i < templateSource->component_size(); ++i) {
-            const auto& component = templateSource->component(i);
-            if (component.identifier() != 0) byId.insert(component.identifier(), &component);
-        }
-    }
-    const auto describe = [](const Caver::Proto::Component& component, ruby::ComponentOrigin origin) {
+    const auto describe = [](const Caver::Proto::Component& component, const QByteArray& source,
+                             ruby::ComponentOrigin origin, int localIndex = -1) {
         return ruby::InspectedComponent{
             QString::fromStdString(component.class_name()),
             QString::fromStdString(component.label()),
             component.has_identifier() ? std::optional<int>(component.identifier()) : std::nullopt,
-            QByteArray::fromStdString(component.SerializeAsString()), origin
+            source, origin, localIndex
         };
     };
+
+    QHash<int, int> templateIds;
+    QHash<int, int> templateParents;
+    QList<ruby::InspectedComponent> sources;
+    for (const auto& raw : ruby::native_scene::serializedComponents(ruby::native_scene::templateObject(definition))) {
+        Caver::Proto::Component component;
+        if (!component.ParseFromArray(raw.constData(), raw.size())) continue;
+        sources.append(describe(component, raw, ruby::ComponentOrigin::Inherited));
+        ++templateIds[component.identifier()];
+        if (component.parent_component_identifier() != 0)
+            templateParents.insert(component.identifier(), component.parent_component_identifier());
+    }
+
+    QHash<int, int> localIds;
     const auto packets = ruby::native_scene::serializedComponents(bytes);
-    for (int i = 0; i < authored.component_size(); ++i) {
+    for (int i = 0; i < authored.component_size() && i < packets.size(); ++i) {
         const auto& component = authored.component(i);
-        const bool overridden = byId.contains(component.identifier());
-        auto description = describe(component, overridden ? ruby::ComponentOrigin::Override
-                                                          : ruby::ComponentOrigin::Local);
-        // The generated lite protobuf drops unknown extensions on decode.
-        if (i < packets.size()) description.source = packets[i];
-        inspection.components.append(std::move(description));
+        ++localIds[component.identifier()];
+        const bool overridden = templateIds.contains(component.identifier());
+        inspection.components.append(describe(component, packets[i],
+            overridden ? ruby::ComponentOrigin::Override : ruby::ComponentOrigin::Local, i));
     }
 
     std::vector<boost::intrusive_ptr<Caver::Component>> inherited;
     object->GetTemplateComponents(&inherited);
+    QHash<int, int> inheritedIds;
+    for (const auto& component : inherited)
+        ++inheritedIds[component->m_identifier];
+    QSet<int> activeParents;
+    for (auto it = templateParents.cbegin(); it != templateParents.cend(); ++it) {
+        if (inheritedIds.contains(it.key())) activeParents.insert(it.value());
+    }
+    for (const auto& source : sources) {
+        if (source.id && !localIds.contains(*source.id) && inheritedIds.contains(*source.id))
+            inspection.components.append(source);
+    }
     for (const auto& component : inherited) {
-        if (const auto* source = byId.value(component->m_identifier)) {
-            inspection.components.append(describe(*source, ruby::ComponentOrigin::Inherited));
-        } else {
-            inspection.components.append({QString::fromStdString(component->className()), {},
-                                          component->m_identifier, {}, ruby::ComponentOrigin::Inherited});
+        if (templateIds.contains(component->m_identifier)) continue;
+        inspection.components.append({QString::fromStdString(component->className()), {},
+                                      component->m_identifier, {}, ruby::ComponentOrigin::Inherited});
+    }
+    const auto addAsset = [](QStringList& references, const std::string& name) {
+        const auto key = QString::fromStdString(name);
+        if (!key.isEmpty() && !references.contains(key)) references.append(key);
+    };
+    for (auto& component : inspection.components) {
+        using namespace Caver::Proto;
+        Component packet;
+        if (!component.source.isEmpty() && packet.ParseFromArray(component.source.constData(), component.source.size())) {
+            if (packet.HasExtension(ModelComponent::extension))
+                addAsset(inspection.meshes, packet.GetExtension(ModelComponent::extension).name());
+            if (packet.HasExtension(BackgroundComponent::extension))
+                addAsset(inspection.backgrounds, packet.GetExtension(BackgroundComponent::extension).texture_name());
+            if (packet.HasExtension(SpriteComponent::extension))
+                addAsset(inspection.textures, packet.GetExtension(SpriteComponent::extension).texture_name());
+            if (packet.HasExtension(TextureMappingComponent::extension))
+                addAsset(inspection.textures, packet.GetExtension(TextureMappingComponent::extension).texture_name());
+            if (packet.HasExtension(ParticleComponent::extension))
+                addAsset(inspection.textures, packet.GetExtension(ParticleComponent::extension).texture_name());
+            if (packet.HasExtension(GroundMeshComponent::extension)) {
+                const auto& mesh = packet.GetExtension(GroundMeshComponent::extension);
+                const auto addTextures = [&](const auto& surfaces) {
+                    for (int i = 0; i < surfaces.size(); ++i)
+                        addAsset(inspection.textures, surfaces.Get(i).material().texture().name());
+                };
+                addTextures(mesh.mesh());
+                addTextures(mesh.front_mesh());
+                addTextures(mesh.surface_mesh());
+            }
         }
+        if (!component.id || *component.id <= 0) continue;
+        component.uniqueId = component.origin == ruby::ComponentOrigin::Inherited
+            ? templateIds.value(*component.id) == 1 && inheritedIds.value(*component.id) == 1
+            : localIds.value(*component.id) == 1 &&
+              (component.origin != ruby::ComponentOrigin::Override || templateIds.value(*component.id) == 1);
+        component.templateDependent = component.origin == ruby::ComponentOrigin::Inherited &&
+            (templateParents.contains(*component.id) || activeParents.contains(*component.id));
     }
     return inspection;
+}
+
+QByteArray RecaverViewport::sourceTemplateDefinition(int index, const QByteArray& scene) const {
+    const auto handle = state_->session->ObjectAt(index);
+    const auto* object = state_->session->FindObject(handle);
+    if (!object || !object->m_template) return {};
+    const auto name = QString::fromStdString(object->m_template->m_identifier);
+    if (object->m_template->m_library == state_->session->GetScene()->m_objectLibrary.get())
+        return ruby::native_scene::serializedTemplate(ruby::native_scene::serializedObjectLibrary(scene), name);
+    QFile library(QString::fromStdString(state_->session->TemplateLibraryPath(handle)));
+    return library.open(QIODevice::ReadOnly)
+        ? ruby::native_scene::serializedTemplate(library.readAll(), name) : QByteArray();
+}
+
+QStringList RecaverViewport::componentClasses() const {
+    Caver::DefaultComponents::RegisterAll();
+    const auto& registry = *Caver::ComponentFactory::sharedManager();
+    QStringList classes;
+    for (const auto& name : registry.m_classNames) {
+        const auto key = QString::fromStdString(name);
+        if (key.endsWith("Component") && registry.m_creators.count(key.chopped(9).toStdString()))
+            continue;
+        classes.append(key);
+    }
+    classes.removeDuplicates();
+    classes.sort(Qt::CaseInsensitive);
+    return classes;
+}
+
+bool RecaverViewport::appendComponents(const QList<int>& indices, const QList<QByteArray>& components,
+                                       QString& error) {
+    if (indices.isEmpty() || components.isEmpty() ||
+        isSimulating() || hasPlacementDraft()) {
+        error = tr("Select an editable scene object before adding components.");
+        return false;
+    }
+
+    QList<int> sourceIds;
+    QSet<int> copied;
+    QHash<int, boost::intrusive_ptr<Caver::Component>> bundleTargets;
+    QList<boost::intrusive_ptr<Caver::Component>> bundle;
+    for (const auto& bytes : components) {
+        Caver::Proto::Component component;
+        if (!component.ParseFromArray(bytes.constData(), bytes.size()) || component.class_name().empty() ||
+            (component.identifier() > 0 && copied.contains(component.identifier()))) {
+            error = tr("The component bundle contains invalid or ambiguous IDs.");
+            return false;
+        }
+        if (component.identifier() > 0) copied.insert(component.identifier());
+        sourceIds.append(component.identifier());
+        if (auto native = componentForValidation(component)) {
+            if (component.identifier() > 0) bundleTargets.insert(component.identifier(), native);
+            bundle.append(std::move(native));
+        }
+    }
+    for (const auto& component : bundle) {
+        error = checkComponentOutlets(*component, nullptr, [&](int id) { return bundleTargets.value(id).get(); });
+        if (!error.isEmpty()) return false;
+    }
+    for (const auto& bytes : components) {
+        for (const int link : Caver::FileRift::ComponentReferences(bytes.toStdString())) {
+            if (!copied.contains(link)) {
+                error = tr("The component bundle is missing dependency #%1.").arg(link);
+                return false;
+            }
+        }
+    }
+
+    auto next = sceneBytes();
+    for (const auto index : indices) {
+        const auto handle = state_->session->ObjectAt(index);
+        const auto* object = state_->session->FindObject(handle);
+        if (!object || object->IsInLockedGroup()) {
+            error = tr("The selection contains a locked or unavailable object.");
+            return false;
+        }
+        int highest = 99;
+        const auto reserve = [&highest](const auto& list) {
+            for (const auto& component : list)
+                highest = std::max(highest, component->m_identifier);
+        };
+        reserve(object->m_components);
+        if (object->m_template) reserve(object->m_template->m_components);
+        for (const auto& raw : ruby::native_scene::serializedComponents(
+                 ruby::native_scene::serializedObject(next, index))) {
+            Caver::Proto::Component component;
+            if (component.ParseFromArray(raw.constData(), raw.size()))
+                highest = std::max(highest, component.identifier());
+        }
+        if (highest > std::numeric_limits<int>::max() - components.size()) {
+            error = tr("This object has exhausted its component IDs.");
+            return false;
+        }
+        std::map<int, int> remap;
+        for (int i = 0; i < sourceIds.size(); ++i) {
+            if (sourceIds[i] > 0) remap.emplace(sourceIds[i], highest + i + 1);
+        }
+        QList<QByteArray> appended;
+        for (int i = 0; i < components.size(); ++i) {
+            std::string rewritten;
+            const auto& source = components[i];
+            if (!Caver::FileRift::RemapComponentReferences(source.toStdString(), remap, rewritten)) {
+                error = tr("Could not remap component references.");
+                return false;
+            }
+            const auto packet = ruby::native_scene::withComponentId(
+                QByteArray::fromStdString(rewritten), highest + i + 1);
+            if (packet.isEmpty()) return false;
+            appended.append(packet);
+        }
+        next = ruby::native_scene::editComponents(next, index, -1, {}, appended);
+        if (next.isNull()) {
+            error = tr("Could not write components to the scene.");
+            return false;
+        }
+    }
+    const int primary = selectedObjectIndex();
+    if (!applySceneEdit(next, primary)) {
+        error = tr("ReCaver could not reload the component changes.");
+        return false;
+    }
+    if (indices.size() > 1) selectObjects(indices, primary);
+    return true;
+}
+
+bool RecaverViewport::editComponent(int index, const ruby::InspectedComponent& component,
+                                    const QByteArray& replacement, QString& error) {
+    const auto object = inspectObject(index);
+    if (!object || object->locked || isSimulating() || hasPlacementDraft() ||
+        component.source.isEmpty()) {
+        error = tr("This component is unavailable for authoring.");
+        return false;
+    }
+    if (component.origin == ruby::ComponentOrigin::Inherited && (!component.uniqueId || replacement.isNull())) {
+        error = tr("Only an unambiguous inherited component can be overridden.");
+        return false;
+    }
+    const auto current = std::find_if(object->components.begin(), object->components.end(),
+        [&](const auto& candidate) {
+            return candidate.id == component.id && candidate.localIndex == component.localIndex &&
+                candidate.origin == component.origin && candidate.source == component.source;
+        });
+    if (current == object->components.end()) {
+        error = tr("The component changed while it was being edited.");
+        return false;
+    }
+    if (current->templateDependent) {
+        error = tr("This component is linked to another inherited component. Edit the template or unlink the object.");
+        return false;
+    }
+    if (component.localIndex >= 0 && replacement == component.source) return true;
+    const int id = component.id.value_or(0);
+    QList<QByteArray> replacements;
+    if (replacement.isNull()) {
+        if (id > 0 && component.origin == ruby::ComponentOrigin::Local) {
+            for (const auto& row : object->components) {
+                if (row.localIndex == component.localIndex) continue;
+                const auto links = Caver::FileRift::ComponentReferences(row.source.toStdString());
+                if (std::find(links.begin(), links.end(), id) != links.end()) {
+                    error = tr("%1 references component #%2. Update that reference before removing it.")
+                        .arg(row.className).arg(id);
+                    return false;
+                }
+            }
+        }
+    } else {
+        Caver::Proto::Component patched;
+        if (!patched.ParseFromArray(replacement.constData(), replacement.size()) ||
+            patched.identifier() != id || QString::fromStdString(patched.class_name()) != component.className) {
+            error = tr("The component class and ID must stay the same when editing properties.");
+            return false;
+        }
+        const auto previousLinks = Caver::FileRift::ComponentReferences(component.source.toStdString());
+        for (const int link : Caver::FileRift::ComponentReferences(replacement.toStdString())) {
+            if (std::find(previousLinks.begin(), previousLinks.end(), link) != previousLinks.end()) continue;
+            const auto matches = std::count_if(object->components.begin(), object->components.end(),
+                [link](const auto& candidate) { return candidate.id == link; });
+            if (matches != 1 || (link == id && patched.parent_component_identifier() == id)) {
+                error = tr("Component reference #%1 is missing or ambiguous.").arg(link);
+                return false;
+            }
+        }
+        if (const auto native = componentForValidation(patched)) {
+            Caver::Proto::Component original;
+            original.ParseFromArray(component.source.constData(), component.source.size());
+            const auto previous = componentForValidation(original);
+            auto* instance = state_->session->FindObject(state_->session->ObjectAt(index));
+            error = checkComponentOutlets(*native, previous.get(), [&](int targetId) {
+                return instance->ComponentWithIdentifier(targetId);
+            });
+            if (!error.isEmpty()) return false;
+        }
+        replacements.append(replacement);
+    }
+
+    if (!applySceneEdit(ruby::native_scene::editComponents(sceneBytes(), index, component.localIndex,
+                         component.source, replacements), index)) {
+        error = tr("ReCaver could not apply the component edit.");
+        return false;
+    }
+    return true;
+}
+
+bool RecaverViewport::changeTemplateLink(int index, bool unlink, QString& error) {
+    const auto object = inspectObject(index);
+    const auto before = sceneBytes();
+    const auto definition = sourceTemplateDefinition(index, before);
+    if (!object || object->locked || definition.isEmpty() || isSimulating() || hasPlacementDraft()) {
+        error = tr("The linked template is unavailable for authoring.");
+        return false;
+    }
+    QByteArray next;
+    if (unlink) {
+        if (object->templateCollision) {
+            error = tr("This template owns static model collision. Make a unique scene template to keep it.");
+            return false;
+        }
+        const auto* instance = state_->session->FindObject(state_->session->ObjectAt(index));
+        std::vector<boost::intrusive_ptr<Caver::Component>> inherited;
+        instance->GetTemplateComponents(&inherited);
+        QSet<int> inheritedIds;
+        for (const auto& component : inherited) inheritedIds.insert(component->m_identifier);
+        next = ruby::native_scene::unlinkTemplate(before, index, definition, instance->m_scale, inheritedIds);
+    } else {
+        auto base = object->templateName;
+        const QString suffix = object->templateCollision ? QStringLiteral("_co") : QString();
+        if (object->templateCollision && base.endsWith(suffix)) base.chop(3);
+        QString name = base + "_local" + suffix;
+        for (int number = 2; hasTemplate(name) || hasTemplate(name + "_3d"); ++number)
+            name = base + "_local" + QString::number(number) + suffix;
+        next = ruby::native_scene::localizeTemplate(before, index, definition, name);
+    }
+    if (!applySceneEdit(next, index)) {
+        error = tr("Could not change the template link. Check the template and its component IDs.");
+        return false;
+    }
+    return true;
+}
+
+bool RecaverViewport::createSceneTemplate(int index, const QString& name, QString& error) {
+    const auto object = inspectObject(index);
+    if (!object || object->locked || isSimulating() || hasPlacementDraft() ||
+        !object->templateName.isEmpty()) {
+        error = tr("Select an editable standalone object to create a scene template.");
+        return false;
+    }
+    if (name.trimmed().isEmpty() || name.endsWith("_co") ||
+        hasTemplate(name) || hasTemplate(name + "_3d")) {
+        error = tr("Choose a unique name without the reserved _co suffix.");
+        return false;
+    }
+    if (!applySceneEdit(ruby::native_scene::createSceneTemplate(sceneBytes(), index, name), index)) {
+        error = tr("Could not create the scene template. Check for duplicate or missing component IDs.");
+        return false;
+    }
+    return true;
+}
+
+QByteArray RecaverViewport::sceneTemplateSource(int index) const {
+    const auto handle = state_->session->ObjectAt(index);
+    const auto* object = state_->session->FindObject(handle);
+    if (!object || !object->m_template ||
+        object->m_template->m_library != state_->session->GetScene()->m_objectLibrary.get()) return {};
+    return sourceTemplateDefinition(index, sceneBytes());
+}
+
+bool RecaverViewport::editSceneTemplate(int index, const QByteArray& expected,
+                                        const QByteArray& replacement, QString& error) {
+    const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
+    if (!object || !object->m_template || isSimulating() || hasPlacementDraft() ||
+        expected.isEmpty() || expected != sceneTemplateSource(index)) {
+        error = tr("The scene template changed or is unavailable.");
+        return false;
+    }
+
+    Caver::Proto::ObjectTemplate before, after;
+    if (!before.ParseFromArray(expected.constData(), expected.size()) ||
+        !after.ParseFromArray(replacement.constData(), replacement.size()) ||
+        !after.has_object() || after.object().identifier() != before.object().identifier() ||
+        !std::isfinite(after.scaling())) {
+        error = tr("Keep the template name and use a finite scale.");
+        return false;
+    }
+    QHash<int, QString> identifiers;
+    QHash<int, boost::intrusive_ptr<Caver::Component>> updatedComponents;
+    for (int i = 0; i < after.object().component_size(); ++i) {
+        const auto& component = after.object().component(i);
+        const int id = component.identifier();
+        if (id <= 0 || identifiers.contains(id) || component.class_name().empty()) {
+            error = tr("Each template component needs a unique positive ID and a class.");
+            return false;
+        }
+        identifiers.insert(id, QString::fromStdString(component.class_name()));
+        if (auto native = componentForValidation(component))
+            updatedComponents.insert(id, std::move(native));
+    }
+    QHash<int, boost::intrusive_ptr<Caver::Component>> originalComponents;
+    for (int i = 0; i < before.object().component_size(); ++i) {
+        const auto& component = before.object().component(i);
+        if (identifiers.value(component.identifier()) != QString::fromStdString(component.class_name())) {
+            error = tr("Keep existing component IDs and classes so instance overrides and references stay bound.");
+            return false;
+        }
+        originalComponents.insert(component.identifier(), componentForValidation(component));
+    }
+    for (int row = 0; row < objectCount(); ++row) {
+        auto* instance = state_->session->FindObject(state_->session->ObjectAt(row));
+        if (!instance || instance->m_template != object->m_template) continue;
+        if (instance->IsInLockedGroup()) {
+            error = tr("A locked object uses this template.");
+            return false;
+        }
+        for (auto entry = updatedComponents.constBegin(); entry != updatedComponents.constEnd(); ++entry) {
+            const auto previous = originalComponents.constFind(entry.key());
+            if (previous == originalComponents.constEnd() && instance->ComponentWithIdentifier(entry.key())) {
+                error = tr("A template instance already uses component ID #%1.").arg(entry.key());
+                return false;
+            }
+            error = checkComponentOutlets(*entry.value(),
+                previous == originalComponents.constEnd() ? nullptr : previous.value().get(),
+                [&](int targetId) -> Caver::Component* {
+                    if (auto* target = instance->ComponentWithIdentifier(targetId)) return target;
+                    return updatedComponents.value(targetId).get();
+                });
+            if (!error.isEmpty()) return false;
+        }
+    }
+    const auto name = QString::fromStdString(object->m_template->m_identifier);
+    if (!applySceneEdit(ruby::native_scene::replaceSceneTemplate(sceneBytes(), name, expected, replacement), index)) {
+        error = tr("ReCaver could not apply the template changes.");
+        return false;
+    }
+    return true;
 }
 
 bool RecaverViewport::objectTransform(int index, QVector3D* position, QVector3D* rotation, float* scale) const {
@@ -828,6 +1520,24 @@ bool RecaverViewport::addModelCollision(int index) {
                           index, false, true);
 }
 
+int RecaverViewport::sceneType() const {
+    const auto* scene = state_->session->GetScene();
+    if (!scene) return 0;
+    return static_cast<int>(scene->GetSceneType());
+}
+
+bool RecaverViewport::setSceneType(int sceneType) {
+    if (!hasScene() || isSimulating())
+        return false;
+    const QByteArray updated = ruby::native_scene::setSceneType(sceneBytes(), sceneType);
+    if (updated.isEmpty())
+        return false;
+    if (!openSceneBytes(state_->path, state_->resources, updated))
+        return false;
+    emit sceneModified();
+    return true;
+}
+
 bool RecaverViewport::modelRotation(int index, float& x, float& y) const {
     if (index < 0 || index >= objectCount()) return false;
     const auto* object = state_->session->FindObject(state_->session->ObjectAt(index));
@@ -862,10 +1572,158 @@ void RecaverViewport::beginMeshEdit() {
         state_->meshSource = std::move(outline.source);
         state_->meshPreview.clear();
         state_->meshPreviewDirty = false;
+        emit meshEditChanged();
     } else {
         emit errorOccurred(tr("Select an unlocked object with an authored terrain outline."));
     }
     update();
+}
+
+bool RecaverViewport::isEditingMesh() const {
+    return state_->renderer->MeshObject() >= 0;
+}
+
+int RecaverViewport::meshToolMode() const {
+    return state_->renderer->MeshToolMode();
+}
+
+void RecaverViewport::setMeshToolMode(int mode) {
+    state_->renderer->SetMeshToolMode(mode);
+    emit meshEditChanged();
+    update();
+}
+
+int RecaverViewport::meshGenerator() const {
+    return state_->renderer->MeshGenerator();
+}
+
+void RecaverViewport::setMeshGenerator(int generator) {
+    state_->renderer->SetMeshGenerator(generator);
+    emit meshEditChanged();
+    update();
+}
+
+bool RecaverViewport::caverGroundParams(int& meshType, float& surfaceWidth, int& randomSeed,
+                                        float& horizNoise, float& hatHeight,
+                                        float& hatOffset1, float& hatOffset2) const {
+    const int idx = state_->renderer->MeshObject();
+    if (idx < 0) return false;
+    const auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
+    if (!obj) return false;
+    const auto* gen = static_cast<const Caver::GroundMeshGeneratorComponent*>(
+        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
+    if (!gen) return false;
+    meshType = gen->m_meshType;
+    surfaceWidth = gen->m_surfaceWidth;
+    randomSeed = gen->m_randomSeed;
+    horizNoise = gen->m_horizNoise;
+    hatHeight = gen->m_hatHeight;
+    hatOffset1 = gen->m_hatWidthOffset1;
+    hatOffset2 = gen->m_hatWidthOffset2;
+    return true;
+}
+
+bool RecaverViewport::setCaverGroundParams(int meshType, float surfaceWidth, int randomSeed,
+                                           float horizNoise, float hatHeight,
+                                           float hatOffset1, float hatOffset2) {
+    const int idx = state_->renderer->MeshObject();
+    if (idx < 0 || isSimulating()) return false;
+    auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
+    if (!obj) return false;
+    auto* gen = static_cast<Caver::GroundMeshGeneratorComponent*>(
+        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
+    if (!gen) return false;
+    gen->m_meshType = meshType;
+    gen->m_surfaceWidth = surfaceWidth;
+    gen->m_randomSeed = randomSeed;
+    gen->m_horizNoise = horizNoise;
+    gen->m_hatHeight = hatHeight;
+    gen->m_hatWidthOffset1 = hatOffset1;
+    gen->m_hatWidthOffset2 = hatOffset2;
+    gen->GenerateMesh();
+    notifySceneMutated();
+    emit meshEditChanged();
+    update();
+    return true;
+}
+
+bool RecaverViewport::randomizeCaverGroundSeed() {
+    const int idx = state_->renderer->MeshObject();
+    if (idx < 0 || isSimulating()) return false;
+    auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
+    if (!obj) return false;
+    auto* gen = static_cast<Caver::GroundMeshGeneratorComponent*>(
+        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
+    if (!gen) return false;
+    gen->PerformBindedAction(11); // reseed from fastrandom() & regenerate
+    notifySceneMutated();
+    emit meshEditChanged();
+    update();
+    return true;
+}
+
+float RecaverViewport::meshSnap() const {
+    return state_->renderer->MeshSnap();
+}
+
+void RecaverViewport::setMeshSnap(float snap) {
+    state_->renderer->SetMeshSnap(snap);
+    emit meshEditChanged();
+}
+
+int RecaverViewport::meshVertexCount() const {
+    return static_cast<int>(state_->renderer->MeshPoints().size());
+}
+
+int RecaverViewport::selectedMeshVertex() const {
+    return state_->renderer->SelectedMeshVertex();
+}
+
+void RecaverViewport::selectMeshVertex(int index) {
+    state_->renderer->SelectMeshVertex(index);
+    emit meshEditChanged();
+    update();
+}
+
+bool RecaverViewport::meshVertexCoords(int index, float& x, float& y, float& frontZ, float& backZ) const {
+    const auto& pts = state_->renderer->MeshPoints();
+    if (index < 0 || index >= static_cast<int>(pts.size()))
+        return false;
+    x = pts[index].position.x;
+    y = pts[index].position.y;
+    frontZ = pts[index].frontDepth;
+    backZ = pts[index].backDepth;
+    return true;
+}
+
+bool RecaverViewport::setMeshVertexCoords(int index, float x, float y, float frontZ, float backZ) {
+    if (!state_->renderer->SetMeshVertex(index, x, y, frontZ, backZ))
+        return false;
+    emit meshEditChanged();
+    update();
+    return true;
+}
+
+bool RecaverViewport::canMeshUndo() const {
+    return state_->renderer->CanMeshUndo();
+}
+
+bool RecaverViewport::canMeshRedo() const {
+    return state_->renderer->CanMeshRedo();
+}
+
+void RecaverViewport::undoMeshEdit() {
+    if (state_->renderer->UndoMeshEdit()) {
+        emit meshEditChanged();
+        update();
+    }
+}
+
+void RecaverViewport::redoMeshEdit() {
+    if (state_->renderer->RedoMeshEdit()) {
+        emit meshEditChanged();
+        update();
+    }
 }
 
 void RecaverViewport::applyMeshEdit() {
@@ -876,6 +1734,16 @@ void RecaverViewport::applyMeshEdit() {
         sceneBytes(), index, terrainVertices(*state_->renderer), state_->renderer->MeshGenerator(), error);
     if (bytes.isNull() || !applySceneEdit(bytes, index))
         emit errorOccurred(error.isEmpty() ? tr("Could not apply the terrain edit.") : error);
+    emit meshEditChanged();
+}
+
+void RecaverViewport::cancelMeshEdit() {
+    state_->renderer->EndMeshEdit();
+    state_->meshPreviewDirty = false;
+    state_->meshPreview.clear();
+    state_->meshSource.clear();
+    emit meshEditChanged();
+    update();
 }
 
 bool RecaverViewport::undo() { return replayTransform(false); }
@@ -913,6 +1781,84 @@ void RecaverViewport::setCollisionOverlayVisible(bool visible) {
 bool RecaverViewport::collisionOverlayVisible() const {
     return state_->worldMeshTool->showCollisionOverlay();
 }
+
+void RecaverViewport::setGizmoOp(int op) {
+    state_->renderer->SetGizmoOp(op);
+    update();
+    emit stateChanged();
+}
+int RecaverViewport::gizmoOp() const { return state_->renderer->GetGizmoOp(); }
+void RecaverViewport::setGizmoLocal(bool local) {
+    state_->renderer->SetGizmoLocal(local);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::isGizmoLocal() const { return state_->renderer->IsGizmoLocal(); }
+void RecaverViewport::setPivotCenter(bool center) {
+    state_->renderer->SetPivotCenter(center);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::isPivotCenter() const { return state_->renderer->IsPivotCenter(); }
+void RecaverViewport::setRotationAxisMask(int mask) {
+    state_->renderer->SetRotationAxisMask(mask);
+    update();
+    emit stateChanged();
+}
+int RecaverViewport::rotationAxisMask() const { return state_->renderer->GetRotationAxisMask(); }
+void RecaverViewport::setSnapTranslate(bool enabled, float gridStep) {
+    state_->renderer->SetSnapTranslate(enabled, gridStep);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::snapTranslate() const { return state_->renderer->SnapTranslate(); }
+float RecaverViewport::snapGridStep() const { return state_->renderer->SnapGridStep(); }
+void RecaverViewport::setSnapRotation(bool enabled, float degrees) {
+    state_->renderer->SetSnapRotation(enabled, degrees);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::snapRotation() const { return state_->renderer->SnapRotation(); }
+float RecaverViewport::snapDegrees() const { return state_->renderer->SnapDegrees(); }
+void RecaverViewport::setShowGrid(bool show) {
+    state_->renderer->SetShowGrid(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showGrid() const { return state_->renderer->ShowGrid(); }
+void RecaverViewport::setShowMarkers(bool show) {
+    state_->renderer->SetShowMarkers(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showMarkers() const { return state_->renderer->ShowMarkers(); }
+void RecaverViewport::setShowBounds(bool show) {
+    state_->renderer->SetShowBounds(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showBounds() const { return state_->renderer->ShowBounds(); }
+
+void RecaverViewport::setShowSceneBounds(bool show) {
+    state_->renderer->SetShowSceneBounds(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showSceneBounds() const { return state_->renderer->ShowSceneBounds(); }
+
+void RecaverViewport::setShowObjectFocusAreas(bool show) {
+    state_->renderer->SetShowObjectFocusAreas(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showObjectFocusAreas() const { return state_->renderer->ShowObjectFocusAreas(); }
+void RecaverViewport::setShowViewCube(bool show) {
+    state_->renderer->SetShowViewCube(show);
+    update();
+    emit stateChanged();
+}
+bool RecaverViewport::showViewCube() const { return state_->renderer->ShowViewCube(); }
+bool RecaverViewport::canEditMesh() const { return state_->renderer->CanEditMesh(); }
 
 void RecaverViewport::notifySceneMutated() {
     emit sceneModified();

@@ -6,7 +6,9 @@
 #include "scene_resources.h"
 #if AEVORA_HAS_RECAVER
 #include "studio/recaver_viewport.h"
+#include "studio/recaver_model_viewport.h"
 #include "recaver_inspector.h"
+#include "recaver_runtime_panel.h"
 #include "tools/pod_convert.h"
 #include "tools/pod_loader.h"
 #include <QTemporaryDir>
@@ -41,7 +43,13 @@
 #include "ruby/editor/studio_idle_widget.h"
 #include "ruby/theme/ruby_theme.h"
 #include <QActionGroup>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QGridLayout>
+#include <QListWidget>
 #include <QProcess>
+#include <QRadioButton>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -79,6 +87,7 @@
 #include <QTextEdit>
 #include <QMessageBox>
 #include <QSettings>
+#include <QProcessEnvironment>
 #include <QSaveFile>
 #include <QSignalBlocker>
 #include <QCloseEvent>
@@ -106,7 +115,8 @@
 namespace ruby {
 
 static QString filerift_type_for_path(const QString& path) {
-    if (QFileInfo(path).suffix().compare("md", Qt::CaseInsensitive) == 0) return {};
+    if (QFileInfo(path).suffix().compare("md", Qt::CaseInsensitive) == 0 ||
+        ruby::filerift::IsSourcePath(path.toStdString())) return {};
     return QString::fromStdString(ruby::filerift::DetectDocumentType(path.toStdString()));
 }
 
@@ -157,6 +167,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
     // Mode pages use small stacks so an "unsupported here" notice can replace
     // the viewer content when the active document can't open in that mode.
     m_viewport_3d = new ruby::viewport::Viewport3DWidget(m_central);
+#if AEVORA_HAS_RECAVER
+    m_recaver_model_viewport = new RecaverModelViewport(m_central);
+#endif
     auto* page_3d = new QWidget(m_central);
     {
         auto* layout = new QVBoxLayout(page_3d);
@@ -166,31 +179,65 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         // ── Model Top Bar (visible when viewing a 3D model/POD in the viewport) ──
         m_model_top_bar = new QWidget(page_3d);
         m_model_top_bar->setObjectName(QStringLiteral("modelTopBar"));
+        m_model_top_bar->setFixedHeight(34);
+        m_model_top_bar->setStyleSheet(
+            "#modelTopBar { background: #14161B; border-bottom: 1px solid #242833; }"
+            "#modelTopBar QToolButton, #modelTopBar QPushButton { background: transparent; border: 1px solid transparent; border-radius: 5px; color: #C6CBD4; padding: 3px 8px; font-size: 11px; min-height: 22px; }"
+            "#modelTopBar QToolButton:hover, #modelTopBar QPushButton:hover { background: #232733; color: #FFFFFF; border-color: #2F3545; }"
+            "#modelTopBar QToolButton:checked { background: #2A3447; border-color: #4C8BF5; color: #FFFFFF; }"
+            "#modelTopBar QPushButton#modelResetCamBtn, #modelTopBar QPushButton#modelExportBtn { background: #1E222D; border-color: #2D3343; }"
+            "#modelTopBar QPushButton#modelResetCamBtn:hover, #modelTopBar QPushButton#modelExportBtn:hover { background: #282E3D; border-color: #3E475C; }"
+        );
         auto* bar_layout = new QHBoxLayout(m_model_top_bar);
-        bar_layout->setContentsMargins(12, 3, 12, 3);
-        bar_layout->setSpacing(10);
+        bar_layout->setContentsMargins(10, 3, 10, 3);
+        bar_layout->setSpacing(6);
 
         m_model_name_label = new QLabel(m_model_top_bar);
         m_model_name_label->setProperty("role", "section");
+        m_model_name_label->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+        m_model_name_label->setMaximumWidth(160);
 
         m_model_format_badge = new QLabel(m_model_top_bar);
         m_model_format_badge->setProperty("role", "chip");
 
         m_model_stats_label = new QLabel(m_model_top_bar);
         m_model_stats_label->setProperty("role", "muted");
+        m_model_stats_label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_model_stats_label->setMinimumWidth(0);
 
         bar_layout->addWidget(m_model_name_label);
         bar_layout->addWidget(m_model_format_badge);
-        bar_layout->addWidget(m_model_stats_label);
-        bar_layout->addStretch(1);
+        bar_layout->addWidget(m_model_stats_label, 1);
 
-        auto* reset_cam_btn = new QPushButton(tr("Frame Model"), m_model_top_bar);
+        auto* reset_cam_btn = new QPushButton(tr("Frame"), m_model_top_bar);
         reset_cam_btn->setObjectName(QStringLiteral("modelResetCamBtn"));
         reset_cam_btn->setCursor(Qt::PointingHandCursor);
+#if AEVORA_HAS_RECAVER
+        connect(reset_cam_btn, &QPushButton::clicked, m_recaver_model_viewport, &RecaverModelViewport::resetCamera);
+        auto make_model_toggle = [&](const QString& label, const QString& tip, bool initial, auto setter) {
+            auto* b = new QToolButton(m_model_top_bar);
+            b->setText(label);
+            b->setToolTip(tip);
+            b->setCheckable(true);
+            b->setChecked(initial);
+            b->setAutoRaise(true);
+            b->setCursor(Qt::PointingHandCursor);
+            connect(b, &QToolButton::toggled, m_recaver_model_viewport, setter);
+            bar_layout->addWidget(b);
+            return b;
+        };
+        make_model_toggle(tr("Grid"), tr("Toggle 3D Grid"), true, &RecaverModelViewport::setShowGrid);
+        make_model_toggle(tr("Wire"), tr("Toggle Wireframe"), false, &RecaverModelViewport::setWireframe);
+        make_model_toggle(tr("Bones"), tr("Toggle Skeleton Overlay"), false, &RecaverModelViewport::setShowSkeleton);
+        make_model_toggle(tr("Bounds"), tr("Toggle Bounding Box"), false, &RecaverModelViewport::setShowBounds);
+        make_model_toggle(tr("Light"), tr("Toggle 3D Studio Lighting"), true, &RecaverModelViewport::setGameLighting);
+#else
         connect(reset_cam_btn, &QPushButton::clicked, m_viewport_3d, &ruby::viewport::Viewport3DWidget::reset_camera);
+#endif
         bar_layout->addWidget(reset_cam_btn);
 
-        m_model_convert_btn = new QPushButton(tr("Export POD…"), m_model_top_bar);
+        m_model_convert_btn = new QPushButton(tr("Export POD"), m_model_top_bar);
+        m_model_convert_btn->setObjectName(QStringLiteral("modelExportBtn"));
         m_model_convert_btn->setCursor(Qt::PointingHandCursor);
         m_model_convert_btn->setToolTip(QStringLiteral("Open conversion dialog to scale and export this 3D model with ETC1 compressed PVR textures."));
         connect(m_model_convert_btn, &QPushButton::clicked, this, [this]() {
@@ -205,6 +252,407 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_model_top_bar->setVisible(false);
         layout->addWidget(m_model_top_bar);
 
+        m_viewport_toolbar = new QWidget(page_3d);
+        m_viewport_toolbar->setObjectName("ViewportToolbar");
+        m_viewport_toolbar->setFixedHeight(36);
+        m_viewport_toolbar->setStyleSheet(
+            "QWidget#ViewportToolbar { background: #131722; border-bottom: 1px solid #232B3E; }"
+            "QWidget#ViewportToolbar QToolButton { background: transparent; border: 1px solid transparent; "
+            "  border-radius: 5px; padding: 3px 7px; color: #C9D1D9; font-size: 12px; font-weight: 500; }"
+            "QWidget#ViewportToolbar QToolButton:hover { background: #1D2537; border-color: #2E3954; color: #F0F6FC; }"
+            "QWidget#ViewportToolbar QToolButton:checked { background: rgba(56, 189, 248, 0.16); "
+            "  border-color: #38BDF8; color: #F8FAFC; }"
+            "QWidget#ViewportToolbar QToolButton:disabled { color: #4B5568; }"
+            "QWidget#ViewportToolbar QToolButton#SimPlay:checked { background: rgba(34, 197, 94, 0.18); "
+            "  border-color: #22C55E; color: #4ADE80; }"
+            "QWidget#ViewportToolbar QToolButton#EditMeshBtn { background: #1A2133; border: 1px solid #2E3954; "
+            "  padding: 3px 9px; }"
+            "QWidget#ViewportToolbar QToolButton#EditMeshBtn:hover { border-color: #38BDF8; }"
+            "QWidget#ViewportToolbar QToolButton#MeshApply { background: #E94560; border: 1px solid #F43F5E; "
+            "  color: #FFFFFF; font-weight: 600; padding: 3px 12px; }"
+            "QWidget#ViewportToolbar QToolButton#MeshApply:hover { background: #F43F5E; }"
+            "QWidget#ViewportToolbar QComboBox { background: #192030; border: 1px solid #2B354B; "
+            "  border-radius: 5px; padding: 2px 8px; color: #E2E8F0; font-size: 12px; min-height: 22px; }"
+            "QWidget#ViewportToolbar QComboBox:hover { border-color: #38BDF8; }"
+            "QWidget#ViewportToolbar QFrame[frameShape=\"5\"] { color: #263046; }"
+        );
+        auto* tb_outer = new QVBoxLayout(m_viewport_toolbar);
+        tb_outer->setContentsMargins(0, 0, 0, 0);
+        tb_outer->setSpacing(0);
+        auto* tb_stack = new QStackedWidget(m_viewport_toolbar);
+        tb_outer->addWidget(tb_stack);
+
+        auto* normal_bar = new QWidget(tb_stack);
+        auto* tb_layout = new QHBoxLayout(normal_bar);
+        tb_layout->setContentsMargins(8, 3, 8, 3);
+        tb_layout->setSpacing(4);
+
+        auto make_btn = [&](QWidget* parent, const char* fa, const QString& tip, bool checkable = true,
+                            const QString& text = {}, const QColor& col = QColor(0xD1, 0xD7, 0xE0)) {
+            auto* b = new QToolButton(parent);
+            b->setIcon(StudioTheme::fa_icon(fa, col, 13));
+            b->setIconSize(QSize(13, 13));
+            b->setCheckable(checkable);
+            b->setAutoRaise(false);
+            b->setToolTip(tip);
+            b->setFixedHeight(27);
+            if (!text.isEmpty()) {
+                b->setText(text);
+                b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            } else {
+                b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                b->setFixedWidth(28);
+            }
+            return b;
+        };
+        auto add_sep = [&](QHBoxLayout* lay, QWidget* parent) {
+            auto* line = new QFrame(parent);
+            line->setFrameShape(QFrame::VLine);
+            line->setFixedHeight(16);
+            lay->addWidget(line);
+        };
+
+        auto* btn_move   = make_btn(normal_bar, "\xef\x81\x87", tr("Move Gizmo"), true);
+        auto* btn_rotate = make_btn(normal_bar, "\xef\x80\x9e", tr("Rotate Gizmo"), true);
+        auto* btn_scale  = make_btn(normal_bar, "\xef\x8c\x9e", tr("Scale Gizmo"), true);
+        auto* btn_space  = make_btn(normal_bar, "\xef\x82\xac", tr("Toggle World / Local Space"), true, tr("World"));
+        auto* btn_pivot  = make_btn(normal_bar, "\xef\x81\x9b", tr("Multi-Select Pivot: Primary / Center"), true);
+        auto* btn_snap   = make_btn(normal_bar, "\xef\x81\xb6", tr("Snap & Rotation Axis Options"), false);
+        btn_snap->setPopupMode(QToolButton::InstantPopup);
+
+        tb_layout->addWidget(btn_move);
+        tb_layout->addWidget(btn_rotate);
+        tb_layout->addWidget(btn_scale);
+        add_sep(tb_layout, normal_bar);
+        tb_layout->addWidget(btn_space);
+        tb_layout->addWidget(btn_pivot);
+        tb_layout->addWidget(btn_snap);
+
+        tb_layout->addStretch(1);
+
+        auto* btn_play  = make_btn(normal_bar, "\xef\x81\x8b", tr("Simulate Scene"), true, tr("Play"), QColor(0x4A, 0xDE, 0x80));
+        btn_play->setObjectName("SimPlay");
+        auto* btn_pause = make_btn(normal_bar, "\xef\x81\x8c", tr("Pause Simulation"), true);
+        auto* btn_stop  = make_btn(normal_bar, "\xef\x81\x8d", tr("Stop Simulation"), false, {}, QColor(0xF8, 0x71, 0x71));
+        btn_stop->setObjectName("SimStop");
+
+        tb_layout->addWidget(btn_play);
+        tb_layout->addWidget(btn_pause);
+        tb_layout->addWidget(btn_stop);
+
+        tb_layout->addStretch(1);
+
+        auto* btn_mesh    = make_btn(normal_bar, "\xef\x97\xbe", tr("Edit Terrain GroundMesh Outline"), false, tr("Edit Mesh"), QColor(0x38, 0xBD, 0xF8));
+        btn_mesh->setObjectName("EditMeshBtn");
+        auto* btn_frame   = make_btn(normal_bar, "\xef\x80\x82", tr("Frame Selection (F)"), false);
+        auto* btn_grid    = make_btn(normal_bar, "\xef\xa1\x8c", tr("Toggle 3D World Grid"), true);
+        auto* btn_markers = make_btn(normal_bar, "\xef\x8f\x85", tr("Toggle Object Markers"), true);
+        auto* btn_bounds  = make_btn(normal_bar, "\xef\x89\x88", tr("Toggle Selection Bounds"), true);
+        auto* btn_cam_bounds = make_btn(normal_bar, "\xef\x80\xbd", tr("Camera Bounds & Focus Areas"), false);
+        btn_cam_bounds->setPopupMode(QToolButton::InstantPopup);
+        auto* cam_bounds_menu = new QMenu(btn_cam_bounds);
+        btn_cam_bounds->setMenu(cam_bounds_menu);
+        auto* btn_cube    = make_btn(normal_bar, "\xef\x86\xb3", tr("Toggle 3D ViewCube"), true);
+        auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Toggle Game Lighting Preview"), true, {}, QColor(0xFB, 0xBF, 0x24));
+        auto* btn_help    = make_btn(normal_bar, "\xef\x81\x99", tr("Viewport Controls"), false);
+        btn_help->setPopupMode(QToolButton::InstantPopup);
+
+        tb_layout->addWidget(btn_mesh);
+        tb_layout->addWidget(btn_frame);
+        add_sep(tb_layout, normal_bar);
+        tb_layout->addWidget(btn_grid);
+        tb_layout->addWidget(btn_markers);
+        tb_layout->addWidget(btn_bounds);
+        tb_layout->addWidget(btn_cam_bounds);
+        tb_layout->addWidget(btn_cube);
+        tb_layout->addWidget(btn_light);
+        tb_layout->addWidget(btn_help);
+
+        // ── Mesh Edit Mode Bar (Option 1: replaces toolbar cleanly during Edit Mesh) ──
+        auto* mesh_bar = new QWidget(tb_stack);
+        auto* mesh_layout = new QHBoxLayout(mesh_bar);
+        mesh_layout->setContentsMargins(8, 3, 8, 3);
+        mesh_layout->setSpacing(5);
+
+        auto* mesh_badge = new QLabel(tr("TERRAIN EDIT"), mesh_bar);
+        mesh_badge->setStyleSheet(
+            "background: rgba(56, 189, 248, 0.14); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.35); "
+            "border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;");
+        auto* mesh_verts_lbl = new QLabel(tr("0 verts"), mesh_bar);
+        mesh_verts_lbl->setStyleSheet("color: #94A3B8; font-size: 11px; padding-right: 4px;");
+
+        auto* btn_mesh_move   = make_btn(mesh_bar, "\xef\x81\x87", tr("Move Vertex"), true, tr("Move"));
+        auto* btn_mesh_insert = make_btn(mesh_bar, "\xef\x81\xa7", tr("Insert Vertex on Edge"), true, tr("Insert"));
+        auto* btn_mesh_delete = make_btn(mesh_bar, "\xef\x8b\xad", tr("Delete Vertex"), true, tr("Delete"), QColor(0xF8, 0x71, 0x71));
+
+        auto* combo_gen = new QComboBox(mesh_bar);
+        combo_gen->addItems({tr("Boulder"), tr("Caver"), tr("Zypher")});
+        combo_gen->setItemData(0, tr("Boulder (Gen 1) — Classic flat-slab generator"), Qt::ToolTipRole);
+        combo_gen->setItemData(1, tr("Zenith (Gen 2 ancient roots) — Authentic Caver::GroundMeshGeneratorComponent"), Qt::ToolTipRole);
+        combo_gen->setItemData(2, tr("Zypher (Gen 3) — Procedural 3D spline & strata engine"), Qt::ToolTipRole);
+        combo_gen->setToolTip(tr("Terrain Generator (Caver = Zenith roots)"));
+
+        auto* combo_snap = new QComboBox(mesh_bar);
+        combo_snap->addItems({tr("Snap Off"), tr("Snap 1"), tr("Snap 5"), tr("Snap 10"), tr("Snap 25")});
+        combo_snap->setToolTip(tr("Vertex Grid Snap"));
+
+        auto* btn_caver_props = make_btn(mesh_bar, "\xef\x80\x93", tr("Edit Caver GroundMeshGeneratorComponent Properties (Zenith roots)"), false, tr("Caver Params"));
+
+        auto* btn_mesh_undo   = make_btn(mesh_bar, "\xef\x83\xa2", tr("Undo Mesh Edit"), false);
+        auto* btn_mesh_redo   = make_btn(mesh_bar, "\xef\x80\x9e", tr("Redo Mesh Edit"), false);
+        auto* btn_mesh_apply  = make_btn(mesh_bar, "\xef\x80\x8c", tr("Apply Terrain Mesh Changes"), false, tr("Apply"), Qt::white);
+        btn_mesh_apply->setObjectName("MeshApply");
+        auto* btn_mesh_cancel = make_btn(mesh_bar, "\xef\x80\x8d", tr("Cancel Terrain Mesh Edit"), false, tr("Cancel"));
+
+        mesh_layout->addWidget(mesh_badge);
+        mesh_layout->addWidget(mesh_verts_lbl);
+        add_sep(mesh_layout, mesh_bar);
+        mesh_layout->addWidget(btn_mesh_move);
+        mesh_layout->addWidget(btn_mesh_insert);
+        mesh_layout->addWidget(btn_mesh_delete);
+        add_sep(mesh_layout, mesh_bar);
+        mesh_layout->addWidget(combo_gen);
+        mesh_layout->addWidget(btn_caver_props);
+        mesh_layout->addWidget(combo_snap);
+        mesh_layout->addStretch(1);
+        mesh_layout->addWidget(btn_mesh_undo);
+        mesh_layout->addWidget(btn_mesh_redo);
+        add_sep(mesh_layout, mesh_bar);
+        mesh_layout->addWidget(btn_mesh_apply);
+        mesh_layout->addWidget(btn_mesh_cancel);
+
+        tb_stack->addWidget(normal_bar);
+        tb_stack->addWidget(mesh_bar);
+
+        auto* help_menu = new QMenu(btn_help);
+        help_menu->addAction(tr("Right Drag: Look around"))->setEnabled(false);
+        help_menu->addAction(tr("Middle Drag: Pan camera"))->setEnabled(false);
+        help_menu->addAction(tr("Scroll Wheel: Zoom"))->setEnabled(false);
+        help_menu->addAction(tr("WASD + Q/E (Shift Fast): Fly"))->setEnabled(false);
+        help_menu->addAction(tr("Ctrl+Click / Drag: Multi-select"))->setEnabled(false);
+        help_menu->addAction(tr("Corner Cube: Click axis to snap view"))->setEnabled(false);
+        btn_help->setMenu(help_menu);
+
+        auto* snap_menu = new QMenu(btn_snap);
+        btn_snap->setMenu(snap_menu);
+
+        m_sync_viewport_toolbar = [=]() {
+#if AEVORA_HAS_RECAVER
+            auto* vp = active_native_viewport();
+            const bool active = vp && m_3d_stack && m_3d_stack->currentWidget() == vp;
+            m_viewport_toolbar->setVisible(active);
+            if (!active) return;
+
+            const bool editingMesh = vp->isEditingMesh();
+            tb_stack->setCurrentWidget(editingMesh ? mesh_bar : normal_bar);
+
+            if (editingMesh) {
+                mesh_verts_lbl->setText(tr("%1 vertices").arg(vp->meshVertexCount()));
+                const int mtool = vp->meshToolMode();
+                btn_mesh_move->setChecked(mtool == 0);
+                btn_mesh_insert->setChecked(mtool == 1);
+                btn_mesh_delete->setChecked(mtool == 2);
+
+                const QSignalBlocker bGen(combo_gen);
+                combo_gen->setCurrentIndex(qBound(0, vp->meshGenerator(), 2));
+                btn_caver_props->setVisible(combo_gen->currentIndex() == 1);
+
+                const float snapSteps[] = {0.f, 1.f, 5.f, 10.f, 25.f};
+                int snapIdx = 0;
+                for (int si = 0; si < 5; ++si) {
+                    if (std::abs(vp->meshSnap() - snapSteps[si]) < 0.01f) { snapIdx = si; break; }
+                }
+                const QSignalBlocker bSnap(combo_snap);
+                combo_snap->setCurrentIndex(snapIdx);
+
+                btn_mesh_undo->setEnabled(vp->canMeshUndo());
+                btn_mesh_redo->setEnabled(vp->canMeshRedo());
+
+                if (m_terrain_inspector && m_inspector_stack && m_mode_tabs->currentIndex() == Tab3D) {
+                    m_inspector_stack->setCurrentWidget(m_terrain_inspector);
+                    if (m_sync_terrain_inspector) m_sync_terrain_inspector();
+                }
+                return;
+            }
+
+            if (m_inspector_stack && m_terrain_inspector &&
+                m_inspector_stack->currentWidget() == m_terrain_inspector &&
+                m_active_doc >= 0 && m_active_doc < m_docs.size()) {
+                const auto tab = m_native_scenes.constFind(m_docs[m_active_doc].path);
+                if (tab != m_native_scenes.cend() && m_mode_tabs->currentIndex() == Tab3D)
+                    m_inspector_stack->setCurrentWidget(tab->inspector);
+            }
+
+            const bool sim = vp->isSimulating();
+            const bool playing = vp->isPlaying();
+            btn_play->setChecked(playing);
+            btn_play->setText(sim && !playing ? tr("Resume") : tr("Play"));
+            btn_pause->setEnabled(playing);
+            btn_pause->setChecked(sim && !playing);
+            btn_stop->setEnabled(sim);
+
+            const int op = vp->gizmoOp();
+            btn_move->setEnabled(!sim);   btn_move->setChecked(op == 0);
+            btn_rotate->setEnabled(!sim); btn_rotate->setChecked(op == 1);
+            btn_scale->setEnabled(!sim);  btn_scale->setChecked(op == 2);
+
+            const bool local = vp->isGizmoLocal();
+            btn_space->setEnabled(!sim);
+            btn_space->setChecked(local);
+            btn_space->setText(local ? tr("Local") : tr("World"));
+
+            btn_pivot->setEnabled(!sim);
+            btn_pivot->setChecked(vp->isPivotCenter());
+            btn_snap->setEnabled(!sim);
+
+            btn_mesh->setVisible(!sim && vp->canEditMesh());
+            btn_grid->setEnabled(!sim);    btn_grid->setChecked(vp->showGrid());
+            btn_markers->setEnabled(!sim); btn_markers->setChecked(vp->showMarkers());
+            btn_bounds->setEnabled(!sim);  btn_bounds->setChecked(vp->showBounds());
+            btn_cam_bounds->setEnabled(!sim);
+            cam_bounds_menu->clear();
+            auto* act_scene_bounds = cam_bounds_menu->addAction(tr("Scene Bounds"));
+            act_scene_bounds->setCheckable(true);
+            act_scene_bounds->setChecked(vp->showSceneBounds());
+            connect(act_scene_bounds, &QAction::triggered, this, [vp](bool on) {
+                vp->setShowSceneBounds(on);
+            });
+            auto* act_focus_areas = cam_bounds_menu->addAction(tr("Object Focus Areas (ShapeComponent)"));
+            act_focus_areas->setCheckable(true);
+            act_focus_areas->setChecked(vp->showObjectFocusAreas());
+            connect(act_focus_areas, &QAction::triggered, this, [vp](bool on) {
+                vp->setShowObjectFocusAreas(on);
+            });
+            btn_cube->setEnabled(!sim);    btn_cube->setChecked(vp->showViewCube());
+            btn_light->setChecked(vp->gameLighting());
+
+            snap_menu->clear();
+            auto* act_snap_t = snap_menu->addAction(tr("Snap Translation (%1)").arg(vp->snapGridStep(), 0, 'f', 0));
+            act_snap_t->setCheckable(true);
+            act_snap_t->setChecked(vp->snapTranslate());
+            connect(act_snap_t, &QAction::triggered, this, [vp](bool on) {
+                vp->setSnapTranslate(on, vp->snapGridStep());
+            });
+            auto* grid_sub = snap_menu->addMenu(tr("Grid Step"));
+            for (float s : {1.0f, 5.0f, 10.0f, 25.0f, 50.0f}) {
+                auto* a = grid_sub->addAction(QString::number(static_cast<int>(s)));
+                a->setCheckable(true);
+                a->setChecked(std::abs(vp->snapGridStep() - s) < 0.1f);
+                connect(a, &QAction::triggered, this, [vp, s]() { vp->setSnapTranslate(true, s); });
+            }
+            snap_menu->addSeparator();
+            auto* act_snap_r = snap_menu->addAction(tr("Snap Rotation (%1 deg)").arg(vp->snapDegrees(), 0, 'f', 0));
+            act_snap_r->setCheckable(true);
+            act_snap_r->setChecked(vp->snapRotation());
+            connect(act_snap_r, &QAction::triggered, this, [vp](bool on) {
+                vp->setSnapRotation(on, vp->snapDegrees());
+            });
+            auto* deg_sub = snap_menu->addMenu(tr("Rotation Step"));
+            for (float d : {5.0f, 15.0f, 30.0f, 45.0f, 90.0f}) {
+                auto* a = deg_sub->addAction(QString("%1 deg").arg(static_cast<int>(d)));
+                a->setCheckable(true);
+                a->setChecked(std::abs(vp->snapDegrees() - d) < 0.1f);
+                connect(a, &QAction::triggered, this, [vp, d]() { vp->setSnapRotation(true, d); });
+            }
+            snap_menu->addSeparator();
+            auto* axes_sub = snap_menu->addMenu(tr("Rotation Axes"));
+            const char* axNames[] = {"All Axes", "X Axis", "Y Axis", "Z Axis"};
+            for (int m = 0; m < 4; ++m) {
+                auto* a = axes_sub->addAction(tr(axNames[m]));
+                a->setCheckable(true);
+                a->setChecked(vp->rotationAxisMask() == m);
+                connect(a, &QAction::triggered, this, [vp, m]() { vp->setRotationAxisMask(m); });
+            }
+#else
+            m_viewport_toolbar->setVisible(false);
+#endif
+        };
+
+#if AEVORA_HAS_RECAVER
+        connect(btn_move,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setGizmoOp(0); });
+        connect(btn_rotate, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setGizmoOp(1); });
+        connect(btn_scale,  &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setGizmoOp(2); });
+        connect(btn_space,  &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setGizmoLocal(on); });
+        connect(btn_pivot,  &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setPivotCenter(on); });
+        connect(btn_play,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->play(); });
+        connect(btn_pause,  &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->pause(); });
+        connect(btn_stop,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->stop(); });
+        connect(btn_mesh,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->beginMeshEdit(); });
+        connect(btn_frame,  &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->frameScene(); });
+        connect(btn_grid,   &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowGrid(on); });
+        connect(btn_markers,&QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowMarkers(on); });
+        connect(btn_bounds, &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowBounds(on); });
+        connect(btn_cube,   &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowViewCube(on); });
+        connect(btn_light,  &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setGameLighting(on); });
+        connect(btn_mesh_move,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(0); });
+        connect(btn_mesh_insert, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(1); });
+        connect(btn_mesh_delete, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(2); });
+        connect(combo_gen, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, btn_caver_props](int idx) {
+            btn_caver_props->setVisible(idx == 1);
+            if (auto* vp = active_native_viewport()) vp->setMeshGenerator(idx);
+        });
+        connect(btn_caver_props, &QToolButton::clicked, this, [this]() {
+            auto* vp = active_native_viewport();
+            if (!vp) return;
+            int meshType = 1, seed = 1291618994;
+            float surfW = 200.f, noise = 0.f, hatH = 25.f, off1 = 5.f, off2 = 5.f;
+            if (!vp->caverGroundParams(meshType, surfW, seed, noise, hatH, off1, off2)) return;
+            QDialog dlg(this);
+            dlg.setWindowTitle(tr("Caver GroundMeshGenerator (Zenith)"));
+            auto* form = new QFormLayout(&dlg);
+            auto* typeCb = new QComboBox(&dlg);
+            typeCb->addItems({tr("Plain (0)"), tr("RoundedHat (1)")});
+            typeCb->setCurrentIndex(std::clamp(meshType, 0, 1));
+            auto* surfSp = new QDoubleSpinBox(&dlg); surfSp->setRange(1.0, 5000.0); surfSp->setValue(surfW);
+            auto* noiseSp = new QDoubleSpinBox(&dlg); noiseSp->setRange(0.0, 500.0); noiseSp->setValue(noise);
+            auto* hatSp = new QDoubleSpinBox(&dlg); hatSp->setRange(0.0, 1000.0); hatSp->setValue(hatH);
+            auto* off1Sp = new QDoubleSpinBox(&dlg); off1Sp->setRange(-500.0, 500.0); off1Sp->setValue(off1);
+            auto* off2Sp = new QDoubleSpinBox(&dlg); off2Sp->setRange(-500.0, 500.0); off2Sp->setValue(off2);
+            auto* seedSp = new QSpinBox(&dlg); seedSp->setRange(INT_MIN, INT_MAX); seedSp->setValue(seed);
+            auto* reseedBtn = new QPushButton(tr("Randomize Seed"), &dlg);
+            form->addRow(tr("Mesh Type"), typeCb);
+            form->addRow(tr("Surface Width"), surfSp);
+            form->addRow(tr("Horiz Noise"), noiseSp);
+            form->addRow(tr("Hat Height"), hatSp);
+            form->addRow(tr("Hat Offset 1"), off1Sp);
+            form->addRow(tr("Hat Offset 2"), off2Sp);
+            form->addRow(tr("Random Seed"), seedSp);
+            form->addRow(QString(), reseedBtn);
+            auto apply = [&]() {
+                vp->setCaverGroundParams(typeCb->currentIndex(),
+                    static_cast<float>(surfSp->value()), seedSp->value(),
+                    static_cast<float>(noiseSp->value()), static_cast<float>(hatSp->value()),
+                    static_cast<float>(off1Sp->value()), static_cast<float>(off2Sp->value()));
+            };
+            connect(typeCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int){ apply(); });
+            for (auto* sp : {surfSp, noiseSp, hatSp, off1Sp, off2Sp})
+                connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double){ apply(); });
+            connect(seedSp, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [&](int){ apply(); });
+            connect(reseedBtn, &QPushButton::clicked, &dlg, [&]() {
+                if (vp->randomizeCaverGroundSeed()) {
+                    int mt, sd; float sw, nz, hh, o1, o2;
+                    if (vp->caverGroundParams(mt, sw, sd, nz, hh, o1, o2)) seedSp->setValue(sd);
+                }
+            });
+            auto* bb = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+            connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+            form->addRow(bb);
+            dlg.exec();
+        });
+        connect(combo_snap, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+            const float snapSteps[] = {0.f, 1.f, 5.f, 10.f, 25.f};
+            if (auto* vp = active_native_viewport(); vp && idx >= 0 && idx < 5)
+                vp->setMeshSnap(snapSteps[idx]);
+        });
+        connect(btn_mesh_undo,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->undoMeshEdit(); });
+        connect(btn_mesh_redo,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->redoMeshEdit(); });
+        connect(btn_mesh_apply,  &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->applyMeshEdit(); });
+        connect(btn_mesh_cancel, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->cancelMeshEdit(); });
+#endif
+
+        m_viewport_toolbar->setVisible(false);
+        layout->addWidget(m_viewport_toolbar);
+
         m_3d_stack = new QStackedWidget(page_3d);
         m_3d_notice = new QLabel(page_3d);
         m_3d_notice->setAlignment(Qt::AlignCenter);
@@ -212,6 +660,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_3d_notice->setProperty("role", "workspaceNotice");
         m_3d_stack->addWidget(m_viewport_3d);   // StackView
         m_3d_stack->addWidget(m_3d_notice);     // StackNotice
+#if AEVORA_HAS_RECAVER
+        m_3d_stack->addWidget(m_recaver_model_viewport);
+#endif
         layout->addWidget(m_3d_stack, 1);
     }
     m_mode_tabs->addTab(page_3d, tr("Scene"));
@@ -644,9 +1095,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
     setup_dock_panels();
 
-    // The 3D viewport must give way when side docks are widened — never the
-    // inspector / preview column. Small minimums make Qt shrink the central
-    // widget first instead of squeezing the right rail.
+    // Keep enough space for the viewport toolbar when the side docks are resized.
     m_central->setMinimumSize(180, 120);
     m_mode_tabs->setMinimumSize(180, 120);
 
@@ -656,14 +1105,18 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
     QSettings settings;
     restoreGeometry(settings.value("ruby_gg/windowGeometry").toByteArray());
-    if (!restoreState(settings.value("ruby_gg/dockState").toByteArray()))
-        show_default_panels();
+    if (!restoreState(settings.value("ruby_gg/workspaceLayoutV3").toByteArray()))
+        reset_panel_layout();
 
     setAcceptDrops(true);
 
     // Connect model loading to inspector
     connect(m_viewport_3d, &ruby::viewport::Viewport3DWidget::modelLoaded,
             this, &RubyMainWindow::onModelLoaded);
+#if AEVORA_HAS_RECAVER
+    connect(m_recaver_model_viewport, &RecaverModelViewport::modelLoaded,
+            this, &RubyMainWindow::onModelLoaded);
+#endif
 
     // Debounced structured-edit sync (perf charter rule 1): gizmo commits and
     // inspector changes used to re-encode the whole scene + decode the FileRift
@@ -693,10 +1146,11 @@ RubyMainWindow::~RubyMainWindow() {
     save_project_session();
     QSettings settings;
     settings.setValue("ruby_gg/windowGeometry", saveGeometry());
-    settings.setValue("ruby_gg/dockState", m_focused_workspace_state.isEmpty() ? saveState() : m_focused_workspace_state);
+    settings.setValue("ruby_gg/workspaceLayoutV3", m_focused_workspace_state.isEmpty() ? saveState() : m_focused_workspace_state);
     if (m_recaver_process) disconnect(m_recaver_process, nullptr, this, nullptr);
     delete m_recaver_process;
 #if AEVORA_HAS_RECAVER
+    m_runtime_panel->setViewport(nullptr);
     for (auto& tab : m_native_scenes) {
         delete tab.inspector;
         delete tab.viewport;
@@ -846,6 +1300,11 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
             viewport->frameScene();
             return;
         }
+        if (m_recaver_model_viewport && m_3d_stack &&
+            m_3d_stack->currentWidget() == m_recaver_model_viewport) {
+            m_recaver_model_viewport->resetCamera();
+            return;
+        }
 #endif
         m_viewport_3d->reset_camera();
     });
@@ -894,15 +1353,45 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
             ruby::core::ProjectContext::instance().set_status("Failed to decode binary file.");
         }
     });
+    filerift_menu->addAction(tr("Format FileRift Source"), [this]() {
+        QString error;
+        if (!m_script_ide->format_filerift(error))
+            QMessageBox::warning(this, tr("FileRift formatting"), error);
+    });
+    filerift_menu->addAction(tr("View Raw Protobuf…"), [this]() {
+        try {
+            const auto source = m_script_ide->full_text().toStdString();
+            auto type = m_script_ide->current_filerift_type().toStdString();
+            if (type.empty())
+                type = ruby::filerift::DetectDocumentType(
+                    m_script_ide->current_file_path().toStdString(), source.substr(0, 2048));
+            if (type.empty())
+                throw std::runtime_error("Open a FileRift asset first.");
+            const auto bytes = ruby::filerift::EncodeDocument(source, type);
+            QDialog dialog(this);
+            dialog.setWindowTitle(tr("Raw Protobuf"));
+            dialog.resize(880, 600);
+            auto* layout = new QVBoxLayout(&dialog);
+            auto* view = new ruby::editor::ScriptIDEWidget(&dialog);
+            view->load_buffer(QString::fromStdString(ruby::filerift::RawProtobuf(bytes, type)), {}, {});
+            view->setReadOnly(true);
+            layout->addWidget(view);
+            dialog.exec();
+        } catch (const std::exception& e) {
+            QMessageBox::warning(this, tr("Raw Protobuf"), QString::fromUtf8(e.what()));
+        }
+    });
     filerift_menu->addAction("Export FileRift Markdown…", [this]() {
         if (m_active_doc < 0 || m_active_doc >= m_docs.size()) return;
         const auto path = m_docs[m_active_doc].path;
-        const auto type = filerift_type_for_path(path).toStdString();
+        auto type = ruby::filerift::DetectDocumentType(path.toStdString());
+        if (type.empty() && m_script_ide->current_file_path() == path)
+            type = m_script_ide->current_filerift_type().toStdString();
         try {
             std::string markup;
             if (m_script_ide->current_file_path() == path)
                 markup = m_script_ide->full_text().toStdString();
-            if (ruby::filerift::HasDocumentBanner(markup) && scene_has_user_text_edits(path)) {
+            if ((ruby::filerift::IsNativeDocument(markup, type) || ruby::filerift::HasLegacyBanner(markup)) && scene_has_user_text_edits(path)) {
                 ruby::filerift::EncodeDocument(markup, type);
             } else {
                 QByteArray bytes;
@@ -919,10 +1408,11 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
                 }
                 const auto raw = bytes.toStdString();
                 if (ruby::filerift::HasDocumentBanner(raw)) {
-                    if (!ruby::filerift::HasDocumentBanner(markup)) markup = raw;
+                    if (markup.empty() || m_script_ide->current_file_path() != path) markup = raw;
                     ruby::filerift::EncodeDocument(markup, type);
-                } else if (ruby::filerift::HasDocumentBanner(markup) &&
-                           m_script_ide->document()->isModified()) {
+                } else if (!markup.empty() && m_script_ide->current_file_path() == path &&
+                           (ruby::filerift::IsSourcePath(path.toStdString()) ||
+                            m_script_ide->document()->isModified())) {
                     ruby::filerift::EncodeDocument(markup, type);
                 } else {
                     if (type.empty())
@@ -935,7 +1425,7 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
             if (target.isEmpty()) return;
             if (QFileInfo(target).suffix().compare("md", Qt::CaseInsensitive) != 0) target += ".md";
             QSaveFile output(target);
-            const auto data = QByteArray::fromStdString(markup);
+            const auto data = QByteArray::fromStdString(ruby::filerift::MarkdownForSource(markup, type));
             if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.commit())
                 throw std::runtime_error(output.errorString().toStdString());
             set_status_indication(tr("Exported %1").arg(QFileInfo(target).fileName()), "#38bdf8", 4000);
@@ -952,9 +1442,11 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
             return;
         }
         const auto markup = m_script_ide->full_text().toStdString();
-        const auto type = ruby::filerift::DetectDocumentType({}, markup.substr(0, 2048));
+        auto type = m_script_ide->current_filerift_type().toStdString();
+        if (type.empty())
+            type = ruby::filerift::DetectDocumentType(path.toStdString(), markup.substr(0, 2048));
         if (type.empty()) {
-            set_status_indication(tr("Open a FileRift Markdown document to save it as binary."), "#f87171", 4000);
+            set_status_indication(tr("Open a typed FileRift document to save it as binary."), "#f87171", 4000);
             return;
         }
         try {
@@ -1008,11 +1500,10 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
 }
 
 void RubyMainWindow::setup_dock_panels() {
-    // Left: Asset Browser
-    m_asset_dock = new QDockWidget(tr("Assets"), this);
+    m_asset_dock = new QDockWidget(tr("Asset Browser"), this);
     m_asset_dock->setObjectName("AssetBrowserDock");
     m_asset_dock->setAccessibleName(tr("Asset Browser"));
-    m_asset_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
     m_asset_browser = new ruby::panels::AssetBrowserPanel(m_asset_dock);
     m_asset_dock->setWidget(m_asset_browser);
     addDockWidget(Qt::LeftDockWidgetArea, m_asset_dock);
@@ -1054,42 +1545,172 @@ void RubyMainWindow::setup_dock_panels() {
         if (m_asset_browser) m_asset_browser->refresh_now();
     });
 
-    // Right: Unified Explorer Dock (Objects Section + Properties Section separated by Splitter)
-    m_explorer_dock = new QDockWidget(tr("Scene and Properties"), this);
-    m_explorer_dock->setObjectName("ExplorerDock");
-    m_explorer_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_scene_dock = new QDockWidget(tr("Scene Outliner"), this);
+    m_scene_dock->setObjectName("SceneOutlinerDock");
+    m_scene_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_scene_hierarchy = new ruby::panels::SceneHierarchyPanel(m_scene_dock);
 
-    auto* explorer_container = new QWidget(m_explorer_dock);
-    auto* explorer_layout = new QVBoxLayout(explorer_container);
-    explorer_layout->setContentsMargins(0, 0, 0, 0);
-    explorer_layout->setSpacing(0);
-
-    auto* explorer_splitter = new QSplitter(Qt::Vertical, explorer_container);
-    explorer_splitter->setChildrenCollapsible(false);
-    explorer_splitter->setHandleWidth(5);
-    // Top section: Objects list (SceneHierarchyPanel)
-    m_scene_hierarchy = new ruby::panels::SceneHierarchyPanel(explorer_splitter);
-    explorer_splitter->addWidget(m_scene_hierarchy);
-
-    // Bottom section: Properties Inspector (InspectorPanel)
-    m_inspector = new ruby::panels::InspectorPanel(explorer_splitter);
-    explorer_splitter->addWidget(m_inspector);
-    explorer_splitter->setSizes({320, 480});
-
+    m_inspector_dock = new QDockWidget(tr("Inspector"), this);
+    m_inspector_dock->setObjectName("SceneInspectorDock");
+    m_inspector_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_inspector = new ruby::panels::InspectorPanel(m_inspector_dock);
 #if AEVORA_HAS_RECAVER
-    m_explorer_stack = new QStackedWidget(explorer_container);
-    m_explorer_stack->addWidget(explorer_splitter);
-    explorer_layout->addWidget(m_explorer_stack);
+    m_outliner_stack = new QStackedWidget(m_scene_dock);
+    m_outliner_stack->addWidget(m_scene_hierarchy);
+    m_scene_dock->setWidget(m_outliner_stack);
+
+    m_inspector_stack = new QStackedWidget(m_inspector_dock);
+    m_inspector_stack->addWidget(m_inspector);
+
+    // ── Contextual Terrain Outline Inspector (Option 1) ───────────────────────
+    m_terrain_inspector = new QWidget(m_inspector_stack);
+    auto* ti_layout = new QVBoxLayout(m_terrain_inspector);
+    ti_layout->setContentsMargins(10, 10, 10, 10);
+    ti_layout->setSpacing(10);
+
+    auto* ti_header = new QLabel(tr("Terrain Outline"), m_terrain_inspector);
+    ti_header->setStyleSheet("font-size: 13px; font-weight: 700; color: #F1F5F9;");
+    auto* ti_sub = new QLabel(tr("Drag vertices in the viewport or edit coordinates below."), m_terrain_inspector);
+    ti_sub->setWordWrap(true);
+    ti_sub->setStyleSheet("font-size: 11px; color: #94A3B8;");
+    ti_layout->addWidget(ti_header);
+    ti_layout->addWidget(ti_sub);
+
+    auto* ti_card = new QFrame(m_terrain_inspector);
+    ti_card->setStyleSheet(
+        "QFrame { background: #141926; border: 1px solid #232B3E; border-radius: 6px; }"
+        "QLabel { border: none; background: transparent; color: #94A3B8; font-size: 11px; }"
+        "QDoubleSpinBox { background: #0E121B; border: 1px solid #283248; border-radius: 4px; "
+        "  padding: 3px 6px; color: #E2E8F0; font-size: 12px; }"
+        "QDoubleSpinBox:disabled { color: #475569; }"
+    );
+    auto* card_lay = new QVBoxLayout(ti_card);
+    card_lay->setContentsMargins(10, 10, 10, 10);
+    card_lay->setSpacing(8);
+
+    auto* ti_vert_title = new QLabel(tr("Selected Vertex"), ti_card);
+    ti_vert_title->setStyleSheet("color: #38BDF8; font-weight: 600; font-size: 12px;");
+    card_lay->addWidget(ti_vert_title);
+
+    auto make_spin = [&](const QString& prefix) {
+        auto* sb = new QDoubleSpinBox(ti_card);
+        sb->setRange(-100000.0, 100000.0);
+        sb->setDecimals(3);
+        sb->setSingleStep(1.0);
+        sb->setPrefix(prefix);
+        return sb;
+    };
+    auto* spin_x = make_spin("X  ");
+    auto* spin_y = make_spin("Y  ");
+    auto* spin_fz = make_spin("Front Z  ");
+    auto* spin_bz = make_spin("Back Z  ");
+
+    auto* grid = new QGridLayout();
+    grid->setSpacing(6);
+    grid->addWidget(spin_x, 0, 0);
+    grid->addWidget(spin_y, 0, 1);
+    grid->addWidget(spin_fz, 1, 0);
+    grid->addWidget(spin_bz, 1, 1);
+    card_lay->addLayout(grid);
+    ti_layout->addWidget(ti_card);
+
+    auto* ti_list_lbl = new QLabel(tr("Vertices"), m_terrain_inspector);
+    ti_list_lbl->setStyleSheet("font-size: 11px; font-weight: 600; color: #CBD5E1;");
+    ti_layout->addWidget(ti_list_lbl);
+
+    auto* ti_list = new QListWidget(m_terrain_inspector);
+    ti_list->setStyleSheet(
+        "QListWidget { background: #10141F; border: 1px solid #232B3E; border-radius: 6px; padding: 4px; }"
+        "QListWidget::item { padding: 5px 8px; border-radius: 4px; color: #CBD5E1; font-size: 12px; }"
+        "QListWidget::item:selected { background: rgba(56, 189, 248, 0.18); color: #F8FAFC; }"
+    );
+    ti_layout->addWidget(ti_list, 1);
+
+    auto apply_spin = [=]() {
+        auto* vp = active_native_viewport();
+        if (!vp || !vp->isEditingMesh()) return;
+        const int idx = vp->selectedMeshVertex();
+        if (idx < 0) return;
+        vp->setMeshVertexCoords(idx,
+            static_cast<float>(spin_x->value()),
+            static_cast<float>(spin_y->value()),
+            static_cast<float>(spin_fz->value()),
+            static_cast<float>(spin_bz->value()));
+    };
+    connect(spin_x,  QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [=](double) { apply_spin(); });
+    connect(spin_y,  QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [=](double) { apply_spin(); });
+    connect(spin_fz, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [=](double) { apply_spin(); });
+    connect(spin_bz, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [=](double) { apply_spin(); });
+    connect(ti_list, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (auto* vp = active_native_viewport(); vp && vp->isEditingMesh() && row >= 0)
+            vp->selectMeshVertex(row);
+    });
+
+    m_sync_terrain_inspector = [=]() {
+        auto* vp = active_native_viewport();
+        if (!vp || !vp->isEditingMesh()) return;
+        const int count = vp->meshVertexCount();
+        const int sel = vp->selectedMeshVertex();
+        const int gen = vp->meshGenerator();
+        ti_header->setText(tr("Terrain Outline (%1 vertices)").arg(count));
+        {
+            const QSignalBlocker bList(ti_list);
+            ti_list->clear();
+            for (int i = 0; i < count; ++i) {
+                float vx = 0, vy = 0, vfz = 0, vbz = 0;
+                vp->meshVertexCoords(i, vx, vy, vfz, vbz);
+                ti_list->addItem(QString("#%1   (%2, %3)")
+                    .arg(i + 1)
+                    .arg(vx, 0, 'f', 2)
+                    .arg(vy, 0, 'f', 2));
+            }
+            if (sel >= 0 && sel < count) ti_list->setCurrentRow(sel);
+        }
+        float x = 0, y = 0, fz = 0, bz = 0;
+        const bool hasSel = sel >= 0 && vp->meshVertexCoords(sel, x, y, fz, bz);
+        ti_vert_title->setText(hasSel ? tr("Vertex #%1").arg(sel + 1) : tr("No vertex selected"));
+        const QSignalBlocker bx(spin_x), by(spin_y), bf(spin_fz), bb(spin_bz);
+        spin_x->setEnabled(hasSel);
+        spin_y->setEnabled(hasSel);
+        spin_fz->setEnabled(hasSel && gen != 0);
+        spin_bz->setEnabled(hasSel && gen != 0);
+        if (hasSel) {
+            spin_x->setValue(x);
+            spin_y->setValue(y);
+            spin_fz->setValue(fz);
+            spin_bz->setValue(bz);
+        }
+    };
+
+    m_inspector_stack->addWidget(m_terrain_inspector);
+    m_inspector_dock->setWidget(m_inspector_stack);
+
+    m_world_mesh_dock = new QDockWidget(tr("WorldMesh"), this);
+    m_world_mesh_dock->setObjectName("WorldMeshDock");
+    m_world_mesh_stack = new QStackedWidget(m_world_mesh_dock);
+    auto* meshHint = new QLabel(tr("Open a scene and select a WorldMesh or Ground Mesh object."), m_world_mesh_stack);
+    meshHint->setAlignment(Qt::AlignCenter);
+    meshHint->setWordWrap(true);
+    m_world_mesh_stack->addWidget(meshHint);
+    m_world_mesh_dock->setWidget(m_world_mesh_stack);
+    addDockWidget(Qt::RightDockWidgetArea, m_world_mesh_dock);
+
+    m_runtime_dock = new QDockWidget(tr("Runtime"), this);
+    m_runtime_dock->setObjectName("RecaverRuntimeDock");
+    m_runtime_panel = new RecaverRuntimePanel(m_runtime_dock);
+    m_runtime_dock->setWidget(m_runtime_panel);
+    addDockWidget(Qt::RightDockWidgetArea, m_runtime_dock);
 #else
-    explorer_layout->addWidget(explorer_splitter);
+    m_scene_dock->setWidget(m_scene_hierarchy);
+    m_inspector_dock->setWidget(m_inspector);
 #endif
-    m_explorer_dock->setWidget(explorer_container);
-
-    addDockWidget(Qt::RightDockWidgetArea, m_explorer_dock);
-
-    // Aliases so legacy dock references and shortcut handlers continue to work smoothly
-    m_scene_dock = m_explorer_dock;
-    m_inspector_dock = m_explorer_dock;
+    addDockWidget(Qt::LeftDockWidgetArea, m_scene_dock);
+    tabifyDockWidget(m_asset_dock, m_scene_dock);
+    addDockWidget(Qt::RightDockWidgetArea, m_inspector_dock);
+#if AEVORA_HAS_RECAVER
+    tabifyDockWidget(m_inspector_dock, m_world_mesh_dock);
+    tabifyDockWidget(m_inspector_dock, m_runtime_dock);
+#endif
 
     // Remove random useless right sidebar (Lighting dock is removed; lighting panel kept headless for defaults)
     m_lighting_dock = nullptr;
@@ -1106,6 +1727,19 @@ void RubyMainWindow::setup_dock_panels() {
     m_animation_dock->setWidget(m_animation_controls);
     addDockWidget(Qt::BottomDockWidgetArea, m_animation_dock);
     m_animation_dock->setVisible(false);
+#if AEVORA_HAS_RECAVER
+    connect(m_animation_controls, &ruby::panels::AnimationControlBar::frameChanged,
+            m_recaver_model_viewport, &RecaverModelViewport::setFrame);
+    connect(m_animation_controls, &ruby::panels::AnimationControlBar::clipChanged,
+            this, [this](int clip_idx) {
+                if (m_recaver_model_viewport) {
+                    m_recaver_model_viewport->setAnimationClip(clip_idx);
+                    if (m_animation_controls) {
+                        m_animation_controls->set_frame_count(m_recaver_model_viewport->frameCount());
+                    }
+                }
+            });
+#else
     connect(m_animation_controls, &ruby::panels::AnimationControlBar::frameChanged,
             m_viewport_3d, &ruby::viewport::Viewport3DWidget::set_frame);
     connect(m_animation_controls, &ruby::panels::AnimationControlBar::clipChanged,
@@ -1117,11 +1751,12 @@ void RubyMainWindow::setup_dock_panels() {
                     }
                 }
             });
+#endif
 
-    // Template Palette on Left Dock Area (tabified with Asset Browser)
+    // Templates share the asset browser dock area.
     m_template_palette_dock = new QDockWidget(tr("Templates"), this);
     m_template_palette_dock->setObjectName("TemplatePaletteDock");
-    m_template_palette_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
     m_template_palette = new ruby::panels::TemplatePalettePanel(m_template_palette_dock);
     m_template_palette_dock->setWidget(m_template_palette);
     addDockWidget(Qt::LeftDockWidgetArea, m_template_palette_dock);
@@ -1144,8 +1779,8 @@ void RubyMainWindow::setup_dock_panels() {
     m_template_inspector = new ruby::panels::TemplateInspectorPanel(m_template_inspector_dock);
     m_template_inspector_dock->setWidget(m_template_inspector);
     addDockWidget(Qt::RightDockWidgetArea, m_template_inspector_dock);
-    tabifyDockWidget(m_explorer_dock, m_template_inspector_dock);
-    m_explorer_dock->raise();
+    tabifyDockWidget(m_inspector_dock, m_template_inspector_dock);
+    m_inspector_dock->raise();
     connect(m_template_inspector, &ruby::panels::TemplateInspectorPanel::templateChanged,
             this, &RubyMainWindow::on_template_changed);
     connect(m_template_inspector, &ruby::panels::TemplateInspectorPanel::materializeRequested,
@@ -1290,9 +1925,9 @@ void RubyMainWindow::setup_dock_panels() {
                     !m_viewport_3d->selected_objects().count(index)) {
                     m_viewport_3d->set_selected_object(index);
                 }
-                if (index >= 0 && m_explorer_dock) {
-                    m_explorer_dock->setVisible(true);
-                    m_explorer_dock->raise();
+                if (index >= 0 && m_inspector_dock && m_focused_workspace_state.isEmpty()) {
+                    m_inspector_dock->setVisible(true);
+                    m_inspector_dock->raise();
                 }
                 if (m_viewport_3d->selected_objects().size() <= 1) {
                     m_scene_hierarchy->select_object(index);
@@ -1729,7 +2364,7 @@ void RubyMainWindow::setup_dock_panels() {
             });
 
     // Bottom: Terminal / Console (VS Code style).
-    m_console_dock = new QDockWidget(tr("Output"), this);
+    m_console_dock = new QDockWidget(tr("Terminal"), this);
     m_console_dock->setObjectName("ConsoleDock");
     m_console_dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
     m_console = new ruby::panels::ConsolePanel(m_console_dock);
@@ -1738,6 +2373,32 @@ void RubyMainWindow::setup_dock_panels() {
     tabifyDockWidget(m_animation_dock, m_console_dock);
     connect(m_console, &ruby::panels::ConsolePanel::openFileRequested,
             this, [this](const QString& path) { open_document(path); });
+    connect(m_console, &ruby::panels::ConsolePanel::viewportLuaRequested, this, [this](const QString& code) {
+#if AEVORA_HAS_RECAVER
+        if (auto* viewport = active_native_viewport()) {
+            QString output;
+            const bool ok = viewport->evaluateSimulationLua(code, output);
+            m_console->appendLuaResult(false, ok, output);
+            return;
+        }
+#endif
+        m_console->appendLuaResult(false, false, tr("Open and play a native scene first."));
+    });
+    connect(m_console, &ruby::panels::ConsolePanel::gameLuaRequested, this, [this](const QString& code) {
+        if (!m_game_console_ready || !m_recaver_process || m_recaver_process->state() != QProcess::Running) {
+            m_console->appendLuaResult(true, false, tr("The launched game's Lua console is unavailable."));
+            return;
+        }
+        if (m_game_command_pending) {
+            m_console->appendLuaResult(true, false, tr("Wait for the running SwLua command."));
+            return;
+        }
+        m_game_command_pending = true;
+        if (m_recaver_process->write("@ruby-lua:" + code.toUtf8().toHex() + '\n') < 0) {
+            m_game_command_pending = false;
+            m_console->appendLuaResult(true, false, m_recaver_process->errorString());
+        }
+    });
     connect(&ruby::core::ProjectContext::instance(), &ruby::core::ProjectContext::statusMessage,
             this, [this](const QString& msg, int ms) {
                 if (m_console) m_console->append_line(msg);
@@ -1823,7 +2484,8 @@ void RubyMainWindow::setup_dock_panels() {
                                             m_scene_dock, m_template_palette_dock,
                                             m_template_inspector_dock,
                                             m_console_dock,
-                                            m_history_dock, m_scmap_inspector_dock };
+                                            m_history_dock, m_scmap_inspector_dock,
+                                            m_world_mesh_dock, m_runtime_dock };
     for (QDockWidget* d : all_docks) {
         if (!d) continue;
         d->setFeatures(QDockWidget::DockWidgetMovable |
@@ -1831,6 +2493,7 @@ void RubyMainWindow::setup_dock_panels() {
                        QDockWidget::DockWidgetClosable);
         d->setMinimumSize(220, 140);   // keep floated panels usable
     }
+    m_scene_dock->setMinimumWidth(185);
 
     // Wayland: Qt moves floating docks via QWidget::move(), which compositors
     // ignore for toplevel windows, so a floated panel's title bar cannot be
@@ -1930,10 +2593,11 @@ void RubyMainWindow::build_panels_menu(QMenu* view_menu) {
 }
 
 void RubyMainWindow::reset_panel_layout() {
-    const QList<QDockWidget*> all = { m_asset_dock, m_explorer_dock,
+    const QList<QDockWidget*> all = { m_asset_dock, m_scene_dock, m_inspector_dock,
                                       m_animation_dock, m_template_palette_dock,
-                                      m_template_inspector_dock, m_console_dock, m_history_dock, m_lighting_dock,
-                                      m_scmap_inspector_dock };
+                                      m_template_inspector_dock, m_console_dock, m_history_dock,
+                                      m_lighting_dock, m_scmap_inspector_dock, m_world_mesh_dock,
+                                      m_runtime_dock };
     // Tear down whatever the user did (closed, moved, tabified or floated).
     for (QDockWidget* d : all) {
         if (!d) continue;
@@ -1942,17 +2606,23 @@ void RubyMainWindow::reset_panel_layout() {
     }
 
     addDockWidget(Qt::LeftDockWidgetArea, m_asset_dock);
+    addDockWidget(Qt::LeftDockWidgetArea, m_scene_dock);
     addDockWidget(Qt::LeftDockWidgetArea, m_template_palette_dock);
+    tabifyDockWidget(m_asset_dock, m_scene_dock);
     tabifyDockWidget(m_asset_dock, m_template_palette_dock);
-
-    addDockWidget(Qt::RightDockWidgetArea, m_explorer_dock);
+    addDockWidget(Qt::RightDockWidgetArea, m_inspector_dock);
+    for (auto* dock : {m_world_mesh_dock, m_runtime_dock}) {
+        if (!dock) continue;
+        addDockWidget(Qt::RightDockWidgetArea, dock);
+        tabifyDockWidget(m_inspector_dock, dock);
+    }
     if (m_template_inspector_dock) {
         addDockWidget(Qt::RightDockWidgetArea, m_template_inspector_dock);
-        tabifyDockWidget(m_explorer_dock, m_template_inspector_dock);
+        tabifyDockWidget(m_inspector_dock, m_template_inspector_dock);
     }
 
     addDockWidget(Qt::RightDockWidgetArea, m_scmap_inspector_dock);
-    tabifyDockWidget(m_explorer_dock, m_scmap_inspector_dock);
+    tabifyDockWidget(m_inspector_dock, m_scmap_inspector_dock);
 
     addDockWidget(Qt::BottomDockWidgetArea, m_console_dock);
     addDockWidget(Qt::BottomDockWidgetArea, m_animation_dock);
@@ -1969,14 +2639,25 @@ void RubyMainWindow::reset_panel_layout() {
 
 void RubyMainWindow::show_default_panels() {
     for (auto* dock : {m_template_palette_dock, m_template_inspector_dock, m_scmap_inspector_dock,
-                       m_animation_dock, m_console_dock, m_history_dock, m_lighting_dock}) {
+                       m_animation_dock, m_history_dock, m_lighting_dock,
+                       m_world_mesh_dock, m_runtime_dock}) {
         if (dock) dock->hide();
     }
     m_asset_dock->show();
-    m_explorer_dock->show();
+    m_scene_dock->show();
+    m_inspector_dock->show();
+    m_console_dock->show();
     m_asset_dock->raise();
-    m_explorer_dock->raise();
-    resizeDocks({m_asset_dock, m_explorer_dock}, {220, 260}, Qt::Horizontal);
+    m_inspector_dock->raise();
+    m_console_dock->raise();
+    // QMainWindow lays out newly restored docks at the first visible size.
+    // Applying the defaults after that pass keeps the outliner narrow.
+    QTimer::singleShot(0, this, [this] {
+        if (!m_focused_workspace_state.isEmpty()) return;
+        resizeDocks({m_asset_dock}, {245}, Qt::Horizontal);
+        resizeDocks({m_inspector_dock}, {390}, Qt::Horizontal);
+        resizeDocks({m_console_dock}, {215}, Qt::Vertical);
+    });
 }
 
 void RubyMainWindow::onNewProject() {
@@ -2695,6 +3376,102 @@ void RubyMainWindow::onAddModelCollision() {
         set_status_indication(tr("Select an editable model with static geometry."), "#F59E0B", 5000);
         return;
     }
+
+    if (viewport->sceneType() == 0) {
+        while (true) {
+            QMessageBox prompt(this);
+            prompt.setWindowTitle(tr("Enable Jolt Physics?"));
+            prompt.setIcon(QMessageBox::Question);
+            prompt.setText(tr(
+                "This scene uses Caver's Lightweight Physics Engine, which doesn't support "
+                "advanced collision auto-generation or advanced physics components.\n\n"
+                "Do you want to use Jolt physics in this scene?"));
+            auto* yesBtn = prompt.addButton(QMessageBox::Yes);
+            auto* noBtn = prompt.addButton(QMessageBox::No);
+            auto* infoBtn = prompt.addButton(tr("i  More Info"), QMessageBox::HelpRole);
+            prompt.setDefaultButton(yesBtn);
+            prompt.exec();
+
+            if (prompt.clickedButton() == infoBtn) {
+                QMessageBox::information(
+                    this,
+                    tr("About Caver Physics & Scene Types"),
+                    tr("<b>SceneOrg (Vanilla)</b><br>"
+                       "Uses TouchFoo's original lightweight 2D/2.5D collision engine. "
+                       "Static <code>_co</code> mesh collision and 3D Jolt bodies are disabled.<br><br>"
+                       "<b>Scene25D (Jolt 2.5D)</b><br>"
+                       "Enables full Jolt Physics (<code>_co</code> mesh collision, raycasts, Body3D) "
+                       "while keeping the classic 2.5D Swordigo camera and controls.<br><br>"
+                       "<b>Scene3D (Full 3D)</b><br>"
+                       "Enables full Jolt Physics plus 3D orbit/follow camera, 3D hero controls, "
+                       "3D sky, and <code>_3d</code> template resolution."));
+                continue;
+            }
+            if (prompt.clickedButton() != yesBtn) {
+                Q_UNUSED(noBtn);
+                return;
+            }
+            break;
+        }
+
+        QDialog typeDialog(this);
+        typeDialog.setWindowTitle(tr("Choose Scene Type"));
+        typeDialog.setMinimumWidth(440);
+        auto* layout = new QVBoxLayout(&typeDialog);
+        auto* header = new QLabel(tr("What type of SceneType shall we use?"), &typeDialog);
+        header->setStyleSheet("font-weight: 600; font-size: 13px;");
+        layout->addWidget(header);
+
+        auto* radio25D = new QRadioButton(tr("Scene25D — Jolt Physics + Classic 2.5D Session"), &typeDialog);
+        auto* desc25D = new QLabel(
+            tr("Uses all Jolt physics and _co collision features while keeping TouchFoo's "
+               "classic 2.5D camera, controls, and gameplay feel."), &typeDialog);
+        desc25D->setWordWrap(true);
+        desc25D->setStyleSheet("color: #94A3B8; margin-left: 22px; margin-bottom: 6px;");
+
+        auto* radio3D = new QRadioButton(tr("Scene3D — Full 3D Session"), &typeDialog);
+        auto* desc3D = new QLabel(
+            tr("Enables full Jolt physics along with 3D orbit/follow camera, "
+               "3D hero movement/controls, and 3D sky rendering."), &typeDialog);
+        desc3D->setWordWrap(true);
+        desc3D->setStyleSheet("color: #94A3B8; margin-left: 22px; margin-bottom: 8px;");
+
+        radio25D->setChecked(true);
+        layout->addWidget(radio25D);
+        layout->addWidget(desc25D);
+        layout->addWidget(radio3D);
+        layout->addWidget(desc3D);
+
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &typeDialog);
+        connect(buttons, &QDialogButtonBox::accepted, &typeDialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &typeDialog, &QDialog::reject);
+        layout->addWidget(buttons);
+
+        if (typeDialog.exec() != QDialog::Accepted)
+            return;
+
+        const int chosenType = radio3D->isChecked() ? 2 : 1;
+        const QString scenePath = m_active_doc >= 0 && m_active_doc < m_docs.size()
+            ? m_docs[m_active_doc].path : QString();
+        if (!scenePath.isEmpty() && m_dirty_scripts.contains(scenePath)) {
+            const auto saveChoice = QMessageBox::question(
+                this,
+                tr("Hot Save & Reload Scene"),
+                tr("Scene will be hot saved. Shall we save your changes and reload the scene?"),
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::Yes);
+            if (saveChoice != QMessageBox::Yes)
+                return;
+        }
+
+        if (!viewport->setSceneType(chosenType)) {
+            set_status_indication(tr("Could not update SceneType on this scene."), "#EF4444", 5000);
+            return;
+        }
+        if (!scenePath.isEmpty())
+            save_native_scene(scenePath);
+    }
+
     if (!viewport->addModelCollision(index)) {
         set_status_indication(tr("Could not copy the template or create its Jolt collision."), "#EF4444", 5000);
         return;
@@ -2724,14 +3501,29 @@ void RubyMainWindow::open_native_scene(const QString& path) {
         connect(editSceneSource, &QAction::triggered, this, [this] {
             m_mode_tabs->setCurrentIndex(TabIDE);
         });
+        auto* editLibrary = new QAction(tr("Open Owning Library"), viewport);
+        connect(editLibrary, &QAction::triggered, this, [this, viewport] {
+            const auto object = viewport->inspectObject(viewport->selectedObjectIndex());
+            if (!object || object->templateSourcePath.isEmpty()) return;
+            open_document(object->templateSourcePath);
+            m_mode_tabs->setCurrentIndex(TabIDE);
+        });
         auto* inspector = new RecaverInspector(viewport, {m_add_object_act, m_add_model_act, browseTemplates},
-                                               editSceneSource, m_add_model_collision_act, m_explorer_stack);
+                                               editSceneSource, editLibrary, m_add_model_collision_act,
+                                               [this, viewport] {
+                                                   return active_native_viewport() == viewport && native_scene_editable();
+                                               }, m_inspector_stack, resources);
         m_3d_stack->addWidget(viewport);
-        m_explorer_stack->addWidget(inspector);
+        m_inspector_stack->addWidget(inspector);
+        m_outliner_stack->addWidget(inspector->outliner());
+        m_world_mesh_stack->addWidget(inspector->worldMesh());
         tab = m_native_scenes.insert(path, {std::move(resources), viewport, inspector, {}});
         connect(viewport, &RecaverViewport::errorOccurred, this, [this](const QString& message) {
             set_status_indication(message, "#EF4444", 6000);
             if (m_console) m_console->append_line(message, "error");
+        });
+        connect(viewport, &RecaverViewport::stateChanged, this, [this, viewport] {
+            if (active_native_viewport() == viewport) m_console->setViewportLuaReady(viewport->isSimulating());
         });
         connect(viewport, &RecaverViewport::sceneModified, this, [this, path]() {
             auto scene = m_native_scenes.find(path);
@@ -2757,7 +3549,22 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             if (active_native_viewport() == viewport) show_native_object_menu(index, position);
         });
         connect(viewport, &RecaverViewport::stateChanged, this, [this, viewport] {
-            if (active_native_viewport() == viewport) refresh_native_template_palette();
+            if (active_native_viewport() == viewport) {
+                refresh_native_template_palette();
+                if (m_sync_viewport_toolbar) m_sync_viewport_toolbar();
+            }
+        });
+        connect(viewport, &RecaverViewport::objectSelectionChanged, this, [this, viewport](int) {
+            if (active_native_viewport() == viewport && m_sync_viewport_toolbar)
+                m_sync_viewport_toolbar();
+        });
+        connect(viewport, &RecaverViewport::gameLightingChanged, this, [this, viewport](bool) {
+            if (active_native_viewport() == viewport && m_sync_viewport_toolbar)
+                m_sync_viewport_toolbar();
+        });
+        connect(viewport, &RecaverViewport::meshEditChanged, this, [this, viewport] {
+            if (active_native_viewport() == viewport && m_sync_viewport_toolbar)
+                m_sync_viewport_toolbar();
         });
         viewport->openScene(path, tab->resources->directory());
     }
@@ -2844,32 +3651,74 @@ void RubyMainWindow::start_game(const QString& scenePath) {
     }
     if (!m_recaver_process) {
         m_recaver_process = new QProcess(this);
-        m_recaver_process->setProcessChannelMode(QProcess::MergedChannels);
-        connect(m_recaver_process, &QProcess::readyReadStandardOutput, this, [this]() {
-            const QString output = QString::fromUtf8(m_recaver_process->readAllStandardOutput());
-            if (m_console)
-                for (const auto& line : output.split('\n', Qt::SkipEmptyParts))
-                    m_console->append_line("[ReCaver] " + line, "info");
+        connect(m_recaver_process, &QProcess::readyReadStandardOutput, this, &RubyMainWindow::read_game_console);
+        connect(m_recaver_process, &QProcess::readyReadStandardError, this, [this] {
+            const auto output = QString::fromUtf8(m_recaver_process->readAllStandardError()).trimmed();
+            if (!output.isEmpty()) m_console->append_line("[ReCaver] " + output);
         });
         connect(m_recaver_process, &QProcess::started, this, [this]() {
             m_title_bar->set_running_state(true);
             set_status_indication(tr("Game launched."), "#22C55E", 3000);
+            const auto pid = m_recaver_process->processId();
+            QTimer::singleShot(5000, this, [this, pid] {
+                if (m_recaver_process->processId() == pid && !m_game_console_ready)
+                    m_console->setGameLuaStatus(tr("SwLua unavailable in this build"), false);
+            });
         });
         connect(m_recaver_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) {
                 set_status_indication(m_recaver_process->errorString(), "#EF4444", 5000);
                 m_title_bar->set_running_state(false);
                 m_launch_resources.reset();
+                m_console->setGameLuaStatus(tr("Game could not start"), false);
             }
         });
         connect(m_recaver_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus) {
+            read_game_console();
+            if (m_game_command_pending) m_console->appendLuaResult(true, false, tr("Game exited before replying."));
+            m_game_console_ready = false;
+            m_game_command_pending = false;
+            m_console->setGameLuaStatus(tr("Game stopped"), false);
             m_title_bar->set_running_state(false);
             m_launch_resources.reset();
             set_status_indication(tr("Game exited with code %1.").arg(code), "#8B949E", 4000);
         });
     }
+    m_game_console_buffer.clear();
+    m_game_console_ready = false;
+    m_game_command_pending = false;
+    m_console->setGameLuaStatus(tr("Connecting to game"), false);
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("RECAVER_STUDIO_CONSOLE"), QStringLiteral("1"));
+    m_recaver_process->setProcessEnvironment(environment);
     m_recaver_process->setWorkingDirectory(QFileInfo(executable).absolutePath());
     m_recaver_process->start(executable, args);
+}
+
+void RubyMainWindow::read_game_console() {
+    constexpr auto prefix = "@ruby-lua:";
+    m_game_console_buffer += m_recaver_process->readAllStandardOutput();
+    qsizetype start = 0;
+    for (qsizetype end; (end = m_game_console_buffer.indexOf('\n', start)) >= 0; start = end + 1) {
+        auto line = m_game_console_buffer.mid(start, end - start).trimmed();
+        if (line.isEmpty()) continue;
+        if (line == QByteArray(prefix) + "ready") {
+            m_game_console_ready = true;
+            m_console->setGameLuaStatus(tr("Game connected"), true);
+        } else if (line.startsWith(prefix) && m_game_command_pending) {
+            line.remove(0, static_cast<qsizetype>(strlen(prefix)));
+            const bool ok = line.startsWith("ok:");
+            const bool fail = line.startsWith("error:");
+            if (ok || fail) {
+                m_game_command_pending = false;
+                m_console->appendLuaResult(true, ok, QString::fromUtf8(QByteArray::fromHex(line.mid(ok ? 3 : 6))));
+            }
+        } else {
+            m_console->append_line("[ReCaver] " + QString::fromUtf8(line));
+        }
+    }
+    if (start) m_game_console_buffer.remove(0, start);
+    if (m_game_console_buffer.size() > 256 * 1024) m_game_console_buffer.clear();
 }
 
 void RubyMainWindow::onStopReCaver() {
@@ -3906,7 +4755,7 @@ void RubyMainWindow::sync_scene_text_buffer(const QString& path, bool from_disk)
                 QByteArray::fromRawData(binary.data(), static_cast<int>(binary.size())),
                 QCryptographicHash::Sha256).toHex();
 #if AEVORA_HAS_RECAVER
-            cache_file = cache_dir + "filerift/schema-" + QString::fromLatin1(hash) + ".txt";
+            cache_file = cache_dir + "filerift/source-v2-" + QString::fromLatin1(hash) + ".txt";
 #else
             cache_file = cache_dir + "filerift/" + QString::fromLatin1(hash) + ".txt";
 #endif
@@ -4459,16 +5308,24 @@ void RubyMainWindow::sync_views() {
     refresh_native_template_palette();
     const auto tab = m_active_doc >= 0 && m_active_doc < m_docs.size()
         ? m_native_scenes.constFind(m_docs[m_active_doc].path) : m_native_scenes.cend();
-    if (active_kind == "scene" && tab != m_native_scenes.cend()) {
+    const bool nativeScene = active_kind == "scene" && tab != m_native_scenes.cend();
+    if (nativeScene)
         m_3d_stack->setCurrentWidget(tab->viewport);
-        if (m_mode_tabs->currentIndex() == Tab3D)
-            m_explorer_stack->setCurrentWidget(tab->inspector);
-        else
-            m_explorer_stack->setCurrentIndex(0);
+    else if (active_kind == "model" || active_kind == "texture")
+        m_3d_stack->setCurrentWidget(m_recaver_model_viewport);
+    else
+        m_3d_stack->setCurrentIndex(StackNotice);
+    if (nativeScene && m_mode_tabs->currentIndex() == Tab3D) {
+        m_inspector_stack->setCurrentWidget(tab->inspector);
+        m_outliner_stack->setCurrentWidget(tab->inspector->outliner());
+        m_world_mesh_stack->setCurrentWidget(tab->inspector->worldMesh());
     } else {
-        m_explorer_stack->setCurrentIndex(0);
-        m_3d_stack->setCurrentIndex(active_kind == "model" || active_kind == "texture" ? StackView : StackNotice);
+        m_inspector_stack->setCurrentIndex(0);
+        m_outliner_stack->setCurrentIndex(0);
+        m_world_mesh_stack->setCurrentIndex(0);
     }
+    m_runtime_panel->setViewport(nativeScene ? tab->viewport : nullptr);
+    m_console->setViewportLuaReady(nativeScene && tab->viewport->isSimulating());
 #else
     m_3d_stack->setCurrentIndex(caps.viewport ? StackView : StackNotice);
 #endif
@@ -4477,6 +5334,7 @@ void RubyMainWindow::sync_views() {
     m_audio_stack->setCurrentIndex(caps.audio ? StackView : StackNotice);
 
     if (!AEVORA_HAS_RECAVER || active_kind != "scene") m_3d_notice->setText(notice_for(active_kind, 0));
+    if (m_sync_viewport_toolbar) m_sync_viewport_toolbar();
     m_ide_notice->setText(notice_for(active_kind, 1));
     m_tex_notice->setText(notice_for(active_kind, 2));
     m_audio_notice->setText(notice_for(active_kind, 4));
@@ -4506,6 +5364,25 @@ void RubyMainWindow::sync_views() {
             if (m_model_name_label) m_model_name_label->setText(fi.fileName());
             if (m_model_format_badge) m_model_format_badge->setText(ext.toUpper());
             if (m_model_stats_label) m_model_stats_label->clear();
+#if AEVORA_HAS_RECAVER
+            if (m_model_stats_label && m_recaver_model_viewport && m_recaver_model_viewport->hasModel()) {
+                const QVector3D bMin = m_recaver_model_viewport->boundsMin();
+                const QVector3D bMax = m_recaver_model_viewport->boundsMax();
+                const float w = std::max(0.0f, bMax.x() - bMin.x());
+                const float h = std::max(0.0f, bMax.y() - bMin.y());
+                const float d = std::max(0.0f, bMax.z() - bMin.z());
+                const int meshes = m_recaver_model_viewport->meshCount();
+                const int verts = m_recaver_model_viewport->vertexCount();
+                m_model_stats_label->setText(QString(
+                    "%1×%2×%3  |  %4 %5, %6 Verts")
+                    .arg(QString::number(w, 'f', 1))
+                    .arg(QString::number(h, 'f', 1))
+                    .arg(QString::number(d, 'f', 1))
+                    .arg(meshes)
+                    .arg(meshes == 1 ? "Mesh" : "Meshes")
+                    .arg(verts));
+            }
+#else
             if (m_model_stats_label && m_viewport_3d && m_viewport_3d->has_model()) {
                 if (m_viewport_3d->has_glb()) {
                     const auto& glb = m_viewport_3d->glb_model();
@@ -4539,6 +5416,7 @@ void RubyMainWindow::sync_views() {
                     }
                 }
             }
+#endif
         }
     }
 
@@ -4716,12 +5594,26 @@ void RubyMainWindow::activate_document(int index) {
     // ── 3D Viewport ──
     if (caps.viewport) {
         if (doc.kind == "model") {
+#if AEVORA_HAS_RECAVER
+            auto& projects = ProjectManager::instance();
+            const QString localRes = ProjectManager::resource_directory(workspace_root());
+            const QString resDir = !localRes.isEmpty() ? localRes : projects.vanilla_resources_dir();
+            if (m_recaver_model_viewport->openModel(doc.path, resDir)) {
+                QStringList clips = m_recaver_model_viewport->animationClips();
+                m_animation_controls->set_clips(clips, m_recaver_model_viewport->activeAnimationClip());
+                m_animation_controls->set_frame_count(m_recaver_model_viewport->frameCount());
+                ruby::core::ProjectContext::instance().set_status("Loaded 3D Model: " + doc.path);
+            } else {
+                ruby::core::ProjectContext::instance().set_status("Could not load model: " + doc.path);
+            }
+#else
             if (m_viewport_3d->load_model(doc.path.toStdString())) {
                 QStringList clips = m_viewport_3d->animation_clips();
                 m_animation_controls->set_clips(clips, m_viewport_3d->active_animation_clip());
                 m_animation_controls->set_frame_count(m_viewport_3d->frame_count());
                 ruby::core::ProjectContext::instance().set_status("Loaded 3D Model: " + doc.path);
             } else ruby::core::ProjectContext::instance().set_status("Could not load model: " + doc.path);
+#endif
         } else if (doc.kind == "scene") {
 #if AEVORA_HAS_RECAVER
             open_native_scene(doc.path);
@@ -4743,9 +5635,19 @@ void RubyMainWindow::activate_document(int index) {
             }
 #endif
         } else if (doc.kind == "texture") {
+#if AEVORA_HAS_RECAVER
+            auto& projects = ProjectManager::instance();
+            const QString localRes = ProjectManager::resource_directory(workspace_root());
+            const QString resDir = !localRes.isEmpty() ? localRes : projects.vanilla_resources_dir();
+            if (m_recaver_model_viewport->openTexture(doc.path, resDir))
+                ruby::core::ProjectContext::instance().set_status("Texture in 3D: " + doc.path);
+            else
+                ruby::core::ProjectContext::instance().set_status("Could not decode texture: " + doc.path);
+#else
             if (m_viewport_3d->load_texture_preview(doc.path.toStdString()))
                 ruby::core::ProjectContext::instance().set_status("Texture in 3D: " + doc.path);
             else ruby::core::ProjectContext::instance().set_status("Could not decode texture: " + doc.path);
+#endif
         }
         if (doc.has_camera_state && doc.kind != "model" && (!is_scene || !AEVORA_HAS_RECAVER)) {
             ruby::viewport::Viewport3DWidget::CameraState cam;
@@ -4896,6 +5798,31 @@ void RubyMainWindow::close_document(int index, bool persist_session) {
 
 void RubyMainWindow::onModelLoaded(const QString& name, int meshCount, int vertCount) {
     m_inspector->inspect_model_info(name, meshCount, vertCount);
+#if AEVORA_HAS_RECAVER
+    if (m_model_stats_label && m_recaver_model_viewport && m_recaver_model_viewport->hasModel()) {
+        const QVector3D bMin = m_recaver_model_viewport->boundsMin();
+        const QVector3D bMax = m_recaver_model_viewport->boundsMax();
+        const float w = std::max(0.0f, bMax.x() - bMin.x());
+        const float h = std::max(0.0f, bMax.y() - bMin.y());
+        const float d = std::max(0.0f, bMax.z() - bMin.z());
+        if (h > 0.001f || w > 0.001f || d > 0.001f) {
+            m_model_stats_label->setText(QString(
+                "%1×%2×%3  |  %4 %5, %6 Verts")
+                .arg(QString::number(w, 'f', 1))
+                .arg(QString::number(h, 'f', 1))
+                .arg(QString::number(d, 'f', 1))
+                .arg(meshCount)
+                .arg(meshCount == 1 ? "Mesh" : "Meshes")
+                .arg(vertCount));
+        } else {
+            m_model_stats_label->setText(QString("%1 %2, %3 Verts")
+                .arg(meshCount)
+                .arg(meshCount == 1 ? "Mesh" : "Meshes")
+                .arg(vertCount));
+        }
+        return;
+    }
+#endif
     if (m_model_stats_label && m_viewport_3d) {
         if (m_viewport_3d->has_model()) {
             const auto& m = m_viewport_3d->current_model();

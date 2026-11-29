@@ -1,5 +1,7 @@
 #pragma once
 
+#include "recaver_runtime_snapshot.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QOpenGLWidget>
@@ -42,9 +44,36 @@ public:
     QByteArray templateDefinition(const QString& name) const;
     bool appendGLB(const QString& resourceKey, const QString& name, const QVector3D& position);
     bool addModelCollision(int index);
+    int sceneType() const;
+    bool setSceneType(int sceneType);
     bool modelRotation(int index, float& x, float& y) const;
     bool setModelRotation(int index, float x, float y);
     void beginMeshEdit();
+    bool isEditingMesh() const;
+    int meshToolMode() const;
+    void setMeshToolMode(int mode);
+    int meshGenerator() const;
+    void setMeshGenerator(int generator);
+    bool caverGroundParams(int& meshType, float& surfaceWidth, int& randomSeed,
+                           float& horizNoise, float& hatHeight,
+                           float& hatOffset1, float& hatOffset2) const;
+    bool setCaverGroundParams(int meshType, float surfaceWidth, int randomSeed,
+                              float horizNoise, float hatHeight,
+                              float hatOffset1, float hatOffset2);
+    bool randomizeCaverGroundSeed();
+    float meshSnap() const;
+    void setMeshSnap(float snap);
+    int meshVertexCount() const;
+    int selectedMeshVertex() const;
+    void selectMeshVertex(int index);
+    bool meshVertexCoords(int index, float& x, float& y, float& frontZ, float& backZ) const;
+    bool setMeshVertexCoords(int index, float x, float y, float frontZ, float backZ);
+    bool canMeshUndo() const;
+    bool canMeshRedo() const;
+    void undoMeshEdit();
+    void redoMeshEdit();
+    void applyMeshEdit();
+    void cancelMeshEdit();
 
     bool hasScene() const;
     QString errorString() const;
@@ -53,12 +82,26 @@ public:
     bool stop();
     bool isPlaying() const;
     bool isSimulating() const;
+    bool evaluateSimulationLua(const QString& source, QString& output);
+    ruby::RuntimeSnapshot runtimeSnapshot(const QString& target = {}) const;
     bool gameLighting() const;
     void setGameLighting(bool enabled);
 
     int objectCount() const;
     QString objectName(int index) const;
+    bool setObjectIdentity(int index, const QString* name, const bool* hidden);
+    QString objectComponentSearchText(int index) const;
+    QStringList objectGroupNames(int index) const;
     std::optional<ruby::InspectedSceneObject> inspectObject(int index) const;
+    QStringList componentClasses() const;
+    bool appendComponents(const QList<int>& indices, const QList<QByteArray>& components, QString& error);
+    bool editComponent(int index, const ruby::InspectedComponent& component,
+                       const QByteArray& replacement, QString& error);
+    bool changeTemplateLink(int index, bool unlink, QString& error);
+    bool createSceneTemplate(int index, const QString& name, QString& error);
+    QByteArray sceneTemplateSource(int index) const;
+    bool editSceneTemplate(int index, const QByteArray& expected,
+                           const QByteArray& replacement, QString& error);
     bool objectTransform(int index, QVector3D* position, QVector3D* rotationDegrees,
                          float* scale) const;
     bool setObjectTransform(int index, const QVector3D& position, float scale);
@@ -79,6 +122,34 @@ public:
     void setCollisionOverlayVisible(bool visible);
     bool collisionOverlayVisible() const;
     void notifySceneMutated();
+
+    void setGizmoOp(int op);
+    int gizmoOp() const;
+    void setGizmoLocal(bool local);
+    bool isGizmoLocal() const;
+    void setPivotCenter(bool center);
+    bool isPivotCenter() const;
+    void setRotationAxisMask(int mask);
+    int rotationAxisMask() const;
+    void setSnapTranslate(bool enabled, float gridStep);
+    bool snapTranslate() const;
+    float snapGridStep() const;
+    void setSnapRotation(bool enabled, float degrees);
+    bool snapRotation() const;
+    float snapDegrees() const;
+    void setShowGrid(bool show);
+    bool showGrid() const;
+    void setShowMarkers(bool show);
+    bool showMarkers() const;
+    void setShowBounds(bool show);
+    bool showBounds() const;
+    void setShowSceneBounds(bool show);
+    bool showSceneBounds() const;
+    void setShowObjectFocusAreas(bool show);
+    bool showObjectFocusAreas() const;
+    void setShowViewCube(bool show);
+    bool showViewCube() const;
+    bool canEditMesh() const;
     bool appendWorldMeshObject(const QString& templateName,
                                const boost::shared_ptr<Caver::WorldMeshAsset>& asset,
                                const QString& name, bool linked);
@@ -90,6 +161,7 @@ signals:
     void objectTransformChanged(int index);
     void sceneModified();
     void stateChanged();
+    void meshEditChanged();
     void gameLightingChanged(bool enabled);
     void errorOccurred(const QString& message);
     void templateDropped(const QString& name, const QVector3D& position);
@@ -124,7 +196,7 @@ private:
     bool replayTransform(bool redo);
     bool applySceneEdit(const QByteArray& bytes, int select, bool requireModel = false,
                         bool requireModelCollision = false);
-    void applyMeshEdit();
+    QByteArray sourceTemplateDefinition(int index, const QByteArray& scene) const;
     void reportSelection();
     void reportTransformEdit(int index);
 

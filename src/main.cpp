@@ -22,7 +22,12 @@
 #include "ruby/panels/object_scripts_dialog.h"
 #include "ruby/panels/ground_mesh_color_dialog.h"
 #include "ruby/viewport/viewport_3d_widget.h"
+#include "ruby/database/engine_catalog.h"
 #include "ruby/database/filerift_ls.h"
+#include "ruby/editor/script_ide_widget.h"
+#include "ruby/editor/doc_viewer_dialog.h"
+#include <QElapsedTimer>
+#include <QTemporaryDir>
 #include "studio/project_manager.h"
 #include "gamedata/gamedata_codec.h"
 #include "gamedata/gamedata_editor_widget.h"
@@ -79,6 +84,170 @@ int main(int argc, char* argv[]) {
             cli_target = arg;
             break;
         }
+    }
+
+    if (app.arguments().contains("--verify-remaster")) {
+        const int idx = app.arguments().indexOf("--verify-remaster");
+        const QString outDir = (idx + 1 < app.arguments().size())
+            ? app.arguments().at(idx + 1)
+            : QDir::tempPath();
+        QDir().mkpath(outDir);
+
+        const auto& cat = ruby::database::EngineCatalog::instance();
+        std::cout << "[VERIFY] EngineCatalog loaded=" << cat.is_loaded()
+                  << " version=" << cat.catalog_version()
+                  << " lua_apis=" << cat.lua_apis().size()
+                  << " lua_events=" << cat.lua_events().size()
+                  << " components=" << cat.components().size()
+                  << " enums=" << cat.enums().size()
+                  << " cpp_plugins=" << cat.cpp_plugins().size() << std::endl;
+
+        // 1. Test worldsend_part8.scene
+        const QString scenePath = QStringLiteral("/home/quantumcreeper/CaverEngine/android/app/src/main/assets/resources/worldsend_part8.scene");
+        QElapsedTimer tPaint;
+        tPaint.start();
+        auto* ide = new ruby::editor::ScriptIDEWidget();
+        ide->resize(1200, 760);
+        ide->load_file(scenePath);
+        QEventLoop loop;
+        QObject::connect(ide, &ruby::editor::ScriptIDEWidget::fileFullyLoaded, &loop, &QEventLoop::quit);
+        QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+        if (ide->load_in_progress()) loop.exec();
+        ide->show();
+        QApplication::processEvents();
+        const qint64 sceneFirstPaintMs = tPaint.elapsed();
+
+        int collapsedBytecode = 0;
+        for (QTextBlock b = ide->document()->begin(); b.isValid(); b = b.next()) {
+            if (b.text().trimmed() == QStringLiteral("bytecode {") && b.next().isValid() && !b.next().isVisible()) {
+                ++collapsedBytecode;
+            }
+        }
+        QTemporaryDir tmpDir;
+        const QString copyScene = tmpDir.path() + QStringLiteral("/worldsend_part8.scene");
+        QFile::copy(scenePath, copyScene);
+        ide->set_current_file(copyScene);
+        QByteArray savedBytes;
+        const bool savedOk = ide->save_file(copyScene, &savedBytes);
+        QFile origF(scenePath);
+        origF.open(QIODevice::ReadOnly);
+        const QByteArray origBytes = origF.readAll();
+        const bool binaryUntouched = savedOk && (savedBytes == origBytes);
+        std::cout << "[VERIFY] worldsend_part8.scene: first_paint_ms=" << sceneFirstPaintMs
+                  << " collapsed_bytecode=" << collapsedBytecode
+                  << " untouched_binary_save=" << binaryUntouched
+                  << " breadcrumb=\"" << ide->breadcrumb_text().toStdString() << "\"" << std::endl;
+
+        // 2. Test large paged .scl (monsters.scl forced into virtual mode)
+        qputenv("RUBY_GG_VIRTUAL_MIN_LINES", "500");
+        const QString sclPath = QStringLiteral("/home/quantumcreeper/Android/z53j0h/assets/resources/monsters.scl");
+        tPaint.restart();
+        ide->load_file(sclPath);
+        if (ide->load_in_progress()) loop.exec();
+        QApplication::processEvents();
+        const qint64 sclFirstPaintMs = tPaint.elapsed();
+        ide->jump_to_line(1200);
+        QApplication::processEvents();
+        std::cout << "[VERIFY] monsters.scl (virtual=" << ide->is_virtual_mode() << "): first_paint_ms=" << sclFirstPaintMs
+                  << " line_after_jump=" << (ide->textCursor().blockNumber() + 1)
+                  << " breadcrumb=\"" << ide->breadcrumb_text().toStdString() << "\"" << std::endl;
+
+        // 3. Test standalone Lua script: completion, ghost text, hover, definition, suppression
+        const QString luaPath = tmpDir.path() + QStringLiteral("/test_script.lua");
+        {
+            QFile lf(luaPath);
+            lf.open(QIODevice::WriteOnly);
+            lf.write("local function helper()\r\n\treturn 42\r\nend\r\nlocal x = helper()\r\n-- Camera3D.\r\nlocal s = \"Entity3D.\"\r\nCamera3D.Set");
+        }
+        tPaint.restart();
+        ide->load_file(luaPath);
+        if (ide->load_in_progress()) loop.exec();
+        QApplication::processEvents();
+        const qint64 luaFirstPaintMs = tPaint.elapsed();
+
+        // Jump to end of "Camera3D.Set"
+        QTextCursor tc = ide->textCursor();
+        tc.movePosition(QTextCursor::End);
+        ide->setTextCursor(tc);
+        QElapsedTimer tComp;
+        tComp.start();
+        ide->trigger_completion(true);
+        QApplication::processEvents();
+        const qint64 compLatencyUs = tComp.nsecsElapsed() / 1000;
+        const bool popupVis = ide->is_completion_popup_visible();
+        const QString ghostBefore = ide->ghost_text();
+
+        // Grab screenshot of ScriptIDEWidget with 3-lane gutter, breadcrumb, ghost text & completion popup!
+        const QString editorShot = outDir + QStringLiteral("/ruby_editor_remaster.png");
+        ide->grab().save(editorShot);
+        if (auto* popup = ide->findChild<QListView*>(QStringLiteral("SourceCompletion"))) {
+            popup->grab().save(outDir + QStringLiteral("/ruby_completion_popup.png"));
+        }
+
+        // Test ghost-text accept (Tab)
+        ide->accept_ghost_text();
+        QApplication::processEvents();
+        const QString lineAfterAccept = ide->textCursor().block().text();
+
+        // Test suppression in comment
+        tc = ide->textCursor();
+        tc.setPosition(ide->document()->findBlockByNumber(4).position() + 12);
+        ide->setTextCursor(tc);
+        ide->trigger_completion(true);
+        const bool suppressedInComment = !ide->is_completion_popup_visible();
+
+        // Test nested & userdata APIs via FileRiftLS
+        std::vector<std::string> apiLines = {
+            "Camera3D.",
+            "Entity3D.",
+            "Mini.Character.",
+            "Component.Health.",
+            "self:"
+        };
+        ruby::filerift::AnalysisResult luaRes;
+        luaRes.is_lua_file = true;
+        luaRes.chunk_flag.assign(5, true);
+        auto cCam = ruby::filerift::FileRiftLS::instance().get_completions(apiLines, luaRes, 0, 9, "");
+        auto cEnt = ruby::filerift::FileRiftLS::instance().get_completions(apiLines, luaRes, 1, 9, "");
+        auto cMini = ruby::filerift::FileRiftLS::instance().get_completions(apiLines, luaRes, 2, 15, "");
+        auto cComp = ruby::filerift::FileRiftLS::instance().get_completions(apiLines, luaRes, 3, 17, "");
+        auto cSelf = ruby::filerift::FileRiftLS::instance().get_completions(apiLines, luaRes, 4, 5, "");
+
+        // Test definition resolution with & without CAVER_ENGINE_PATH
+        auto symWithSrc = ruby::filerift::FileRiftLS::instance().resolve_symbol(
+            {"Camera3D.SetPosition(0, 1, 2)"}, luaRes, 0, 15, "SetPosition");
+        qputenv("CAVER_ENGINE_PATH", "/nonexistent_checkout");
+        auto symNoSrc = ruby::filerift::FileRiftLS::instance().resolve_symbol(
+            {"Camera3D.SetPosition(0, 1, 2)"}, luaRes, 0, 15, "SetPosition");
+
+        std::cout << "[VERIFY] Lua: first_paint_ms=" << luaFirstPaintMs
+                  << " comp_us=" << compLatencyUs
+                  << " popup_visible=" << popupVis
+                  << " ghost=\"" << ghostBefore.toStdString() << "\""
+                  << " accepted_line=\"" << lineAfterAccept.toStdString() << "\""
+                  << " suppressed_in_comment=" << suppressedInComment << std::endl;
+        std::cout << "[VERIFY] APIs: Camera3D=" << cCam.size()
+                  << " Entity3D=" << cEnt.size()
+                  << " Mini.Character=" << cMini.size()
+                  << " Component.Health=" << cComp.size()
+                  << " SceneObject(:)=" << cSelf.size() << std::endl;
+        std::cout << "[VERIFY] DefNav: with_src=" << !symWithSrc.engine_source_path.isEmpty()
+                  << " without_src_graceful=" << (symNoSrc.found && symNoSrc.engine_source_path.isEmpty() && !symNoSrc.html_doc.empty())
+                  << std::endl;
+
+        // 4. Test DocViewerDialog & capture screenshot
+        auto* docDlg = new ruby::editor::DocViewerDialog();
+        docDlg->show();
+        docDlg->search_symbol(QStringLiteral("Camera3D"));
+        QApplication::processEvents();
+        const QString docShot = outDir + QStringLiteral("/ruby_doc_viewer.png");
+        docDlg->grab().save(docShot);
+        std::cout << "[VERIFY] Screenshots: " << editorShot.toStdString()
+                  << " | " << docShot.toStdString() << std::endl;
+
+        delete docDlg;
+        delete ide;
+        return 0;
     }
 
     if (app.arguments().contains("--self-test")) {

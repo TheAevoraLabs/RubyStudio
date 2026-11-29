@@ -1,39 +1,215 @@
 #include "filerift_ls.h"
 #include "../editor/filerift_schema.h"
-#include "tools/lua_api_table.h"
 #include <algorithm>
 #include <cctype>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace ruby::filerift {
 
-static inline std::string trim(const std::string& s) {
+namespace {
+
+inline std::string trim(const std::string& s) {
     auto wsfront = std::find_if_not(s.begin(), s.end(), [](int c){ return std::isspace(c); });
     auto wsback = std::find_if_not(s.rbegin(), s.rend(), [](int c){ return std::isspace(c); }).base();
     return (wsback <= wsfront ? std::string() : std::string(wsfront, wsback));
 }
 
-static inline bool iequals(const std::string& a, const std::string& b) {
+inline bool iequals(const std::string& a, const std::string& b) {
     if (a.size() != b.size()) return false;
     for (size_t i = 0; i < a.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
             return false;
-        }
     }
     return true;
 }
 
-static inline bool starts_with_icase(const std::string& str, const std::string& prefix) {
+inline bool starts_with_icase(const std::string& str, const std::string& prefix) {
     if (prefix.empty()) return true;
     if (str.size() < prefix.size()) return false;
     for (size_t i = 0; i < prefix.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(str[i])) != std::tolower(static_cast<unsigned char>(prefix[i]))) {
+        if (std::tolower(static_cast<unsigned char>(str[i])) != std::tolower(static_cast<unsigned char>(prefix[i])))
             return false;
-        }
     }
     return true;
 }
+
+inline bool contains_icase(const std::string& str, const std::string& needle) {
+    if (needle.empty()) return true;
+    auto it = std::search(str.begin(), str.end(), needle.begin(), needle.end(),
+                          [](char a, char b) {
+                              return std::tolower(static_cast<unsigned char>(a)) ==
+                                     std::tolower(static_cast<unsigned char>(b));
+                          });
+    return it != str.end();
+}
+
+int match_rank(const std::string& candidate, const std::string& prefix) {
+    if (prefix.empty()) return 10;
+    if (candidate.rfind(prefix, 0) == 0) return 100; // exact case prefix
+    if (starts_with_icase(candidate, prefix)) return 75;
+    if (contains_icase(candidate, prefix)) return 30;
+    return 0;
+}
+
+std::string join_vec(const std::vector<std::string>& v, const char* sep) {
+    std::string out;
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (i > 0) out += sep;
+        out += v[i];
+    }
+    return out;
+}
+
+bool is_ident_char(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
+
+bool is_inside_comment_or_string_lua(const std::string& line, size_t col) {
+    bool in_sq = false;
+    bool in_dq = false;
+    for (size_t i = 0; i < col && i < line.size(); ++i) {
+        char c = line[i];
+        if (in_sq) {
+            if (c == '\\' && i + 1 < line.size()) { ++i; continue; }
+            if (c == '\'') in_sq = false;
+        } else if (in_dq) {
+            if (c == '\\' && i + 1 < line.size()) { ++i; continue; }
+            if (c == '"') in_dq = false;
+        } else {
+            if (c == '-' && i + 1 < line.size() && line[i + 1] == '-') return true;
+            if (c == '\'') in_sq = true;
+            else if (c == '"') in_dq = true;
+        }
+    }
+    return in_sq || in_dq;
+}
+
+bool is_inside_comment_or_string_filerift(const std::string& line, size_t col) {
+    bool in_dq = false;
+    for (size_t i = 0; i < col && i < line.size(); ++i) {
+        char c = line[i];
+        if (in_dq) {
+            if (c == '\\' && i + 1 < line.size()) { ++i; continue; }
+            if (c == '"') in_dq = false;
+        } else {
+            if (c == '#') return true;
+            if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') return true;
+            if (c == '"') in_dq = true;
+        }
+    }
+    return in_dq;
+}
+
+bool is_inside_bytecode(const std::vector<std::string>& lines, int line_idx) {
+    int depth = 0;
+    for (int i = line_idx; i >= 0 && i >= line_idx - 256; --i) {
+        const std::string t = trim(lines[static_cast<size_t>(i)]);
+        if (t == "}") ++depth;
+        else if (t == "bytecode {") {
+            return depth == 0;
+        }
+    }
+    return false;
+}
+
+struct LocalLuaSymbol {
+    std::string name;
+    std::string inferred_type;
+    int line = 0;
+    int col = 0;
+    bool is_function = false;
+};
+
+std::vector<LocalLuaSymbol> scan_local_lua_symbols(const std::vector<std::string>& lines,
+                                                   const AnalysisResult& analysis,
+                                                   int line_idx) {
+    std::vector<LocalLuaSymbol> out;
+    std::unordered_set<std::string> seen;
+
+    int start_line = 0;
+    if (!analysis.is_lua_file) {
+        for (int i = line_idx; i >= 0; --i) {
+            if (i < static_cast<int>(analysis.chunk_start.size()) && analysis.chunk_start[static_cast<size_t>(i)]) {
+                start_line = i + 1;
+                break;
+            }
+        }
+    }
+
+    int end_line = std::min(static_cast<int>(lines.size()) - 1, line_idx + 200);
+    for (int i = start_line; i <= end_line; ++i) {
+        if (!analysis.is_lua_file && i < static_cast<int>(analysis.chunk_end.size()) && analysis.chunk_end[static_cast<size_t>(i)])
+            break;
+        const std::string& l = lines[static_cast<size_t>(i)];
+        const std::string t = trim(l);
+        if (t.rfind("--", 0) == 0) continue;
+
+        // function foo(...) or local function foo(...)
+        size_t fpos = t.find("function ");
+        if (fpos != std::string::npos) {
+            size_t nstart = fpos + 9;
+            while (nstart < t.size() && std::isspace(static_cast<unsigned char>(t[nstart]))) ++nstart;
+            size_t nend = nstart;
+            while (nend < t.size() && (is_ident_char(t[nend]) || t[nend] == '.' || t[nend] == ':')) ++nend;
+            if (nend > nstart) {
+                std::string fname = t.substr(nstart, nend - nstart);
+                if (seen.insert(fname).second) {
+                    out.push_back({fname, "function", i, static_cast<int>(l.find(fname)), true});
+                }
+            }
+        }
+
+        // local a, b = ...
+        if (t.rfind("local ", 0) == 0 && t.rfind("local function ", 0) != 0) {
+            size_t eq = t.find('=');
+            std::string lhs = (eq == std::string::npos) ? t.substr(6) : t.substr(6, eq - 6);
+            std::string rhs = (eq == std::string::npos) ? "" : trim(t.substr(eq + 1));
+            std::string inferred;
+            if (rhs.find("Vector3") != std::string::npos) inferred = "Vector3";
+            else if (rhs.find("Vector2") != std::string::npos) inferred = "Vector2";
+            else if (rhs.find("Quaternion") != std::string::npos) inferred = "Quaternion";
+            else if (rhs.find("Matrix") != std::string::npos) inferred = "Matrix";
+            else if (rhs.find("Fs.OpenDir") != std::string::npos) inferred = "Fs.Dir";
+            else if (rhs.find("Button.") != std::string::npos || rhs.find("ButtonController.") != std::string::npos) inferred = "Button";
+            else if (rhs.find("Scene.Find") != std::string::npos || rhs.find("Mini.SceneFind") != std::string::npos || rhs.find("self") != std::string::npos) inferred = "SceneObject";
+
+            std::stringstream ss(lhs);
+            std::string tok;
+            while (std::getline(ss, tok, ',')) {
+                tok = trim(tok);
+                if (!tok.empty() && is_ident_char(tok[0]) && seen.insert(tok).second) {
+                    size_t cpos = l.find(tok);
+                    out.push_back({tok, inferred, i, cpos == std::string::npos ? 0 : static_cast<int>(cpos), false});
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::string infer_receiver_type(const std::string& receiver_expr,
+                                const std::vector<LocalLuaSymbol>& locals) {
+    if (receiver_expr == "self" || receiver_expr == "target" ||
+        receiver_expr == "hero" || receiver_expr == "hiro" ||
+        receiver_expr == "attacker" || receiver_expr == "other") {
+        return "SceneObject";
+    }
+    for (const auto& loc : locals) {
+        if (loc.name == receiver_expr && !loc.inferred_type.empty()) {
+            return loc.inferred_type;
+        }
+    }
+    if (iequals(receiver_expr, "Vector3")) return "Vector3";
+    if (iequals(receiver_expr, "Vector2")) return "Vector2";
+    if (iequals(receiver_expr, "Quaternion")) return "Quaternion";
+    if (iequals(receiver_expr, "Matrix")) return "Matrix";
+    if (iequals(receiver_expr, "Fs.Dir")) return "Fs.Dir";
+    return receiver_expr;
+}
+
+} // namespace
 
 FileRiftLS& FileRiftLS::instance() {
     static FileRiftLS s_inst;
@@ -44,9 +220,8 @@ std::string FileRiftLS::find_enclosing_component_class(
     const std::vector<std::string>& lines,
     int current_line)
 {
-    if (current_line < 0 || current_line >= static_cast<int>(lines.size())) {
+    if (current_line < 0 || current_line >= static_cast<int>(lines.size()))
         return "";
-    }
 
     int brace_depth = 0;
     for (int i = current_line; i >= 0; --i) {
@@ -57,10 +232,8 @@ std::string FileRiftLS::find_enclosing_component_class(
         }
 
         if (brace_depth < 0) {
-            // Found parent opening block. Check if this block or its immediate children is a Component
             std::string trimmed = trim(l);
             if (starts_with_icase(trimmed, "Component") || trimmed.find("Component") != std::string::npos) {
-                // Look forward from line i up to current_line for "ClassName :"
                 for (int j = i; j <= current_line && j < static_cast<int>(lines.size()); ++j) {
                     auto opt = FileRiftAnalyzer::parse_field_line(lines[static_cast<size_t>(j)]);
                     if (opt && iequals(opt->key, "ClassName")) {
@@ -84,45 +257,65 @@ CursorContext FileRiftLS::resolve_context(
     CursorContext ctx;
     ctx.current_token = current_word;
 
-    if (line_idx < 0 || line_idx >= static_cast<int>(lines.size())) {
+    if (line_idx < 0 || line_idx >= static_cast<int>(lines.size()))
         return ctx;
+
+    const std::string& line = lines[static_cast<size_t>(line_idx)];
+    size_t safe_col = std::min(static_cast<size_t>(std::max(0, col_idx)), line.size());
+
+    // Compute token boundaries around safe_col
+    size_t tstart = safe_col;
+    while (tstart > 0 && is_ident_char(line[tstart - 1])) --tstart;
+    size_t tend = safe_col;
+    while (tend < line.size() && is_ident_char(line[tend])) ++tend;
+    ctx.token_start_col = static_cast<int>(tstart);
+    ctx.token_end_col = static_cast<int>(tend);
+    if (ctx.current_token.empty() && safe_col > tstart) {
+        ctx.current_token = line.substr(tstart, safe_col - tstart);
     }
 
-    // Check if inside Lua chunk ($ ... $end) or pure Lua file
-    if (analysis.is_lua_file || (line_idx < static_cast<int>(analysis.chunk_flag.size()) && analysis.chunk_flag[static_cast<size_t>(line_idx)])) {
+    const bool inside_lua = analysis.is_lua_file ||
+        (line_idx < static_cast<int>(analysis.chunk_flag.size()) && analysis.chunk_flag[static_cast<size_t>(line_idx)]);
+
+    if (inside_lua) {
         ctx.inside_lua = true;
         ctx.type = ContextType::InsideLuaChunk;
+        if (is_inside_comment_or_string_lua(line, safe_col)) {
+            ctx.suppressed = true;
+            return ctx;
+        }
 
-        // Check if typing after a module prefix, e.g. "Camera." or method call "self:" / "target:"
-        const std::string& line = lines[static_cast<size_t>(line_idx)];
-        size_t safe_col = std::min(static_cast<size_t>(col_idx), line.size());
-        std::string before_cursor = line.substr(0, safe_col);
-        size_t dot_pos = before_cursor.rfind('.');
-        size_t colon_pos = before_cursor.rfind(':');
-
-        if (colon_pos != std::string::npos && (dot_pos == std::string::npos || colon_pos > dot_pos)) {
-            // Method call e.g. self:identifier() or target:position() -> route to SceneObject methods
-            ctx.lua_module_prefix = "SceneObject";
-        } else if (dot_pos != std::string::npos && dot_pos > 0) {
-            size_t token_start = dot_pos;
-            while (token_start > 0 && (std::isalnum(before_cursor[token_start - 1]) || before_cursor[token_start - 1] == '_')) {
-                --token_start;
+        // Walk back across chained dot/colon expression before the typed prefix
+        if (tstart > 0 && (line[tstart - 1] == '.' || line[tstart - 1] == ':')) {
+            ctx.is_method_call = (line[tstart - 1] == ':');
+            size_t expr_end = tstart - 1;
+            size_t expr_start = expr_end;
+            while (expr_start > 0 && (is_ident_char(line[expr_start - 1]) || line[expr_start - 1] == '.')) {
+                --expr_start;
             }
-            ctx.lua_module_prefix = before_cursor.substr(token_start, dot_pos - token_start);
+            std::string raw_prefix = line.substr(expr_start, expr_end - expr_start);
+            if (ctx.is_method_call) {
+                auto locals = scan_local_lua_symbols(lines, analysis, line_idx);
+                ctx.lua_module_prefix = infer_receiver_type(raw_prefix, locals);
+            } else {
+                ctx.lua_module_prefix = raw_prefix;
+            }
         }
         return ctx;
     }
 
     // FileRift markup context
-    const std::string& line = lines[static_cast<size_t>(line_idx)];
-    std::string trimmed = trim(line);
+    if (is_inside_bytecode(lines, line_idx) || is_inside_comment_or_string_filerift(line, safe_col)) {
+        // Allow ClassName/Enum completion inside quotes on FieldValue lines if needed?
+        // Prompt: "Suppress suggestions inside comments, quoted strings, and preserved bytecode."
+        ctx.suppressed = true;
+        return ctx;
+    }
 
-    // Get current scope from analyzer
     if (line_idx < static_cast<int>(analysis.scope_cache.size())) {
         ctx.current_scope = analysis.scope_cache[static_cast<size_t>(line_idx)];
     }
 
-    // Check if after "ClassName :"
     size_t colon_pos = line.find(':');
     if (colon_pos != std::string::npos) {
         std::string left = trim(line.substr(0, colon_pos));
@@ -130,9 +323,7 @@ CursorContext FileRiftLS::resolve_context(
             ctx.type = ContextType::InsideComponentClass;
             return ctx;
         }
-
-        // Check if cursor is on the right side of ':' (FieldValue context)
-        if (static_cast<size_t>(col_idx) > colon_pos) {
+        if (safe_col > colon_pos) {
             ctx.type = ContextType::FieldValue;
             ctx.current_field_name = left;
             ctx.current_component_class = find_enclosing_component_class(lines, line_idx);
@@ -140,19 +331,15 @@ CursorContext FileRiftLS::resolve_context(
         }
     }
 
-    // Check enclosing block
     ctx.current_component_class = find_enclosing_component_class(lines, line_idx);
     if (!ctx.current_component_class.empty()) {
         ctx.type = ContextType::ComponentBody;
         return ctx;
     }
 
-    if (ctx.current_scope == "root" || ctx.current_scope.empty()) {
-        ctx.type = ContextType::RootScope;
-    } else {
-        ctx.type = ContextType::ObjectBody;
-    }
-
+    ctx.type = (ctx.current_scope == "root" || ctx.current_scope.empty())
+                   ? ContextType::RootScope
+                   : ContextType::ObjectBody;
     return ctx;
 }
 
@@ -165,457 +352,505 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
 {
     std::vector<CompletionItem> items;
     CursorContext ctx = resolve_context(lines, analysis, line_idx, col_idx, current_word);
-    const auto& db = ruby::database::SwordigoEngineDB::instance();
+    if (ctx.suppressed) return items;
 
-    // 1. Inside Lua Chunk ($ ... $end) or pure Lua file
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    const bool use_catalog = cat.is_loaded();
+    const std::string& prefix = ctx.current_token;
+
     if (ctx.inside_lua) {
         if (!ctx.lua_module_prefix.empty()) {
-            std::unordered_set<std::string> seen_fn;
-            // Module-scoped functions from SwordigoEngineDB
-            const auto* mod = db.find_lua_module(ctx.lua_module_prefix);
-            if (mod) {
-                for (const auto& fn : mod->functions) {
-                    if (starts_with_icase(fn.name, current_word)) {
-                        seen_fn.insert(fn.name);
+            if (use_catalog) {
+                auto apis = cat.find_lua_by_receiver(ctx.lua_module_prefix);
+                std::unordered_set<std::string> seen;
+                for (const auto* api : apis) {
+                    if (ctx.is_method_call && api->call_style != "method") continue;
+                    int r = match_rank(api->name, prefix);
+                    if (r == 0) continue;
+                    if (!seen.insert(api->name).second) continue;
+
+                    CompletionItem ci;
+                    ci.label = api->name;
+                    ci.insert_text = api->name + "()";
+                    ci.snippet_suffix = (api->name.size() > prefix.size())
+                                            ? (api->name.substr(prefix.size()) + "()")
+                                            : "()";
+                    ci.kind = (api->call_style == "method") ? CompletionKind::LuaMethod : CompletionKind::LuaFunction;
+                    ci.detail = api->signature;
+                    ci.availability = join_vec(api->availability, ", ");
+                    ci.documentation = cat.format_lua_html(*api);
+                    ci.replace_start_col = ctx.token_start_col;
+                    ci.replace_end_col = ctx.token_end_col;
+                    ci.priority = 200 + r;
+                    items.push_back(std::move(ci));
+                }
+
+                // Also suggest nested sub-modules, e.g. "Mini." -> "Character", "Component." -> "Health"
+                const std::string dot_prefix = ctx.lua_module_prefix + ".";
+                for (const auto& rec : cat.lua_receivers()) {
+                    if (starts_with_icase(rec, dot_prefix)) {
+                        std::string sub = rec.substr(dot_prefix.size());
+                        if (sub.find('.') != std::string::npos) continue;
+                        int r = match_rank(sub, prefix);
+                        if (r == 0) continue;
+                        CompletionItem ci;
+                        ci.label = sub;
+                        ci.insert_text = sub;
+                        ci.snippet_suffix = (sub.size() > prefix.size()) ? sub.substr(prefix.size()) : "";
+                        ci.kind = CompletionKind::LuaModule;
+                        ci.detail = rec + " (Module)";
+                        ci.availability = "scene_lua, mod_lua";
+                        ci.replace_start_col = ctx.token_start_col;
+                        ci.replace_end_col = ctx.token_end_col;
+                        ci.priority = 220 + r;
+                        items.push_back(std::move(ci));
+                    }
+                }
+            } else {
+                // Explicit legacy fallback
+                const auto* mod = ruby::database::SwordigoEngineDB::instance().find_lua_module(ctx.lua_module_prefix);
+                if (mod) {
+                    for (const auto& fn : mod->functions) {
+                        int r = match_rank(fn.name, prefix);
+                        if (r == 0) continue;
                         CompletionItem ci;
                         ci.label = fn.name;
                         ci.insert_text = fn.name + "()";
                         ci.kind = CompletionKind::LuaFunction;
-                        ci.detail = fn.signature;
+                        ci.detail = fn.signature + " [Legacy Fallback]";
+                        ci.availability = "legacy";
                         ci.documentation = fn.description;
-                        ci.priority = 200;
-                        items.push_back(ci);
-                    }
-                }
-            }
-            // Check all 227 engine functions in kGameLuaApi
-            for (const auto& api : rbsrc::kGameLuaApi) {
-                if (iequals(std::string(api.lua_namespace), ctx.lua_module_prefix)) {
-                    std::string fname(api.name);
-                    if (seen_fn.insert(fname).second && starts_with_icase(fname, current_word)) {
-                        CompletionItem ci;
-                        ci.label = fname;
-                        ci.insert_text = fname + "()";
-                        ci.kind = CompletionKind::LuaFunction;
-                        ci.detail = std::string(api.lua_namespace) + "." + fname + (api.mutating ? " [mutating]" : "");
-                        ci.documentation = "CaverEngine native API in " + std::string(api.owner_class);
-                        ci.priority = 210;
-                        items.push_back(ci);
+                        ci.replace_start_col = ctx.token_start_col;
+                        ci.replace_end_col = ctx.token_end_col;
+                        ci.priority = 150 + r;
+                        items.push_back(std::move(ci));
                     }
                 }
             }
         } else {
-            // Global Lua Modules & Namespaces
-            std::unordered_set<std::string> seen_modules;
-            for (const auto& mod : db.all_lua_modules()) {
-                if (mod.module_name == "Global") {
-                    for (const auto& fn : mod.functions) {
-                        if (starts_with_icase(fn.name, current_word)) {
-                            CompletionItem ci;
-                            ci.label = fn.name;
-                            ci.insert_text = fn.name + "()";
-                            ci.kind = CompletionKind::LuaFunction;
-                            ci.detail = fn.signature;
-                            ci.documentation = fn.description;
-                            ci.priority = 195;
-                            items.push_back(ci);
-                        }
-                    }
-                    continue;
-                }
-                if (mod.module_name == "SceneObject") continue;
+            // Local Lua symbols first (highest scope priority)
+            auto locals = scan_local_lua_symbols(lines, analysis, line_idx);
+            for (const auto& loc : locals) {
+                int r = match_rank(loc.name, prefix);
+                if (r == 0) continue;
+                CompletionItem ci;
+                ci.label = loc.name;
+                ci.insert_text = loc.is_function ? (loc.name + "()") : loc.name;
+                ci.snippet_suffix = (loc.name.size() > prefix.size()) ? loc.name.substr(prefix.size()) : "";
+                ci.kind = loc.is_function ? CompletionKind::LuaFunction : CompletionKind::Variable;
+                ci.detail = loc.inferred_type.empty() ? "local" : ("local : " + loc.inferred_type);
+                ci.availability = "local";
+                ci.replace_start_col = ctx.token_start_col;
+                ci.replace_end_col = ctx.token_end_col;
+                ci.priority = 300 + r;
+                items.push_back(std::move(ci));
+            }
 
-                if (starts_with_icase(mod.module_name, current_word)) {
-                    seen_modules.insert(mod.module_name);
+            if (use_catalog) {
+                // Global modules & nested root receivers
+                for (const auto& rec : cat.lua_receivers()) {
+                    if (rec.find('.') != std::string::npos) continue;
+                    int r = match_rank(rec, prefix);
+                    if (r == 0) continue;
                     CompletionItem ci;
-                    ci.label = mod.module_name;
-                    ci.insert_text = mod.module_name;
+                    ci.label = rec;
+                    ci.insert_text = rec;
+                    ci.snippet_suffix = (rec.size() > prefix.size()) ? rec.substr(prefix.size()) : "";
                     ci.kind = CompletionKind::LuaModule;
-                    ci.detail = "Swordigo Lua Module";
-                    ci.documentation = mod.description;
-                    ci.priority = 180;
-                    items.push_back(ci);
+                    ci.detail = "Engine Lua Module";
+                    ci.availability = "scene_lua, mod_lua";
+                    ci.replace_start_col = ctx.token_start_col;
+                    ci.replace_end_col = ctx.token_end_col;
+                    ci.priority = 200 + r;
+                    items.push_back(std::move(ci));
                 }
-            }
-
-            // Also add namespaces from kGameLuaApi
-            for (const auto& api : rbsrc::kGameLuaApi) {
-                std::string ns(api.lua_namespace);
-                if (!ns.empty() && seen_modules.insert(ns).second && starts_with_icase(ns, current_word)) {
+                // Global functions (no receiver)
+                for (const auto* api : cat.find_lua_by_receiver("")) {
+                    int r = match_rank(api->name, prefix);
+                    if (r == 0) continue;
                     CompletionItem ci;
-                    ci.label = ns;
-                    ci.insert_text = ns;
-                    ci.kind = CompletionKind::LuaModule;
-                    ci.detail = "Swordigo Engine Namespace (" + std::string(api.owner_class) + ")";
-                    ci.documentation = "Native CaverEngine Lua module";
-                    ci.priority = 185;
-                    items.push_back(ci);
+                    ci.label = api->name;
+                    ci.insert_text = (api->call_style == "global") ? api->name : (api->name + "()");
+                    ci.snippet_suffix = (api->name.size() > prefix.size()) ? api->name.substr(prefix.size()) : "";
+                    ci.kind = (api->call_style == "global") ? CompletionKind::Variable : CompletionKind::LuaFunction;
+                    ci.detail = api->signature;
+                    ci.availability = join_vec(api->availability, ", ");
+                    ci.documentation = cat.format_lua_html(*api);
+                    ci.replace_start_col = ctx.token_start_col;
+                    ci.replace_end_col = ctx.token_end_col;
+                    ci.priority = 190 + r;
+                    items.push_back(std::move(ci));
                 }
             }
 
-            // Global variables & symbols
-            static const std::vector<std::pair<std::string, std::string>> global_vars = {
-                {"self", "SceneObject handle for calling object"},
-                {"this", "SceneObject handle for calling object (alias for self)"},
-                {"owner", "SceneObject owner of this script / component"},
-                {"target", "SceneObject handle for colliding/interacting object"},
-                {"other", "SceneObject handle for interacting object (alias for target)"},
-                {"event", "Event table containing trigger or collision parameters"},
-                {"inAnotherDimension", "boolean: true if player is currently in shadow dimension"},
-                {"Game", "Game engine global controller"},
-                {"Camera", "Camera viewport and framing controller"},
-                {"Character", "Hero character, inventory, skills, and quest state"},
-                {"Scene", "Current level scene object registry and queries"},
-                {"SoundLibrary", "Audio sound effects playback"},
-                {"MusicPlayer", "Level background music player"}
+            static const char* kLuaKeywords[] = {
+                "and", "break", "do", "else", "elseif", "end", "false", "for",
+                "function", "if", "in", "local", "nil", "not", "or", "repeat",
+                "return", "then", "true", "until", "while", "self", "target"
             };
-            for (const auto& gv : global_vars) {
-                if (starts_with_icase(gv.first, current_word)) {
-                    CompletionItem ci;
-                    ci.label = gv.first;
-                    ci.insert_text = gv.first;
-                    ci.kind = CompletionKind::Variable;
-                    ci.detail = "SceneObject / Engine Global";
-                    ci.documentation = gv.second;
-                    ci.priority = 175;
-                    items.push_back(ci);
-                }
-            }
-
-            // Swordigo callbacks
-            static const std::vector<std::pair<std::string, std::string>> callbacks = {
-                {"on_load", "function on_load(self)\n\t\nend"},
-                {"on_update", "function on_update(self, dt)\n\t\nend"},
-                {"on_collide", "function on_collide(self, target)\n\t\nend"},
-                {"on_collision_end", "function on_collision_end(self, target)\n\t\nend"},
-                {"on_trigger", "function on_trigger(self, target)\n\t\nend"},
-                {"on_damage", "function on_damage(self, inflictor, amount)\n\t\nend"},
-                {"on_death", "function on_death(self)\n\t\nend"},
-                {"on_interact", "function on_interact(self, player)\n\t\nend"}
-            };
-            for (const auto& cb : callbacks) {
-                if (starts_with_icase(cb.first, current_word)) {
-                    CompletionItem ci;
-                    ci.label = cb.first;
-                    ci.insert_text = cb.second;
-                    ci.kind = CompletionKind::LuaHook;
-                    ci.detail = "Swordigo Callback Hook";
-                    ci.documentation = "Standard lifecycle callback for entities and triggers";
-                    ci.priority = 160;
-                    items.push_back(ci);
-                }
-            }
-
-            // Standard Lua keywords
-            static const std::vector<std::string> lua_keywords = {
-                "local", "function", "if", "then", "else", "elseif", "end",
-                "for", "while", "do", "repeat", "until", "return", "break",
-                "true", "false", "nil", "and", "or", "not"
-            };
-            for (const auto& kw : lua_keywords) {
-                if (starts_with_icase(kw, current_word)) {
-                    CompletionItem ci;
-                    ci.label = kw;
-                    ci.insert_text = kw;
-                    ci.kind = CompletionKind::Keyword;
-                    ci.detail = "keyword";
-                    ci.priority = 50;
-                    items.push_back(ci);
-                }
+            for (const char* kw : kLuaKeywords) {
+                int r = match_rank(kw, prefix);
+                if (r == 0) continue;
+                CompletionItem ci;
+                ci.label = kw;
+                ci.insert_text = kw;
+                ci.snippet_suffix = (std::string(kw).size() > prefix.size()) ? std::string(kw).substr(prefix.size()) : "";
+                ci.kind = CompletionKind::Keyword;
+                ci.detail = "Lua Keyword";
+                ci.availability = "lua";
+                ci.replace_start_col = ctx.token_start_col;
+                ci.replace_end_col = ctx.token_end_col;
+                ci.priority = 100 + r;
+                items.push_back(std::move(ci));
             }
         }
-        return items;
-    }
-
-    // 2. ClassName : "..." completions
-    if (ctx.type == ContextType::InsideComponentClass) {
-        for (const auto& comp : db.all_components()) {
-            if (starts_with_icase(comp.class_name, current_word)) {
+    } else if (ctx.type == ContextType::InsideComponentClass) {
+        if (use_catalog) {
+            for (const auto& comp : cat.components()) {
+                for (const auto& alias : comp.aliases) {
+                    int r = match_rank(alias, prefix);
+                    if (r == 0) continue;
+                    CompletionItem ci;
+                    ci.label = alias;
+                    ci.insert_text = "\"" + alias + "\"";
+                    ci.kind = CompletionKind::Component;
+                    ci.detail = comp.short_name + " (" + comp.class_name + ")";
+                    ci.availability = "filerift";
+                    ci.documentation = cat.format_component_html(comp);
+                    ci.replace_start_col = ctx.token_start_col;
+                    ci.replace_end_col = ctx.token_end_col;
+                    ci.priority = (alias == comp.short_name ? 250 : 210) + r;
+                    items.push_back(std::move(ci));
+                }
+            }
+        } else {
+            for (const auto& comp : ruby::database::SwordigoEngineDB::instance().all_components()) {
+                int r = match_rank(comp.class_name, prefix);
+                if (r == 0) continue;
                 CompletionItem ci;
-                ci.label = "\"" + comp.class_name + "\"";
+                ci.label = comp.class_name;
                 ci.insert_text = "\"" + comp.class_name + "\"";
                 ci.kind = CompletionKind::Component;
-                ci.detail = "[" + comp.category + "] " + comp.summary;
-                ci.documentation = comp.description;
-                ci.priority = 250;
-                items.push_back(ci);
+                ci.detail = comp.category + " [Legacy Fallback]";
+                ci.availability = "legacy";
+                ci.replace_start_col = ctx.token_start_col;
+                ci.replace_end_col = ctx.token_end_col;
+                ci.priority = 200 + r;
+                items.push_back(std::move(ci));
             }
         }
-        return items;
-    }
-
-    // 3. Field Value Context (Enum values or booleans)
-    if (ctx.type == ContextType::FieldValue) {
-        const auto* comp = db.find_component(ctx.current_component_class);
-        if (comp) {
-            for (const auto& f : comp->fields) {
-                if (iequals(f.name, ctx.current_field_name) && !f.enum_name.empty()) {
-                    const auto* enm = db.find_enum(f.enum_name);
-                    if (enm) {
-                        for (const auto& val : enm->values) {
-                            if (starts_with_icase(val.name, current_word)) {
+    } else if (ctx.type == ContextType::FieldValue) {
+        if (use_catalog && !ctx.current_component_class.empty()) {
+            const auto* comp = cat.find_component(ctx.current_component_class);
+            if (comp) {
+                for (const auto& fld : comp->fields) {
+                    if (iequals(fld.name, ctx.current_field_name)) {
+                        if (fld.proto_type == "bool") {
+                            for (const char* b : {"true", "false"}) {
+                                int r = match_rank(b, prefix);
+                                if (r == 0) continue;
                                 CompletionItem ci;
-                                ci.label = val.name;
-                                ci.insert_text = val.name;
+                                ci.label = b;
+                                ci.insert_text = b;
                                 ci.kind = CompletionKind::EnumValue;
-                                ci.detail = f.enum_name + " (" + std::to_string(val.value) + ")";
-                                ci.documentation = val.description;
-                                ci.priority = 220;
-                                items.push_back(ci);
+                                ci.detail = "bool";
+                                ci.replace_start_col = ctx.token_start_col;
+                                ci.replace_end_col = ctx.token_end_col;
+                                ci.priority = 250 + r;
+                                items.push_back(std::move(ci));
+                            }
+                        } else if (fld.proto_type == "enum" && !fld.type_name.empty()) {
+                            const auto* en = cat.find_enum(fld.type_name);
+                            if (en) {
+                                for (const auto& val : en->values) {
+                                    int r = match_rank(val.name, prefix);
+                                    if (r == 0) continue;
+                                    CompletionItem ci;
+                                    ci.label = val.name;
+                                    ci.insert_text = val.name;
+                                    ci.kind = CompletionKind::EnumValue;
+                                    ci.detail = en->name + " = " + std::to_string(val.number);
+                                    ci.documentation = cat.format_enum_html(*en);
+                                    ci.replace_start_col = ctx.token_start_col;
+                                    ci.replace_end_col = ctx.token_end_col;
+                                    ci.priority = 250 + r;
+                                    items.push_back(std::move(ci));
+                                }
                             }
                         }
+                        break;
                     }
                 }
             }
         }
-        // Boolean values
-        if (starts_with_icase("true", current_word)) {
-            CompletionItem ci; ci.label = "true"; ci.insert_text = "true";
-            ci.kind = CompletionKind::Keyword; ci.priority = 100;
-            items.push_back(ci);
-        }
-        if (starts_with_icase("false", current_word)) {
-            CompletionItem ci; ci.label = "false"; ci.insert_text = "false";
-            ci.kind = CompletionKind::Keyword; ci.priority = 100;
-            items.push_back(ci);
-        }
-        if (!items.empty()) return items;
-    }
-
-    // 4. Inside Component Body
-    if (ctx.type == ContextType::ComponentBody && !ctx.current_component_class.empty()) {
-        const auto* comp = db.find_component(ctx.current_component_class);
-        if (comp) {
-            // Component-specific fields
-            for (const auto& f : comp->fields) {
-                if (starts_with_icase(f.name, current_word)) {
+    } else if (ctx.type == ContextType::ComponentBody) {
+        if (use_catalog && !ctx.current_component_class.empty()) {
+            const auto* comp = cat.find_component(ctx.current_component_class);
+            if (comp) {
+                for (const auto& fld : comp->fields) {
+                    int r = match_rank(fld.name, prefix);
+                    if (r == 0) continue;
                     CompletionItem ci;
-                    ci.label = f.name;
-                    ci.insert_text = f.name + " : " + (f.default_val.empty() ? "" : f.default_val);
+                    ci.label = fld.name;
+                    ci.insert_text = fld.name + " : ";
                     ci.kind = CompletionKind::Field;
-                    ci.detail = "(" + f.type + ")";
-                    ci.documentation = f.description;
-                    ci.priority = 200;
-                    items.push_back(ci);
-                }
-            }
-            // Component Lua Event Hooks
-            for (const auto& h : comp->lua_hooks) {
-                if (starts_with_icase(h.event_name, current_word)) {
-                    CompletionItem ci;
-                    ci.label = h.event_name;
-                    ci.insert_text = h.event_name + " : $\n    " + h.signature + "\n$end";
-                    ci.kind = CompletionKind::LuaHook;
-                    ci.detail = "Lua Event Hook";
-                    ci.documentation = h.description;
-                    ci.priority = 190;
-                    items.push_back(ci);
+                    ci.detail = fld.type_name.empty() ? fld.proto_type : fld.type_name;
+                    ci.availability = "filerift";
+                    ci.documentation = cat.format_field_html(*comp, fld);
+                    ci.replace_start_col = ctx.token_start_col;
+                    ci.replace_end_col = ctx.token_end_col;
+                    ci.priority = 230 + r;
+                    items.push_back(std::move(ci));
                 }
             }
         }
-        // Universal component fields
-        static const std::vector<std::pair<std::string, std::string>> base_comp_fields = {
-            {"ClassName", "Component class identifier"},
-            {"Active", "Component activation toggle (bool)"},
-            {"Exclusive", "Exclusive processing flag (bool)"},
-            {"ComponentTag", "Optional unique search tag (string)"}
-        };
-        for (const auto& bf : base_comp_fields) {
-            if (starts_with_icase(bf.first, current_word)) {
+        // Fallback/additional FileRiftSchema fields for the current scope
+        const auto* scope_def = FileRiftSchema::instance().get_scope(ctx.current_scope);
+        if (scope_def) {
+            for (const auto& fn : scope_def->field_names_ordered) {
+                int r = match_rank(fn, prefix);
+                if (r == 0) continue;
                 CompletionItem ci;
-                ci.label = bf.first;
-                ci.insert_text = bf.first + " : ";
+                ci.label = fn;
+                ci.insert_text = fn + " : ";
                 ci.kind = CompletionKind::Field;
-                ci.detail = "Base Field";
-                ci.documentation = bf.second;
-                ci.priority = 150;
-                items.push_back(ci);
+                ci.detail = "FileRift Field";
+                ci.replace_start_col = ctx.token_start_col;
+                ci.replace_end_col = ctx.token_end_col;
+                ci.priority = 150 + r;
+                items.push_back(std::move(ci));
             }
         }
-        return items;
-    }
-
-    // 5. Schema / Scope completions (Object, Scene, Template)
-    auto schema_completions = FileRiftAnalyzer::get_completions_at(analysis, line_idx, current_word, false);
-    for (const auto& sc : schema_completions) {
-        CompletionItem ci;
-        ci.label = sc;
-        ci.insert_text = sc;
-        ci.kind = (sc.find('{') != std::string::npos) ? CompletionKind::Keyword : CompletionKind::Field;
-        ci.detail = "FileRift Schema";
-        ci.priority = 100;
-        items.push_back(ci);
-    }
-
-    // Workspace Templates
-    for (const auto& kv : analysis.template_index) {
-        if (starts_with_icase(kv.first, current_word)) {
+    } else {
+        // RootScope / ObjectBody
+        const auto* scope_def = FileRiftSchema::instance().get_scope(
+            ctx.current_scope.empty() ? "root" : ctx.current_scope);
+        if (scope_def) {
+            for (const auto& fn : scope_def->field_names_ordered) {
+                int r = match_rank(fn, prefix);
+                if (r == 0) continue;
+                CompletionItem ci;
+                ci.label = fn;
+                ci.insert_text = fn;
+                ci.kind = CompletionKind::Keyword;
+                ci.detail = "FileRift Block/Field";
+                ci.replace_start_col = ctx.token_start_col;
+                ci.replace_end_col = ctx.token_end_col;
+                ci.priority = 180 + r;
+                items.push_back(std::move(ci));
+            }
+        }
+        for (const auto& kv : analysis.template_index) {
+            int r = match_rank(kv.first, prefix);
+            if (r == 0) continue;
             CompletionItem ci;
             ci.label = kv.first;
             ci.insert_text = kv.first;
             ci.kind = CompletionKind::Template;
-            ci.detail = "Template Definition (line " + std::to_string(kv.second + 1) + ")";
-            ci.priority = 160;
-            items.push_back(ci);
+            ci.detail = "Template (line " + std::to_string(kv.second + 1) + ")";
+            ci.replace_start_col = ctx.token_start_col;
+            ci.replace_end_col = ctx.token_end_col;
+            ci.priority = 160 + r;
+            items.push_back(std::move(ci));
         }
     }
 
+    std::sort(items.begin(), items.end(), [](const CompletionItem& a, const CompletionItem& b) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        return a.label < b.label;
+    });
     return items;
+}
+
+SymbolResolution FileRiftLS::resolve_symbol(
+    const std::vector<std::string>& lines,
+    const AnalysisResult& analysis,
+    int line_idx,
+    int col_idx,
+    const std::string& word)
+{
+    SymbolResolution res;
+    if (word.empty() || line_idx < 0 || line_idx >= static_cast<int>(lines.size()))
+        return res;
+
+    CursorContext ctx = resolve_context(lines, analysis, line_idx, col_idx, word);
+    const auto& cat = ruby::database::EngineCatalog::instance();
+
+    if (ctx.inside_lua) {
+        // 1. Check dotted/colon qualified expression e.g. Camera3D.SetPosition or Mini.Character.GetHealth
+        std::string full_lookup = word;
+        if (!ctx.lua_module_prefix.empty()) {
+            full_lookup = ctx.lua_module_prefix + (ctx.is_method_call ? ":" : ".") + word;
+        }
+        if (cat.is_loaded()) {
+            auto apis = cat.find_lua_by_full_name(full_lookup);
+            if (apis.empty() && !ctx.lua_module_prefix.empty()) {
+                apis = cat.find_lua_by_receiver(ctx.lua_module_prefix);
+                for (const auto* a : apis) {
+                    if (iequals(a->name, word)) { apis = {a}; break; }
+                }
+            }
+            if (apis.empty()) {
+                apis = cat.find_lua_by_name(word);
+            }
+            if (!apis.empty()) {
+                const auto* api = apis.front();
+                res.found = true;
+                res.symbol_name = api->full_name;
+                res.signature = api->signature;
+                res.availability = join_vec(api->availability, ", ");
+                res.html_doc = cat.format_lua_html(*api);
+                res.registration_provenance = api->registration_provenance;
+                res.implementation_provenance = api->implementation_provenance;
+                const std::string& pref = !api->implementation_provenance.empty()
+                                              ? api->implementation_provenance
+                                              : api->registration_provenance;
+                cat.resolve_provenance_location(pref, res.engine_source_path, res.engine_source_line);
+                return res;
+            }
+        }
+
+        // 2. Check local Lua symbol definitions
+        auto locals = scan_local_lua_symbols(lines, analysis, line_idx);
+        for (const auto& loc : locals) {
+            if (loc.name == word) {
+                res.found = true;
+                res.is_local = true;
+                res.symbol_name = loc.name;
+                res.signature = loc.is_function ? ("function " + loc.name + "()") : ("local " + loc.name);
+                res.availability = "local";
+                res.local_line = loc.line;
+                res.local_col = loc.col;
+                res.html_doc = "<b>" + res.signature + "</b><br/>Defined at line " + std::to_string(loc.line + 1);
+                return res;
+            }
+        }
+    } else {
+        // FileRift markup: check template index, component aliases, fields, enums
+        auto tit = analysis.template_index.find(word);
+        if (tit != analysis.template_index.end()) {
+            res.found = true;
+            res.is_local = true;
+            res.symbol_name = word;
+            res.local_line = tit->second;
+            res.html_doc = "<b>Template</b> <code>" + word + "</code> (line " + std::to_string(tit->second + 1) + ")";
+            return res;
+        }
+        if (cat.is_loaded()) {
+            if (const auto* comp = cat.find_component(word)) {
+                res.found = true;
+                res.symbol_name = comp->short_name;
+                res.signature = comp->class_name;
+                res.availability = "filerift";
+                res.html_doc = cat.format_component_html(*comp);
+                res.registration_provenance = comp->provenance;
+                cat.resolve_provenance_location(comp->provenance, res.engine_source_path, res.engine_source_line);
+                return res;
+            }
+            if (!ctx.current_component_class.empty()) {
+                if (const auto* comp = cat.find_component(ctx.current_component_class)) {
+                    for (const auto& fld : comp->fields) {
+                        if (iequals(fld.name, word)) {
+                            res.found = true;
+                            res.symbol_name = comp->short_name + "." + fld.name;
+                            res.signature = fld.type_name.empty() ? fld.proto_type : fld.type_name;
+                            res.availability = "filerift";
+                            res.html_doc = cat.format_field_html(*comp, fld);
+                            res.registration_provenance = comp->provenance;
+                            cat.resolve_provenance_location(comp->provenance, res.engine_source_path, res.engine_source_line);
+                            return res;
+                        }
+                    }
+                }
+            }
+            if (const auto* en = cat.find_enum(word)) {
+                res.found = true;
+                res.symbol_name = en->name;
+                res.html_doc = cat.format_enum_html(*en);
+                return res;
+            }
+        }
+    }
+
+    return res;
 }
 
 std::string FileRiftLS::get_hover_documentation(
     const std::vector<std::string>& lines,
     const AnalysisResult& analysis,
     int line_idx,
-    const std::string& word)
+    const std::string& word,
+    int col_idx)
 {
-    if (word.empty()) return "";
-
-    const auto& db = ruby::database::SwordigoEngineDB::instance();
-
-    // 1. Is it a Component class name?
-    const auto* comp = db.find_component(word);
-    if (comp) {
-        return db.get_component_html_doc(comp->class_name);
+    int c = col_idx;
+    if (c < 0 && line_idx >= 0 && line_idx < static_cast<int>(lines.size())) {
+        size_t pos = lines[static_cast<size_t>(line_idx)].find(word);
+        c = (pos == std::string::npos) ? 0 : static_cast<int>(pos + word.size());
     }
+    auto res = resolve_symbol(lines, analysis, line_idx, c, word);
+    if (res.found) return res.html_doc;
 
-    // 2. Is it an Enum type?
-    const auto* enm = db.find_enum(word);
-    if (enm) {
-        return db.get_enum_html_doc(enm->name);
-    }
-
-    // 3. Is it a Lua Module?
-    const auto* mod = db.find_lua_module(word);
-    if (mod) {
-        std::ostringstream ss;
-        ss << "<div style='font-family:sans-serif; font-size:12px; color:#abb2bf;'>"
-           << "<div style='font-weight:bold; font-size:14px; color:#61afef; margin-bottom:4px;'>"
-           << "module <b>" << mod->module_name << "</b></div>"
-           << "<div style='color:#e5c07b; margin-bottom:8px;'>Swordigo Lua Scripting API</div>"
-           << "<p style='margin:0 0 8px 0; color:#dcdfe4;'>" << mod->description << "</p>"
-           << "<div style='font-weight:bold; color:#98c379; margin-bottom:4px;'>Exported Functions:</div>"
-           << "<ul style='margin:0; padding-left:18px;'>";
-        for (const auto& fn : mod->functions) {
-            ss << "<li><code style='color:#61afef;'>" << fn.name << "()</code> - " << fn.description << "</li>";
-        }
-        ss << "</ul></div>";
-        return ss.str();
-    }
-
-    // 3b. Is it a CaverEngine Lua API function?
-    for (const auto& api : rbsrc::kGameLuaApi) {
-        if (iequals(std::string(api.name), word)) {
-            std::ostringstream ss;
-            ss << "<div style='font-family:sans-serif; font-size:12px; color:#abb2bf;'>"
-               << "<div style='font-weight:bold; font-size:14px; color:#61afef; margin-bottom:4px;'>"
-               << api.lua_namespace << ".<b>" << api.name << "</b>()</div>"
-               << "<div style='color:#e5c07b; margin-bottom:4px;'>Registered by: <code>" << api.owner_class << "</code></div>"
-               << "<div style='color:#98c379;'>" << (api.mutating ? "State-mutating engine function" : "Query / accessor engine function") << "</div></div>";
-            return ss.str();
-        }
-    }
-
-    // 4. Inside Component? Check field or hook documentation
-    std::string comp_class = find_enclosing_component_class(lines, line_idx);
-    if (!comp_class.empty()) {
-        std::string field_doc = db.get_field_html_doc(comp_class, word);
-        if (!field_doc.empty()) return field_doc;
-
-        // Check if word is an enum value inside this component
-        for (const auto& em : db.all_enums()) {
-            for (const auto& v : em.values) {
-                if (iequals(v.name, word)) {
-                    std::ostringstream ss;
-                    ss << "<div style='font-family:sans-serif; font-size:12px; color:#abb2bf;'>"
-                       << "<div style='font-weight:bold; font-size:13px; color:#98c379; margin-bottom:2px;'>"
-                       << em.name << "::<b>" << v.name << "</b> = " << v.value << "</div>"
-                       << "<div style='color:#dcdfe4;'>" << v.description << "</div></div>";
-                    return ss.str();
-                }
-            }
-        }
-    }
-
-    // 5. Check Lua functions
-    for (const auto& m : db.all_lua_modules()) {
-        for (const auto& fn : m.functions) {
-            if (iequals(fn.name, word)) {
-                return db.get_lua_function_html_doc(m.module_name, fn.name);
-            }
-        }
-    }
-
-    // 6. Check Lua Special Identifiers & SceneObject Handles
-    if (word == "self" || word == "target") {
-        return "<div style='font-family: -apple-system, Segoe UI, sans-serif; padding: 6px; color: #abb2bf; font-size: 13px;'>"
-               "<div style='color: #e5c07b; font-weight: bold; font-size: 14px;'><code>" + word + "</code> : SceneObject</div>"
-               "<p style='margin: 4px 0 6px 0; color: #dcdfe4;'>Implicit SceneObject handle in script execution (e.g. <code>local self, target = ...;</code>).</p>"
-               "<div style='color: #98c379;'>Common methods: <code>:identifier()</code>, <code>:position()</code>, <code>:setPosition(v)</code>, <code>:velocity()</code>, <code>:setVelocity(v)</code>, <code>:rotation()</code>, <code>:scaling()</code>, <code>:depth()</code>, <code>:setHidden(b)</code>, <code>:setAlwaysActive(b)</code>, <code>:clone()</code>, <code>:destroy()</code>, <code>:addComponent(c)</code></div>"
-               "</div>";
-    }
-    if (word == "inAnotherDimension") {
-        return "<div style='font-family: -apple-system, Segoe UI, sans-serif; padding: 6px; color: #abb2bf; font-size: 13px;'>"
-               "<div style='color: #e5c07b; font-weight: bold; font-size: 14px;'><code>inAnotherDimension</code> : boolean</div>"
-               "<p style='margin: 4px 0 0 0; color: #dcdfe4;'>Global engine state flag indicating whether the player is currently in the shadow/dark dimension.</p>"
-               "</div>";
-    }
-
-    static const std::unordered_map<std::string, std::pair<std::string, std::string>> global_utils_docs = {
-        {"Vector3", {"Vector3.New(x, y, z) -> Vector3", "Constructs a 3D coordinate vector with X, Y, Z components."}},
-        {"Vector2", {"Vector2.New(x, y) -> Vector2", "Constructs a 2D coordinate vector with X, Y components."}},
-        {"Math", {"Math.RandomInt(min, max) -> int", "Returns a pseudo-random integer in the closed interval [min, max]."}},
-        {"ShowTextBubble", {"ShowTextBubble(id, position, text) -> SceneObject", "Spawns a floating speech bubble entity over the given world coordinates."}},
-        {"ShowTextBubbles", {"ShowTextBubbles(id, position, loop, textList) -> SceneObject", "Spawns a sequential multi-line dialogue bubble sequence."}},
-        {"HideTextBubble", {"HideTextBubble(id) -> void", "Dismisses and hides the dialogue bubble matching the given identifier string."}},
-        {"DirectionToTargetFromPosition", {"DirectionToTargetFromPosition(targetPos, selfPos) -> number", "Calculates normalized horizontal direction (1.0 = right, -1.0 = left) toward target."}}
-    };
-    auto guit = global_utils_docs.find(word);
-    if (guit != global_utils_docs.end()) {
-        std::ostringstream ss;
-        ss << "<div style='font-family: -apple-system, Segoe UI, sans-serif; padding: 6px; color: #abb2bf; font-size: 13px;'>"
-           << "<div style='color: #4ec9b0; font-weight: bold; font-size: 14px;'><code>" << guit->second.first << "</code></div>"
-           << "<p style='margin: 4px 0 0 0; color: #dcdfe4;'>" << guit->second.second << "</p>"
-           << "</div>";
-        return ss.str();
-    }
-
-    // 7. Check Standard Lua Globals & Tables
-    static const std::unordered_map<std::string, std::pair<std::string, std::string>> standard_lua_docs = {
-        {"ipairs", {"ipairs(table)", "Returns an iterator function for array-indexed tables starting from index 1."}},
-        {"pairs", {"pairs(table)", "Returns an iterator function over all key-value pairs of the given table."}},
-        {"type", {"type(v)", "Returns the type of value as a string: 'nil', 'number', 'string', 'boolean', 'table', 'function'."}},
-        {"tostring", {"tostring(e)", "Converts any Lua argument to a human-readable string representation."}},
-        {"tonumber", {"tonumber(e [, base])", "Attempts to parse argument as a number in the optional base (default 10)."}},
-        {"pcall", {"pcall(f, ...)", "Protected call: invokes function f with error handling, returning true on success."}},
-        {"assert", {"assert(v [, message])", "Issues an error if value v evaluates to false or nil."}},
-        {"math", {"math table", "Standard Lua math library providing sin, cos, abs, floor, ceil, random, etc."}},
-        {"string", {"string table", "Standard Lua string manipulation functions: format, find, match, sub, len."}},
-        {"table", {"table table", "Standard Lua table manipulation functions: insert, remove, sort, concat."}}
-    };
-    auto sit = standard_lua_docs.find(word);
-    if (sit != standard_lua_docs.end()) {
-        std::ostringstream ss;
-        ss << "<div style='font-family: -apple-system, Segoe UI, sans-serif; padding: 6px; color: #abb2bf; font-size: 13px;'>"
-           << "<div style='color: #4ec9b0; font-weight: bold; font-size: 14px;'><code>" << sit->second.first << "</code></div>"
-           << "<p style='margin: 4px 0 0 0; color: #dcdfe4;'>" << sit->second.second << "</p>"
-           << "</div>";
-        return ss.str();
-    }
-
-    // 8. Check FileRift Schema
+    // Fallback to FileRiftSchema
     std::string scope = (line_idx >= 0 && line_idx < static_cast<int>(analysis.scope_cache.size()))
-        ? analysis.scope_cache[static_cast<size_t>(line_idx)] : "scene";
-    std::string schema_doc = FileRiftSchema::instance().get_hover_doc(scope, word);
-    if (!schema_doc.empty()) {
-        std::ostringstream ss;
-        ss << "<div style='font-family:sans-serif; font-size:12px; color:#abb2bf;'>"
-           << "<div style='font-weight:bold; color:#61afef; margin-bottom:4px;'>FileRift Protobuf Property</div>"
-           << "<div style='color:#dcdfe4;'>" << schema_doc << "</div></div>";
-        return ss.str();
-    }
+                            ? analysis.scope_cache[static_cast<size_t>(line_idx)]
+                            : "root";
+    return FileRiftSchema::instance().get_hover_doc(scope, word);
+}
 
-    return "";
+SignatureHelpInfo FileRiftLS::get_signature_help(
+    const std::vector<std::string>& lines,
+    const AnalysisResult& analysis,
+    int line_idx,
+    int col_idx)
+{
+    SignatureHelpInfo info;
+    if (line_idx < 0 || line_idx >= static_cast<int>(lines.size())) return info;
+    const bool inside_lua = analysis.is_lua_file ||
+        (line_idx < static_cast<int>(analysis.chunk_flag.size()) && analysis.chunk_flag[static_cast<size_t>(line_idx)]);
+    if (!inside_lua) return info;
+
+    const std::string& line = lines[static_cast<size_t>(line_idx)];
+    size_t safe_col = std::min(static_cast<size_t>(std::max(0, col_idx)), line.size());
+    int paren_depth = 0;
+    int commas = 0;
+    size_t open_paren = std::string::npos;
+    for (size_t i = safe_col; i > 0; --i) {
+        char c = line[i - 1];
+        if (c == ')') ++paren_depth;
+        else if (c == '(') {
+            if (paren_depth == 0) {
+                open_paren = i - 1;
+                break;
+            }
+            --paren_depth;
+        } else if (c == ',' && paren_depth == 0) {
+            ++commas;
+        }
+    }
+    if (open_paren == std::string::npos || open_paren == 0) return info;
+
+    size_t expr_start = open_paren;
+    while (expr_start > 0 && (is_ident_char(line[expr_start - 1]) || line[expr_start - 1] == '.' || line[expr_start - 1] == ':')) {
+        --expr_start;
+    }
+    std::string expr = line.substr(expr_start, open_paren - expr_start);
+    if (expr.empty()) return info;
+
+    const auto& cat = ruby::database::EngineCatalog::instance();
+    if (!cat.is_loaded()) return info;
+    auto apis = cat.find_lua_by_full_name(expr);
+    if (apis.empty()) return info;
+
+    const auto* api = apis.front();
+    info.active = true;
+    info.full_name = api->full_name;
+    info.signature = api->signature;
+    info.active_param = commas;
+    for (const auto& p : api->params) {
+        info.param_labels.push_back(p.name + ": " + p.type + (p.optional ? "?" : ""));
+    }
+    info.documentation = api->summary;
+    return info;
 }
 
 } // namespace ruby::filerift
