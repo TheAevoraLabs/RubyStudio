@@ -1,4 +1,5 @@
 #include "ruby_main_window.h"
+#include "ruby/panels/console_panel.h"
 #if AEVORA_HAS_RECAVER
 #include "recaver_inspector.h"
 #endif
@@ -45,25 +46,62 @@ void RubyMainWindow::setup_workspace_navigation(QMenu* viewMenu) {
     };
 
     panel(m_asset_dock, Qt::Key_1, "\uf07b");
-    panel(m_explorer_dock, Qt::Key_2, "\uf0e8");
-    new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_3), this, [this] {
-        m_explorer_dock->show();
-        m_explorer_dock->raise();
-    });
+    panel(m_scene_dock, Qt::Key_2, "\uf0e8");
+    panel(m_inspector_dock, Qt::Key_3, "\uf0db");
     panel(m_template_palette_dock, Qt::Key_4, "\uf1b3");
     panel(m_console_dock, Qt::Key_5, "\uf120");
+    auto* terminalShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+`")), this);
+    connect(terminalShortcut, &QShortcut::activated, this, [this] {
+        if (m_console_dock->isVisible() && !m_console_dock->visibleRegion().isEmpty()) {
+            m_console_dock->hide();
+        } else {
+            m_console_dock->show();
+            m_console_dock->raise();
+            m_console->focusCommand();
+        }
+    });
     panel(m_animation_dock, Qt::Key_6);
 #if AEVORA_HAS_RECAVER
+    panel(m_runtime_dock, Qt::Key_7, "\uf188");
     if (viewMenu) {
-        viewMenu->addAction(tr("Scene Components"), QKeySequence(Qt::CTRL | Qt::Key_8), this, [this] {
+        auto* workspaces = viewMenu->addMenu(tr("Workspaces"));
+        workspaces->addAction(tr("Scene"), this, [this] {
+            if (!active_native_viewport()) return;
+            m_mode_tabs->setCurrentIndex(Tab3D);
+            m_scene_dock->show();
+            m_inspector_dock->show();
+            m_inspector_dock->raise();
+        });
+        workspaces->addAction(tr("WorldMesh"), this, [this] {
+            if (!active_native_viewport()) {
+                set_status_indication(tr("Open a scene to edit WorldMesh."), QString(), 3500);
+                return;
+            }
+            m_mode_tabs->setCurrentIndex(Tab3D);
+            m_world_mesh_dock->show();
+            m_world_mesh_dock->raise();
+        });
+        workspaces->addAction(tr("Components"), QKeySequence(Qt::CTRL | Qt::Key_8), this, [this] {
             if (!active_native_viewport()) {
                 set_status_indication(tr("Open a scene to inspect its components."), QString(), 3500);
                 return;
             }
             m_mode_tabs->setCurrentIndex(Tab3D);
-            m_explorer_dock->show();
-            m_explorer_dock->raise();
+            m_inspector_dock->show();
+            m_inspector_dock->raise();
             m_native_scenes.value(m_docs[m_active_doc].path).inspector->showComponents();
+            if (!m_inspector_dock->isFloating() && m_inspector_dock->width() < 400)
+                resizeDocks({m_inspector_dock}, {400}, Qt::Horizontal);
+        });
+        workspaces->addAction(tr("Source"), this, [this] {
+            if (m_mode_tabs->isTabVisible(TabIDE)) m_mode_tabs->setCurrentIndex(TabIDE);
+        });
+        workspaces->addAction(tr("Debug"), this, [this] {
+            if (active_native_viewport()) m_mode_tabs->setCurrentIndex(Tab3D);
+            m_console_dock->show();
+            m_console_dock->raise();
+            m_runtime_dock->show();
+            m_runtime_dock->raise();
         });
     }
 #else
@@ -132,6 +170,12 @@ void RubyMainWindow::refresh_workspace_context() {
     const auto& projects = ProjectManager::instance();
     const auto project = projects.current_project();
     const auto root = projects.has_project() ? project.local_path : m_folder_workspace;
+    if (m_console) {
+        auto directory = root;
+        if (directory.isEmpty() && m_active_doc >= 0 && m_active_doc < m_docs.size())
+            directory = QFileInfo(m_docs[m_active_doc].path).absolutePath();
+        m_console->setWorkingDirectory(directory);
+    }
     auto context = projects.has_project() ? project.name : QFileInfo(root).fileName();
     if (context.isEmpty()) context = root.isEmpty() ? tr("No workspace") : QDir::cleanPath(root);
     m_workspace_context->setToolTip(QDir::toNativeSeparators(root));

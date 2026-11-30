@@ -5072,9 +5072,9 @@
   ],
   "counts": {
     "components": 94,
-    "cpp_plugins": 142,
+    "cpp_plugins": 146,
     "enums": 22,
-    "lua_apis": 707,
+    "lua_apis": 756,
     "lua_events": 28,
     "messages": 147,
     "unresolved_lua_registrations": 16
@@ -5913,6 +5913,14 @@
       "signature": "void RegisterLuaApis(lua_State* state)"
     },
     {
+      "id": "cpp:ModLuaComponents::RegisterComponentReflectionApis",
+      "kind": "cpp_api",
+      "name": "RegisterComponentReflectionApis",
+      "namespace": "Caver::Mod (ModLuaComponents)",
+      "provenance": "ReCaver-SDK/include/caver/mod/ModLuaComponents.h:17",
+      "signature": "void RegisterComponentReflectionApis(lua_State* L)"
+    },
+    {
       "id": "cpp:ModLuaFs::RegisterFsApi",
       "kind": "cpp_api",
       "name": "RegisterFsApi",
@@ -5927,6 +5935,30 @@
       "namespace": "Caver::Mod (ModLuaFs)",
       "provenance": "ReCaver-SDK/include/caver/mod/ModLuaFs.h:11",
       "signature": "void RegisterOverlayStubs(lua_State* L)"
+    },
+    {
+      "id": "cpp:ModLuaPlatform::RegisterPlatformAndKeyboardApis",
+      "kind": "cpp_api",
+      "name": "RegisterPlatformAndKeyboardApis",
+      "namespace": "Caver::Mod (ModLuaPlatform)",
+      "provenance": "ReCaver-SDK/include/caver/mod/ModLuaPlatform.h:15",
+      "signature": "void RegisterPlatformAndKeyboardApis(lua_State*)"
+    },
+    {
+      "id": "cpp:ModLuaSkeleton::RegisterSkeletonAndAnimApis",
+      "kind": "cpp_api",
+      "name": "RegisterSkeletonAndAnimApis",
+      "namespace": "Caver::Mod (ModLuaSkeleton)",
+      "provenance": "ReCaver-SDK/include/caver/mod/ModLuaSkeleton.h:15",
+      "signature": "void RegisterSkeletonAndAnimApis(lua_State*)"
+    },
+    {
+      "id": "cpp:ModLuaVisuals::RegisterVisualAndCameraApis",
+      "kind": "cpp_api",
+      "name": "RegisterVisualAndCameraApis",
+      "namespace": "Caver::Mod (ModLuaVisuals)",
+      "provenance": "ReCaver-SDK/include/caver/mod/ModLuaVisuals.h:13",
+      "signature": "void RegisterVisualAndCameraApis(lua_State* L)"
     },
     {
       "id": "cpp:ModSupport::GetActiveModId",
@@ -10178,6 +10210,824 @@
         "scene_lua",
         "mod_lua"
       ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaKeyboardClose",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Keyboard.Close",
+      "id": "lua:mod_lua:Keyboard.Close",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:30",
+      "name": "Close",
+      "params": [],
+      "receiver": "Keyboard",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:58",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Keyboard.Close() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaKeyboardGetText",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Keyboard.GetText",
+      "id": "lua:mod_lua:Keyboard.GetText",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:37",
+      "name": "GetText",
+      "params": [],
+      "receiver": "Keyboard",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:59",
+      "return_counts": [
+        1
+      ],
+      "return_type": "string",
+      "runtime_guards": [],
+      "signature": "Keyboard.GetText() -> string"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaKeyboardIsDone",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Keyboard.IsDone",
+      "id": "lua:mod_lua:Keyboard.IsDone",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:44",
+      "name": "IsDone",
+      "params": [],
+      "receiver": "Keyboard",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:60",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Keyboard.IsDone() -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaKeyboardIsOpen",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Keyboard.IsOpen",
+      "id": "lua:mod_lua:Keyboard.IsOpen",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:50",
+      "name": "IsOpen",
+      "params": [],
+      "receiver": "Keyboard",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:61",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Keyboard.IsOpen() -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaKeyboardOpen",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Keyboard.Open",
+      "id": "lua:mod_lua:Keyboard.Open",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:23",
+      "name": "Open",
+      "params": [
+        {
+          "default": "\"\"",
+          "name": "arg1",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "Keyboard",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:57",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Keyboard.Open(arg1: string?) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniBind",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.Bind",
+      "id": "lua:mod_lua:LNI.Bind",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:130",
+      "name": "Bind",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:151",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.Bind(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.Copy",
+      "id": "lua:mod_lua:LNI.Copy",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "Copy",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:158",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.Copy(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.CopyToClipboard",
+      "id": "lua:mod_lua:LNI.CopyToClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "CopyToClipboard",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:156",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.CopyToClipboard(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniExecute",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.Execute",
+      "id": "lua:mod_lua:LNI.Execute",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:120",
+      "name": "Execute",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:149",
+      "return_counts": [
+        1
+      ],
+      "return_type": "unknown",
+      "runtime_guards": [],
+      "signature": "LNI.Execute(arg1: string) -> unknown"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.GetClipboard",
+      "id": "lua:mod_lua:LNI.GetClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:85",
+      "name": "GetClipboard",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:160",
+      "return_counts": [
+        1
+      ],
+      "return_type": "string",
+      "runtime_guards": [],
+      "signature": "LNI.GetClipboard() -> string"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.GetSpeed",
+      "id": "lua:mod_lua:LNI.GetSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:114",
+      "name": "GetSpeed",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:173",
+      "return_counts": [
+        1
+      ],
+      "return_type": "number",
+      "runtime_guards": [],
+      "signature": "LNI.GetSpeed() -> number"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.OpenURL",
+      "id": "lua:mod_lua:LNI.OpenURL",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "OpenURL",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:163",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.OpenURL(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.OpenUrl",
+      "id": "lua:mod_lua:LNI.OpenUrl",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "OpenUrl",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:165",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.OpenUrl(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniPlayVideo",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.PlayVideo",
+      "id": "lua:mod_lua:LNI.PlayVideo",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:139",
+      "name": "PlayVideo",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:153",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.PlayVideo(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniQuit",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.Quit",
+      "id": "lua:mod_lua:LNI.Quit",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:100",
+      "name": "Quit",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:168",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.Quit() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniSetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.SetSpeed",
+      "id": "lua:mod_lua:LNI.SetSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:107",
+      "name": "SetSpeed",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "number"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:171",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.SetSpeed(arg1: number) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniBind",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.bind",
+      "id": "lua:mod_lua:LNI.bind",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:130",
+      "name": "bind",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:152",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.bind(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.copy",
+      "id": "lua:mod_lua:LNI.copy",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "copy",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:159",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.copy(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.copyToClipboard",
+      "id": "lua:mod_lua:LNI.copyToClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "copyToClipboard",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:157",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.copyToClipboard(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniExecute",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.execute",
+      "id": "lua:mod_lua:LNI.execute",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:120",
+      "name": "execute",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:150",
+      "return_counts": [
+        1
+      ],
+      "return_type": "unknown",
+      "runtime_guards": [],
+      "signature": "LNI.execute(arg1: string) -> unknown"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.getClipboard",
+      "id": "lua:mod_lua:LNI.getClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:85",
+      "name": "getClipboard",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:161",
+      "return_counts": [
+        1
+      ],
+      "return_type": "string",
+      "runtime_guards": [],
+      "signature": "LNI.getClipboard() -> string"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.getSpeed",
+      "id": "lua:mod_lua:LNI.getSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:114",
+      "name": "getSpeed",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:174",
+      "return_counts": [
+        1
+      ],
+      "return_type": "number",
+      "runtime_guards": [],
+      "signature": "LNI.getSpeed() -> number"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.openURL",
+      "id": "lua:mod_lua:LNI.openURL",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "openURL",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:164",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.openURL(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.openUrl",
+      "id": "lua:mod_lua:LNI.openUrl",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "openUrl",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:166",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "LNI.openUrl(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniPlayVideo",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.playVideo",
+      "id": "lua:mod_lua:LNI.playVideo",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:139",
+      "name": "playVideo",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:154",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.playVideo(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniQuit",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.quit",
+      "id": "lua:mod_lua:LNI.quit",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:100",
+      "name": "quit",
+      "params": [],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:169",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.quit() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniSetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "LNI.setSpeed",
+      "id": "lua:mod_lua:LNI.setSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:107",
+      "name": "setSpeed",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "number"
+        }
+      ],
+      "receiver": "LNI",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:172",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "LNI.setSpeed(arg1: number) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
       "build_flags": [],
       "c_function": "ButtonNew",
       "call_style": "method",
@@ -11066,6 +11916,692 @@
       "return_type": "void",
       "runtime_guards": [],
       "signature": "OverlayController.removeAll() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniBind",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.Bind",
+      "id": "lua:mod_lua:Platform.Bind",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:130",
+      "name": "Bind",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:151",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.Bind(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.Copy",
+      "id": "lua:mod_lua:Platform.Copy",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "Copy",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:158",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.Copy(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.CopyToClipboard",
+      "id": "lua:mod_lua:Platform.CopyToClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "CopyToClipboard",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:156",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.CopyToClipboard(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniExecute",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.Execute",
+      "id": "lua:mod_lua:Platform.Execute",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:120",
+      "name": "Execute",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:149",
+      "return_counts": [
+        1
+      ],
+      "return_type": "unknown",
+      "runtime_guards": [],
+      "signature": "Platform.Execute(arg1: string) -> unknown"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.GetClipboard",
+      "id": "lua:mod_lua:Platform.GetClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:85",
+      "name": "GetClipboard",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:160",
+      "return_counts": [
+        1
+      ],
+      "return_type": "string",
+      "runtime_guards": [],
+      "signature": "Platform.GetClipboard() -> string"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.GetSpeed",
+      "id": "lua:mod_lua:Platform.GetSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:114",
+      "name": "GetSpeed",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:173",
+      "return_counts": [
+        1
+      ],
+      "return_type": "number",
+      "runtime_guards": [],
+      "signature": "Platform.GetSpeed() -> number"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.OpenURL",
+      "id": "lua:mod_lua:Platform.OpenURL",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "OpenURL",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:163",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.OpenURL(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.OpenUrl",
+      "id": "lua:mod_lua:Platform.OpenUrl",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "OpenUrl",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:165",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.OpenUrl(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniPlayVideo",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.PlayVideo",
+      "id": "lua:mod_lua:Platform.PlayVideo",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:139",
+      "name": "PlayVideo",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:153",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.PlayVideo(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniQuit",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.Quit",
+      "id": "lua:mod_lua:Platform.Quit",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:100",
+      "name": "Quit",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:168",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.Quit() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniSetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.SetSpeed",
+      "id": "lua:mod_lua:Platform.SetSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:107",
+      "name": "SetSpeed",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "number"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:171",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.SetSpeed(arg1: number) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniBind",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.bind",
+      "id": "lua:mod_lua:Platform.bind",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:130",
+      "name": "bind",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:152",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.bind(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.copy",
+      "id": "lua:mod_lua:Platform.copy",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "copy",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:159",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.copy(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniCopyToClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.copyToClipboard",
+      "id": "lua:mod_lua:Platform.copyToClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:70",
+      "name": "copyToClipboard",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "arg2",
+          "optional": true,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:157",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.copyToClipboard(arg1: string, arg2: string?) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniExecute",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.execute",
+      "id": "lua:mod_lua:Platform.execute",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:120",
+      "name": "execute",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:150",
+      "return_counts": [
+        1
+      ],
+      "return_type": "unknown",
+      "runtime_guards": [],
+      "signature": "Platform.execute(arg1: string) -> unknown"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetClipboard",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.getClipboard",
+      "id": "lua:mod_lua:Platform.getClipboard",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:85",
+      "name": "getClipboard",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:161",
+      "return_counts": [
+        1
+      ],
+      "return_type": "string",
+      "runtime_guards": [],
+      "signature": "Platform.getClipboard() -> string"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniGetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.getSpeed",
+      "id": "lua:mod_lua:Platform.getSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:114",
+      "name": "getSpeed",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:174",
+      "return_counts": [
+        1
+      ],
+      "return_type": "number",
+      "runtime_guards": [],
+      "signature": "Platform.getSpeed() -> number"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.openURL",
+      "id": "lua:mod_lua:Platform.openURL",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "openURL",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:164",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.openURL(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniOpenURL",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.openUrl",
+      "id": "lua:mod_lua:Platform.openUrl",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:92",
+      "name": "openUrl",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:166",
+      "return_counts": [
+        1
+      ],
+      "return_type": "boolean",
+      "runtime_guards": [],
+      "signature": "Platform.openUrl(arg1: string) -> boolean"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniPlayVideo",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.playVideo",
+      "id": "lua:mod_lua:Platform.playVideo",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:139",
+      "name": "playVideo",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "string"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:154",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.playVideo(arg1: string) -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniQuit",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.quit",
+      "id": "lua:mod_lua:Platform.quit",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:100",
+      "name": "quit",
+      "params": [],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:169",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.quit() -> void"
+    },
+    {
+      "availability": [
+        "scene_lua",
+        "mod_lua"
+      ],
+      "build_flags": [
+        "CAVER_MOD_ENABLED"
+      ],
+      "c_function": "LuaLniSetSpeed",
+      "call_style": "dot",
+      "context": "mod_lua",
+      "full_name": "Platform.setSpeed",
+      "id": "lua:mod_lua:Platform.setSpeed",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:107",
+      "name": "setSpeed",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "number"
+        }
+      ],
+      "receiver": "Platform",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:172",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Platform.setSpeed(arg1: number) -> void"
     },
     {
       "availability": [
@@ -20920,7 +22456,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Entity.FacingDirection",
       "id": "lua:shared_mod_scene:Component.Entity.FacingDirection",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1659",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1663",
       "name": "FacingDirection",
       "params": [
         {
@@ -20931,7 +22467,7 @@
         }
       ],
       "receiver": "Component.Entity",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2243",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2247",
       "return_counts": [
         0,
         1
@@ -20953,7 +22489,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Entity.Gravity",
       "id": "lua:shared_mod_scene:Component.Entity.Gravity",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1644",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1648",
       "name": "Gravity",
       "params": [
         {
@@ -20964,7 +22500,7 @@
         }
       ],
       "receiver": "Component.Entity",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2242",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2246",
       "return_counts": [
         0,
         1
@@ -20986,7 +22522,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Health.CurrentHealth",
       "id": "lua:shared_mod_scene:Component.Health.CurrentHealth",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1570",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1574",
       "name": "CurrentHealth",
       "params": [
         {
@@ -20997,7 +22533,7 @@
         }
       ],
       "receiver": "Component.Health",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2229",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2233",
       "return_counts": [
         0,
         1
@@ -21019,7 +22555,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Health.MaxHealth",
       "id": "lua:shared_mod_scene:Component.Health.MaxHealth",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1585",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1589",
       "name": "MaxHealth",
       "params": [
         {
@@ -21030,7 +22566,7 @@
         }
       ],
       "receiver": "Component.Health",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2230",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2234",
       "return_counts": [
         0,
         1
@@ -21052,7 +22588,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Mana.CurrentMana",
       "id": "lua:shared_mod_scene:Component.Mana.CurrentMana",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1600",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1604",
       "name": "CurrentMana",
       "params": [
         {
@@ -21063,7 +22599,7 @@
         }
       ],
       "receiver": "Component.Mana",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2235",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2239",
       "return_counts": [
         0,
         1
@@ -21085,11 +22621,11 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Mana.CurrentManaPercent",
       "id": "lua:shared_mod_scene:Component.Mana.CurrentManaPercent",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1628",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1632",
       "name": "CurrentManaPercent",
       "params": [],
       "receiver": "Component.Mana",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2237",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2241",
       "return_counts": [
         0,
         1
@@ -21111,11 +22647,11 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Mana.MaxMana",
       "id": "lua:shared_mod_scene:Component.Mana.MaxMana",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1615",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1619",
       "name": "MaxMana",
       "params": [],
       "receiver": "Component.Mana",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2236",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2240",
       "return_counts": [
         0,
         1
@@ -21137,7 +22673,7 @@
       "context": "shared_mod_scene",
       "full_name": "Component.Physics.GroundDeceleration",
       "id": "lua:shared_mod_scene:Component.Physics.GroundDeceleration",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1674",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1678",
       "name": "GroundDeceleration",
       "params": [
         {
@@ -21148,7 +22684,7 @@
         }
       ],
       "receiver": "Component.Physics",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2248",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2252",
       "return_counts": [
         0,
         1
@@ -21170,11 +22706,11 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.CanSee",
       "id": "lua:shared_mod_scene:Entity3D.CanSee",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2062",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2066",
       "name": "CanSee",
       "params": [],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2124",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2128",
       "return_counts": [
         1
       ],
@@ -21195,11 +22731,11 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.GetMotion",
       "id": "lua:shared_mod_scene:Entity3D.GetMotion",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2018",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2022",
       "name": "GetMotion",
       "params": [],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2120",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2124",
       "return_counts": [
         0,
         1
@@ -21221,11 +22757,11 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.GetTarget",
       "id": "lua:shared_mod_scene:Entity3D.GetTarget",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1987",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1991",
       "name": "GetTarget",
       "params": [],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2117",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2121",
       "return_counts": [
         1
       ],
@@ -21246,11 +22782,11 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.GetTuning",
       "id": "lua:shared_mod_scene:Entity3D.GetTuning",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2005",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2009",
       "name": "GetTuning",
       "params": [],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2119",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2123",
       "return_counts": [
         0,
         1
@@ -21272,7 +22808,7 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.Jump",
       "id": "lua:shared_mod_scene:Entity3D.Jump",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2054",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2058",
       "name": "Jump",
       "params": [
         {
@@ -21283,7 +22819,7 @@
         }
       ],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2123",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2127",
       "return_counts": [
         1
       ],
@@ -21304,7 +22840,7 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.LookAt",
       "id": "lua:shared_mod_scene:Entity3D.LookAt",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2071",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2075",
       "name": "LookAt",
       "params": [
         {
@@ -21315,7 +22851,7 @@
         }
       ],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2125",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2129",
       "return_counts": [
         0
       ],
@@ -21336,7 +22872,7 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.MoveToward",
       "id": "lua:shared_mod_scene:Entity3D.MoveToward",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2045",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2049",
       "name": "MoveToward",
       "params": [
         {
@@ -21353,7 +22889,7 @@
         }
       ],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2122",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2126",
       "return_counts": [
         1
       ],
@@ -21374,7 +22910,7 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.SetMoveIntent",
       "id": "lua:shared_mod_scene:Entity3D.SetMoveIntent",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2037",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2041",
       "name": "SetMoveIntent",
       "params": [
         {
@@ -21385,7 +22921,7 @@
         }
       ],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2121",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2125",
       "return_counts": [
         1
       ],
@@ -21406,7 +22942,7 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.SetTarget",
       "id": "lua:shared_mod_scene:Entity3D.SetTarget",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1995",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1999",
       "name": "SetTarget",
       "params": [
         {
@@ -21417,7 +22953,7 @@
         }
       ],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2118",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2122",
       "return_counts": [
         1
       ],
@@ -21438,11 +22974,11 @@
       "context": "shared_mod_scene",
       "full_name": "Entity3D.TryAttack",
       "id": "lua:shared_mod_scene:Entity3D.TryAttack",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2083",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2087",
       "name": "TryAttack",
       "params": [],
       "receiver": "Entity3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2126",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2130",
       "return_counts": [
         1
       ],
@@ -21463,11 +22999,11 @@
       "context": "shared_mod_scene",
       "full_name": "Input3D.GetMoveVector",
       "id": "lua:shared_mod_scene:Input3D.GetMoveVector",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:815",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:819",
       "name": "GetMoveVector",
       "params": [],
       "receiver": "Input3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2147",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2151",
       "return_counts": [
         2
       ],
@@ -21850,11 +23386,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Arch",
       "id": "lua:shared_mod_scene:Mini.Arch",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:842",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:846",
       "name": "Arch",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2152",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2156",
       "return_counts": [
         1
       ],
@@ -21879,7 +23415,7 @@
       "name": "CanBeginCasting",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2209",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2213",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -21902,7 +23438,7 @@
       "name": "CanDoSomething",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2208",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2212",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -21925,7 +23461,7 @@
       "name": "CanJump",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2211",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2215",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -21948,7 +23484,7 @@
       "name": "CanPickup",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2213",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2217",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -21971,7 +23507,7 @@
       "name": "CanSwing",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2212",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2216",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -21994,7 +23530,7 @@
       "name": "CanUse",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2210",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2214",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22017,7 +23553,7 @@
       "name": "CancelCasting",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2201",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2205",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22040,7 +23576,7 @@
       "name": "Die",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2203",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2207",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22063,7 +23599,7 @@
       "name": "DropQuickly",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2198",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2202",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22082,7 +23618,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.ExpForLevel",
       "id": "lua:shared_mod_scene:Mini.Character.ExpForLevel",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1512",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1516",
       "name": "ExpForLevel",
       "params": [
         {
@@ -22093,7 +23629,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2220",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2224",
       "return_counts": [
         1
       ],
@@ -22118,7 +23654,7 @@
       "name": "FinishCasting",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2202",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2206",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22137,11 +23673,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetAirJumpUsed",
       "id": "lua:shared_mod_scene:Mini.Character.GetAirJumpUsed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1386",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1390",
       "name": "GetAirJumpUsed",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2195",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2199",
       "return_counts": [
         0,
         1
@@ -22163,11 +23699,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetCoins",
       "id": "lua:shared_mod_scene:Mini.Character.GetCoins",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1549",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1553",
       "name": "GetCoins",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2223",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2227",
       "return_counts": [
         0,
         1
@@ -22189,11 +23725,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetExp",
       "id": "lua:shared_mod_scene:Mini.Character.GetExp",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1492",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1496",
       "name": "GetExp",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2218",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2222",
       "return_counts": [
         0,
         1
@@ -22215,11 +23751,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetJumpHeight",
       "id": "lua:shared_mod_scene:Mini.Character.GetJumpHeight",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1367",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1371",
       "name": "GetJumpHeight",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2193",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2197",
       "return_counts": [
         0,
         1
@@ -22241,11 +23777,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetJumpSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.GetJumpSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1367",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1371",
       "name": "GetJumpSpeed",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2191",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2195",
       "return_counts": [
         0,
         1
@@ -22267,11 +23803,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetLevel",
       "id": "lua:shared_mod_scene:Mini.Character.GetLevel",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1472",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1476",
       "name": "GetLevel",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2216",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2220",
       "return_counts": [
         0,
         1
@@ -22293,11 +23829,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetLevelAttributes",
       "id": "lua:shared_mod_scene:Mini.Character.GetLevelAttributes",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1524",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1528",
       "name": "GetLevelAttributes",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2221",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2225",
       "return_counts": [
         0,
         3
@@ -22319,11 +23855,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetRunSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.GetRunSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1348",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1352",
       "name": "GetRunSpeed",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2189",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2193",
       "return_counts": [
         0,
         1
@@ -22345,11 +23881,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.GetWalkSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.GetWalkSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1329",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1333",
       "name": "GetWalkSpeed",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2187",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2191",
       "return_counts": [
         0,
         1
@@ -22375,7 +23911,7 @@
       "name": "Hurt",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2205",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2209",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22394,11 +23930,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.ResetAirJumpCount",
       "id": "lua:shared_mod_scene:Mini.Character.ResetAirJumpCount",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1405",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1409",
       "name": "ResetAirJumpCount",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2197",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2201",
       "return_counts": [
         0
       ],
@@ -22419,7 +23955,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetAirJumpUsed",
       "id": "lua:shared_mod_scene:Mini.Character.SetAirJumpUsed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1395",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1399",
       "name": "SetAirJumpUsed",
       "params": [
         {
@@ -22430,7 +23966,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2196",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2200",
       "return_counts": [
         0
       ],
@@ -22451,7 +23987,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetCoins",
       "id": "lua:shared_mod_scene:Mini.Character.SetCoins",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1558",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1562",
       "name": "SetCoins",
       "params": [
         {
@@ -22462,7 +23998,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2224",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2228",
       "return_counts": [
         0
       ],
@@ -22483,7 +24019,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetExp",
       "id": "lua:shared_mod_scene:Mini.Character.SetExp",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1501",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1505",
       "name": "SetExp",
       "params": [
         {
@@ -22494,7 +24030,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2219",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2223",
       "return_counts": [
         0
       ],
@@ -22515,7 +24051,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetJumpHeight",
       "id": "lua:shared_mod_scene:Mini.Character.SetJumpHeight",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1376",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1380",
       "name": "SetJumpHeight",
       "params": [
         {
@@ -22526,7 +24062,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2194",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2198",
       "return_counts": [
         0
       ],
@@ -22547,7 +24083,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetJumpSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.SetJumpSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1376",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1380",
       "name": "SetJumpSpeed",
       "params": [
         {
@@ -22558,7 +24094,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2192",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2196",
       "return_counts": [
         0
       ],
@@ -22579,7 +24115,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetLevel",
       "id": "lua:shared_mod_scene:Mini.Character.SetLevel",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1481",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1485",
       "name": "SetLevel",
       "params": [
         {
@@ -22590,7 +24126,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2217",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2221",
       "return_counts": [
         0
       ],
@@ -22611,7 +24147,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetLevelAttributes",
       "id": "lua:shared_mod_scene:Mini.Character.SetLevelAttributes",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1535",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1539",
       "name": "SetLevelAttributes",
       "params": [
         {
@@ -22634,7 +24170,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2222",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2226",
       "return_counts": [
         0
       ],
@@ -22655,7 +24191,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetRunSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.SetRunSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1357",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1361",
       "name": "SetRunSpeed",
       "params": [
         {
@@ -22666,7 +24202,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2190",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2194",
       "return_counts": [
         0
       ],
@@ -22687,7 +24223,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.SetWalkSpeed",
       "id": "lua:shared_mod_scene:Mini.Character.SetWalkSpeed",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1338",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1342",
       "name": "SetWalkSpeed",
       "params": [
         {
@@ -22698,7 +24234,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2188",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2192",
       "return_counts": [
         0
       ],
@@ -22723,7 +24259,7 @@
       "name": "StartJumping",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2199",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2203",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22742,7 +24278,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.StartMovingToDirection",
       "id": "lua:shared_mod_scene:Mini.Character.StartMovingToDirection",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1452",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1456",
       "name": "StartMovingToDirection",
       "params": [
         {
@@ -22753,7 +24289,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2214",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2218",
       "return_counts": [
         0
       ],
@@ -22778,7 +24314,7 @@
       "name": "StopJumping",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2200",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2204",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22797,7 +24333,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Character.StopMovingToDirection",
       "id": "lua:shared_mod_scene:Mini.Character.StopMovingToDirection",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1462",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1466",
       "name": "StopMovingToDirection",
       "params": [
         {
@@ -22808,7 +24344,7 @@
         }
       ],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2215",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2219",
       "return_counts": [
         0
       ],
@@ -22833,7 +24369,7 @@
       "name": "StopSwing",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2207",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2211",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22856,7 +24392,7 @@
       "name": "Swing",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2206",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2210",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22879,7 +24415,7 @@
       "name": "Use",
       "params": [],
       "receiver": "Mini.Character",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2204",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2208",
       "return_counts": [],
       "return_type": "unknown",
       "runtime_guards": [],
@@ -22898,7 +24434,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.DrivePuppet",
       "id": "lua:shared_mod_scene:Mini.DrivePuppet",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1147",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1151",
       "name": "DrivePuppet",
       "params": [
         {
@@ -22945,7 +24481,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2178",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2182",
       "return_counts": [
         0
       ],
@@ -22966,11 +24502,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetEquippedGear",
       "id": "lua:shared_mod_scene:Mini.GetEquippedGear",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1312",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1316",
       "name": "GetEquippedGear",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2182",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2186",
       "return_counts": [
         2
       ],
@@ -22991,11 +24527,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetHero",
       "id": "lua:shared_mod_scene:Mini.GetHero",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:910",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:914",
       "name": "GetHero",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2162",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2166",
       "return_counts": [
         1
       ],
@@ -23016,11 +24552,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetHeroAnimState",
       "id": "lua:shared_mod_scene:Mini.GetHeroAnimState",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1273",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1277",
       "name": "GetHeroAnimState",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2181",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2185",
       "return_counts": [
         3
       ],
@@ -23041,11 +24577,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetLevelName",
       "id": "lua:shared_mod_scene:Mini.GetLevelName",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:869",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:873",
       "name": "GetLevelName",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2156",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2160",
       "return_counts": [
         1
       ],
@@ -23066,11 +24602,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetProfileID",
       "id": "lua:shared_mod_scene:Mini.GetProfileID",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:858",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:862",
       "name": "GetProfileID",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2154",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2158",
       "return_counts": [
         1
       ],
@@ -23091,7 +24627,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.GetSceneObject",
       "id": "lua:shared_mod_scene:Mini.GetSceneObject",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:921",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:925",
       "name": "GetSceneObject",
       "params": [
         {
@@ -23102,7 +24638,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2164",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2168",
       "return_counts": [
         1
       ],
@@ -23123,11 +24659,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.ListMods",
       "id": "lua:shared_mod_scene:Mini.ListMods",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1000",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1004",
       "name": "ListMods",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2171",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2175",
       "return_counts": [
         1
       ],
@@ -23148,11 +24684,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Log",
       "id": "lua:shared_mod_scene:Mini.Log",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1019",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1023",
       "name": "Log",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2173",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2177",
       "return_counts": [
         0
       ],
@@ -23173,7 +24709,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.Map",
       "id": "lua:shared_mod_scene:Mini.Map",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:959",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:963",
       "name": "Map",
       "params": [
         {
@@ -23184,7 +24720,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2176",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2180",
       "return_counts": [
         1
       ],
@@ -23205,11 +24741,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.RecreateHero",
       "id": "lua:shared_mod_scene:Mini.RecreateHero",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:899",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:903",
       "name": "RecreateHero",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2160",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2164",
       "return_counts": [
         0
       ],
@@ -23230,7 +24766,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SceneFindAll",
       "id": "lua:shared_mod_scene:Mini.SceneFindAll",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:937",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:941",
       "name": "SceneFindAll",
       "params": [
         {
@@ -23241,7 +24777,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2166",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2170",
       "return_counts": [
         1
       ],
@@ -23262,11 +24798,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SetCoinLimit",
       "id": "lua:shared_mod_scene:Mini.SetCoinLimit",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:133",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:137",
       "name": "SetCoinLimit",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2170",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2174",
       "return_counts": [
         0
       ],
@@ -23287,7 +24823,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SetControlsHidden",
       "id": "lua:shared_mod_scene:Mini.SetControlsHidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:881",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:885",
       "name": "SetControlsHidden",
       "params": [
         {
@@ -23298,7 +24834,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2158",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2162",
       "return_counts": [
         0
       ],
@@ -23319,7 +24855,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SetPuppetEquipment",
       "id": "lua:shared_mod_scene:Mini.SetPuppetEquipment",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1262",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1266",
       "name": "SetPuppetEquipment",
       "params": [
         {
@@ -23336,7 +24872,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2180",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2184",
       "return_counts": [
         0
       ],
@@ -23357,11 +24893,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SetTrinketColor",
       "id": "lua:shared_mod_scene:Mini.SetTrinketColor",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:123",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:127",
       "name": "SetTrinketColor",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2168",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2172",
       "return_counts": [
         0
       ],
@@ -23382,7 +24918,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.SpawnPuppet",
       "id": "lua:shared_mod_scene:Mini.SpawnPuppet",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1079",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1083",
       "name": "SpawnPuppet",
       "params": [
         {
@@ -23435,7 +24971,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2177",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2181",
       "return_counts": [
         1
       ],
@@ -23456,11 +24992,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.ToggleDebug",
       "id": "lua:shared_mod_scene:Mini.ToggleDebug",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:128",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:132",
       "name": "ToggleDebug",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2169",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2173",
       "return_counts": [
         0
       ],
@@ -23481,7 +25017,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.TriggerPuppetSwing",
       "id": "lua:shared_mod_scene:Mini.TriggerPuppetSwing",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1236",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1240",
       "name": "TriggerPuppetSwing",
       "params": [
         {
@@ -23498,7 +25034,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2179",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2183",
       "return_counts": [
         0
       ],
@@ -23519,11 +25055,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.arch",
       "id": "lua:shared_mod_scene:Mini.arch",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:842",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:846",
       "name": "arch",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2153",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2157",
       "return_counts": [
         1
       ],
@@ -23544,11 +25080,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.getHero",
       "id": "lua:shared_mod_scene:Mini.getHero",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:910",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:914",
       "name": "getHero",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2163",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2167",
       "return_counts": [
         1
       ],
@@ -23569,11 +25105,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.getLevelName",
       "id": "lua:shared_mod_scene:Mini.getLevelName",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:869",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:873",
       "name": "getLevelName",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2157",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2161",
       "return_counts": [
         1
       ],
@@ -23594,11 +25130,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.getProfileID",
       "id": "lua:shared_mod_scene:Mini.getProfileID",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:858",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:862",
       "name": "getProfileID",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2155",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2159",
       "return_counts": [
         1
       ],
@@ -23619,7 +25155,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.getSceneObject",
       "id": "lua:shared_mod_scene:Mini.getSceneObject",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:921",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:925",
       "name": "getSceneObject",
       "params": [
         {
@@ -23630,7 +25166,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2165",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2169",
       "return_counts": [
         1
       ],
@@ -23651,11 +25187,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.listMods",
       "id": "lua:shared_mod_scene:Mini.listMods",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1000",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1004",
       "name": "listMods",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2172",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2176",
       "return_counts": [
         1
       ],
@@ -23676,11 +25212,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.log",
       "id": "lua:shared_mod_scene:Mini.log",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1019",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1023",
       "name": "log",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2174",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2178",
       "return_counts": [
         0
       ],
@@ -23701,7 +25237,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.map",
       "id": "lua:shared_mod_scene:Mini.map",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:959",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:963",
       "name": "map",
       "params": [
         {
@@ -23712,7 +25248,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2175",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2179",
       "return_counts": [
         1
       ],
@@ -23733,11 +25269,11 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.recreateHero",
       "id": "lua:shared_mod_scene:Mini.recreateHero",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:899",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:903",
       "name": "recreateHero",
       "params": [],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2161",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2165",
       "return_counts": [
         0
       ],
@@ -23758,7 +25294,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.sceneFindAll",
       "id": "lua:shared_mod_scene:Mini.sceneFindAll",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:937",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:941",
       "name": "sceneFindAll",
       "params": [
         {
@@ -23769,7 +25305,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2167",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2171",
       "return_counts": [
         1
       ],
@@ -23790,7 +25326,7 @@
       "context": "shared_mod_scene",
       "full_name": "Mini.setControlsHidden",
       "id": "lua:shared_mod_scene:Mini.setControlsHidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:881",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:885",
       "name": "setControlsHidden",
       "params": [
         {
@@ -23801,7 +25337,7 @@
         }
       ],
       "receiver": "Mini",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2159",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2163",
       "return_counts": [
         0
       ],
@@ -23822,11 +25358,11 @@
       "context": "shared_mod_scene",
       "full_name": "ModData.Delete",
       "id": "lua:shared_mod_scene:ModData.Delete",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1829",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1833",
       "name": "Delete",
       "params": [],
       "receiver": "ModData",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2255",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2259",
       "return_counts": [
         0
       ],
@@ -23847,11 +25383,11 @@
       "context": "shared_mod_scene",
       "full_name": "ModData.Get",
       "id": "lua:shared_mod_scene:ModData.Get",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1808",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1812",
       "name": "Get",
       "params": [],
       "receiver": "ModData",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2253",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2257",
       "return_counts": [
         1
       ],
@@ -23872,11 +25408,11 @@
       "context": "shared_mod_scene",
       "full_name": "ModData.Keys",
       "id": "lua:shared_mod_scene:ModData.Keys",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1840",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1844",
       "name": "Keys",
       "params": [],
       "receiver": "ModData",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2256",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2260",
       "return_counts": [
         1
       ],
@@ -23897,11 +25433,11 @@
       "context": "shared_mod_scene",
       "full_name": "ModData.Save",
       "id": "lua:shared_mod_scene:ModData.Save",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1854",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1858",
       "name": "Save",
       "params": [],
       "receiver": "ModData",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2257",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2261",
       "return_counts": [
         1
       ],
@@ -23922,11 +25458,11 @@
       "context": "shared_mod_scene",
       "full_name": "ModData.Set",
       "id": "lua:shared_mod_scene:ModData.Set",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1817",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1821",
       "name": "Set",
       "params": [],
       "receiver": "ModData",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2254",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2258",
       "return_counts": [
         1
       ],
@@ -24163,11 +25699,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:Hidden",
       "id": "lua:shared_mod_scene:SceneObject:Hidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:315",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:319",
       "name": "Hidden",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1943",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1947",
       "return_counts": [
         1
       ],
@@ -24188,11 +25724,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:Identifier",
       "id": "lua:shared_mod_scene:SceneObject:Identifier",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:259",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:263",
       "name": "Identifier",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1935",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1939",
       "return_counts": [
         1
       ],
@@ -24213,11 +25749,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:Position",
       "id": "lua:shared_mod_scene:SceneObject:Position",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:270",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:274",
       "name": "Position",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1937",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1941",
       "return_counts": [
         1,
         3
@@ -24239,7 +25775,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:SetHidden",
       "id": "lua:shared_mod_scene:SceneObject:SetHidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:305",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:309",
       "name": "SetHidden",
       "params": [
         {
@@ -24250,7 +25786,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1941",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1945",
       "return_counts": [
         0
       ],
@@ -24271,7 +25807,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:SetPosition",
       "id": "lua:shared_mod_scene:SceneObject:SetPosition",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:283",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:287",
       "name": "SetPosition",
       "params": [
         {
@@ -24294,7 +25830,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1939",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1943",
       "return_counts": [
         0
       ],
@@ -24315,11 +25851,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:forward",
       "id": "lua:shared_mod_scene:SceneObject:forward",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:428",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:432",
       "name": "forward",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1949",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1953",
       "return_counts": [
         3
       ],
@@ -24340,11 +25876,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:getPosition3D",
       "id": "lua:shared_mod_scene:SceneObject:getPosition3D",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:370",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:374",
       "name": "getPosition3D",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1946",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1950",
       "return_counts": [
         3
       ],
@@ -24365,11 +25901,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:hidden",
       "id": "lua:shared_mod_scene:SceneObject:hidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:315",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:319",
       "name": "hidden",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1944",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1948",
       "return_counts": [
         1
       ],
@@ -24390,11 +25926,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:identifier",
       "id": "lua:shared_mod_scene:SceneObject:identifier",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:259",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:263",
       "name": "identifier",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1936",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1940",
       "return_counts": [
         1
       ],
@@ -24415,11 +25951,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:isOnFloor3D",
       "id": "lua:shared_mod_scene:SceneObject:isOnFloor3D",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:508",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:512",
       "name": "isOnFloor3D",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1952",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1956",
       "return_counts": [
         1
       ],
@@ -24440,7 +25976,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:lookAt",
       "id": "lua:shared_mod_scene:SceneObject:lookAt",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:385",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:389",
       "name": "lookAt",
       "params": [
         {
@@ -24463,7 +25999,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1947",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1951",
       "return_counts": [
         0
       ],
@@ -24484,7 +26020,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:moveAndSlide",
       "id": "lua:shared_mod_scene:SceneObject:moveAndSlide",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:448",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:452",
       "name": "moveAndSlide",
       "params": [
         {
@@ -24513,7 +26049,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1951",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1955",
       "return_counts": [
         4
       ],
@@ -24536,11 +26072,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:position",
       "id": "lua:shared_mod_scene:SceneObject:position",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:270",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:274",
       "name": "position",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1938",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1942",
       "return_counts": [
         1,
         3
@@ -24562,11 +26098,11 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:right",
       "id": "lua:shared_mod_scene:SceneObject:right",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:438",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:442",
       "name": "right",
       "params": [],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1950",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1954",
       "return_counts": [
         3
       ],
@@ -24587,7 +26123,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:rotateY",
       "id": "lua:shared_mod_scene:SceneObject:rotateY",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:418",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:422",
       "name": "rotateY",
       "params": [
         {
@@ -24598,7 +26134,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1948",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1952",
       "return_counts": [
         0
       ],
@@ -24619,7 +26155,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:setBody3DMode",
       "id": "lua:shared_mod_scene:SceneObject:setBody3DMode",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:521",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:525",
       "name": "setBody3DMode",
       "params": [
         {
@@ -24654,7 +26190,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1953",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1957",
       "return_counts": [
         0
       ],
@@ -24677,7 +26213,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:setHidden",
       "id": "lua:shared_mod_scene:SceneObject:setHidden",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:305",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:309",
       "name": "setHidden",
       "params": [
         {
@@ -24688,7 +26224,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1942",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1946",
       "return_counts": [
         0
       ],
@@ -24709,7 +26245,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:setPosition",
       "id": "lua:shared_mod_scene:SceneObject:setPosition",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:283",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:287",
       "name": "setPosition",
       "params": [
         {
@@ -24732,7 +26268,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1940",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1944",
       "return_counts": [
         0
       ],
@@ -24753,7 +26289,7 @@
       "context": "shared_mod_scene",
       "full_name": "SceneObject:setPosition3D",
       "id": "lua:shared_mod_scene:SceneObject:setPosition3D",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:345",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:349",
       "name": "setPosition3D",
       "params": [
         {
@@ -24776,7 +26312,7 @@
         }
       ],
       "receiver": "SceneObject",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1945",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:1949",
       "return_counts": [
         0
       ],
@@ -25359,7 +26895,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.Enable",
       "id": "lua:shared_mod_scene:World3D.Enable",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:572",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:576",
       "name": "Enable",
       "params": [
         {
@@ -25370,7 +26906,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2131",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2135",
       "return_counts": [
         0
       ],
@@ -25393,7 +26929,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.FindGroundPath",
       "id": "lua:shared_mod_scene:World3D.FindGroundPath",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2092",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2096",
       "name": "FindGroundPath",
       "params": [
         {
@@ -25404,7 +26940,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2135",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2139",
       "return_counts": [
         1
       ],
@@ -25425,11 +26961,11 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.GetSky",
       "id": "lua:shared_mod_scene:World3D.GetSky",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:661",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:665",
       "name": "GetSky",
       "params": [],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2140",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2144",
       "return_counts": [
         1
       ],
@@ -25450,11 +26986,11 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.GetWind",
       "id": "lua:shared_mod_scene:World3D.GetWind",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:692",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:696",
       "name": "GetWind",
       "params": [],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2142",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2146",
       "return_counts": [
         1
       ],
@@ -25475,7 +27011,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.ImportGLB",
       "id": "lua:shared_mod_scene:World3D.ImportGLB",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:798",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:802",
       "name": "ImportGLB",
       "params": [
         {
@@ -25492,7 +27028,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2137",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2141",
       "return_counts": [
         1
       ],
@@ -25513,11 +27049,11 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.IsEnabled",
       "id": "lua:shared_mod_scene:World3D.IsEnabled",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:588",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:592",
       "name": "IsEnabled",
       "params": [],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2132",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2136",
       "return_counts": [
         1
       ],
@@ -25540,7 +27076,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.LoadWMesh",
       "id": "lua:shared_mod_scene:World3D.LoadWMesh",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:780",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:784",
       "name": "LoadWMesh",
       "params": [
         {
@@ -25551,7 +27087,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2136",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2140",
       "return_counts": [
         1
       ],
@@ -25572,7 +27108,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.OverlapSphere",
       "id": "lua:shared_mod_scene:World3D.OverlapSphere",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:750",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:754",
       "name": "OverlapSphere",
       "params": [
         {
@@ -25601,7 +27137,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2134",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2138",
       "return_counts": [
         1
       ],
@@ -25624,7 +27160,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.Raycast",
       "id": "lua:shared_mod_scene:World3D.Raycast",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:719",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:723",
       "name": "Raycast",
       "params": [
         {
@@ -25671,7 +27207,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2133",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2137",
       "return_counts": [
         1,
         9
@@ -25695,7 +27231,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.SetSky",
       "id": "lua:shared_mod_scene:World3D.SetSky",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:634",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:638",
       "name": "SetSky",
       "params": [
         {
@@ -25706,7 +27242,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2138",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2142",
       "return_counts": [
         0
       ],
@@ -25727,7 +27263,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.SetSkyPreset",
       "id": "lua:shared_mod_scene:World3D.SetSkyPreset",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:627",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:631",
       "name": "SetSkyPreset",
       "params": [
         {
@@ -25738,7 +27274,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2139",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2143",
       "return_counts": [
         1
       ],
@@ -25759,7 +27295,7 @@
       "context": "shared_mod_scene",
       "full_name": "World3D.SetWind",
       "id": "lua:shared_mod_scene:World3D.SetWind",
-      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:679",
+      "implementation_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:683",
       "name": "SetWind",
       "params": [
         {
@@ -25770,7 +27306,7 @@
         }
       ],
       "receiver": "World3D",
-      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2141",
+      "registration_provenance": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2145",
       "return_counts": [
         0
       ],
@@ -25786,7 +27322,7 @@
       "id": "event:mod_lua:OnFrameUpdate",
       "name": "OnFrameUpdate",
       "owner": "ModHost",
-      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:742"
+      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:759"
     },
     {
       "arg_count": 0,
@@ -25794,7 +27330,7 @@
       "id": "event:mod_lua:OnModInit",
       "name": "OnModInit",
       "owner": "ModHost",
-      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:665"
+      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:682"
     },
     {
       "arg_count": 1,
@@ -25802,7 +27338,7 @@
       "id": "event:mod_lua:OnSceneLoad",
       "name": "OnSceneLoad",
       "owner": "ModHost",
-      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:748"
+      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:765"
     },
     {
       "arg_count": 0,
@@ -25810,7 +27346,7 @@
       "id": "event:mod_lua:OnShutdown",
       "name": "OnShutdown",
       "owner": "ModHost",
-      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:754"
+      "provenance": "CaverEngine/engine/caver/mod/ModLoader.cpp:771"
     },
     {
       "arg_count": -1,
@@ -25962,7 +27498,7 @@
       "id": "event:scene_lua:Scene.OnLoad",
       "name": "OnLoad",
       "owner": "Scene",
-      "provenance": "CaverEngine/engine/caver/scene/Scene.h:218"
+      "provenance": "CaverEngine/engine/caver/scene/Scene.h:224"
     },
     {
       "arg_count": -1,

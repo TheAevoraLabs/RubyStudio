@@ -1,4 +1,6 @@
 #include "ruby_main_window.h"
+#include "native_scene_clipboard.h"
+#include "native_scene_tools.h"
 
 #include "scene_resources.h"
 #include "studio/recaver_viewport.h"
@@ -11,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
+#include <QTimer>
 #include <QMimeData>
 #include <QSet>
 
@@ -18,12 +21,14 @@ namespace ruby {
 namespace {
 
 constexpr auto SceneMime = "application/x-rubygx-scene-objects";
+constexpr auto ComponentMime = "application/x-ruby-components";
 
 class SceneClipboard final : public QMimeData {
 public:
-    SceneClipboard(const QByteArray& bytes, std::shared_ptr<SceneResources> source)
+    SceneClipboard(const QByteArray& bytes, std::shared_ptr<SceneResources> source,
+                   const char* format = SceneMime)
         : resources(std::move(source)) {
-        setData(SceneMime, bytes);
+        setData(format, bytes);
     }
 
     const std::shared_ptr<SceneResources> resources;
@@ -100,6 +105,37 @@ QMap<QString, QString> clipboardResources(const QByteArray& bytes, const QString
 
 } // namespace
 
+bool hasNativeComponentClipboard() {
+    const auto* mime = QApplication::clipboard()->mimeData();
+    return mime && mime->hasFormat(ComponentMime);
+}
+
+void copyNativeComponents(const QByteArray& bytes, const std::shared_ptr<SceneResources>& source) {
+    QApplication::clipboard()->setMimeData(new SceneClipboard(bytes, source, ComponentMime));
+}
+
+bool pasteNativeComponents(RecaverViewport& viewport, const QList<int>& targets,
+                           const std::shared_ptr<SceneResources>& destination, QString& error) {
+    if (!hasNativeComponentClipboard()) return false;
+    const auto* mime = QApplication::clipboard()->mimeData();
+    const auto bytes = mime->data(ComponentMime);
+    const auto components = native_scene::serializedComponents(bytes);
+    QStringList created;
+    const auto* source = dynamic_cast<const SceneClipboard*>(mime);
+    if (source && source->resources && destination &&
+        source->resources->directory() != destination->directory()) {
+        Caver::Proto::Scene fragment;
+        if (!fragment.add_object()->ParseFromArray(bytes.constData(), bytes.size()) ||
+            !destination->stageResources(clipboardResources(
+                QByteArray::fromStdString(fragment.SerializeAsString()), source->resources->directory()),
+                created, error))
+            return false;
+    }
+    if (viewport.appendComponents(targets, components, error)) return true;
+    for (const auto& path : created) QFile::remove(path);
+    return false;
+}
+
 bool RubyMainWindow::native_scene_editable() const {
     const auto* viewport = active_native_viewport();
     return viewport && viewport->hasScene() && !viewport->isSimulating() &&
@@ -169,6 +205,10 @@ void RubyMainWindow::show_native_object_menu(int index, const QPoint& position) 
     const auto* mime = QApplication::clipboard()->mimeData();
 
     QMenu menu(this);
+    menu.addAction(tr("Select Under Cursor"), viewport, [viewport, position] {
+        QTimer::singleShot(0, viewport, [viewport, position] { viewport->showObjectsUnderCursor(position); });
+    });
+    menu.addSeparator();
     menu.addAction(tr("Copy"), this, [this] { copy_native_selection(); });
     menu.addAction(tr("Cut"), this, [this] { copy_native_selection(true); })->setEnabled(removable);
     menu.addAction(tr("Paste"), this, [this] { paste_native_selection(); })

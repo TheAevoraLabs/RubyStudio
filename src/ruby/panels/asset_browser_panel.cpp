@@ -11,6 +11,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QClipboard>
+#include <QComboBox>
 #include <QGuiApplication>
 #include <QApplication>
 #include <QPainter>
@@ -356,6 +357,11 @@ class SwordigoFilterProxyModel final : public QSortFilterProxyModel {
 public:
     using QSortFilterProxyModel::QSortFilterProxyModel;
 
+    void setExtensions(const QStringList& extensions) {
+        m_extensions = extensions;
+        invalidate();
+    }
+
 protected:
     bool filterAcceptsRow(int source_row, const QModelIndex& source_parent) const override {
         auto* sm = qobject_cast<QFileSystemModel*>(sourceModel());
@@ -365,8 +371,13 @@ protected:
         if (name == "properties.toml" || name == "icon.png" || name == ".studio" || name == ".git" || name == "project.json") {
             return false;
         }
+        if (!m_extensions.isEmpty() && !sm->isDir(idx) &&
+            !m_extensions.contains(QFileInfo(name).suffix().toLower()))
+            return false;
         return QSortFilterProxyModel::filterAcceptsRow(source_row, source_parent);
     }
+private:
+    QStringList m_extensions;
 };
 
 class AssetBrowserTreeView : public QTreeView {
@@ -441,33 +452,46 @@ AssetBrowserPanel::AssetBrowserPanel(QWidget* parent) : QWidget(parent) {
     connect(m_btn_up, &QToolButton::clicked, this, &AssetBrowserPanel::navigate_up);
     m_btn_home = button("\uf015", tr("Project Root"), tr("Go to the project or asset root"));
     connect(m_btn_home, &QToolButton::clicked, this, &AssetBrowserPanel::navigate_home);
-    navigation->addStretch();
+    m_path_bar = new QLineEdit(this);
+    m_path_bar->setAccessibleName(tr("Asset folder path"));
+    m_path_bar->setPlaceholderText(tr("Go to folder…"));
+    connect(m_path_bar, &QLineEdit::returnPressed, this, &AssetBrowserPanel::onPathBarReturnPressed);
+    navigation->addWidget(m_path_bar, 1);
     m_btn_import = button("\uf56f", tr("Import Assets"), tr("Import assets into the selected folder"));
     connect(m_btn_import, &QToolButton::clicked, this, [this] {
         emit importAssetsRequested(current_selected_folder());
     });
     layout->addLayout(navigation);
 
-    m_path_bar = new QLineEdit(this);
-    m_path_bar->setAccessibleName(tr("Asset folder path"));
-    m_path_bar->setPlaceholderText(tr("Go to folder…"));
-    connect(m_path_bar, &QLineEdit::returnPressed, this, &AssetBrowserPanel::onPathBarReturnPressed);
-    layout->addWidget(m_path_bar);
-
+    auto* filters = new QHBoxLayout;
     m_search_box = new QLineEdit(this);
     m_search_box->setAccessibleName(tr("Filter assets"));
     m_search_box->setPlaceholderText(tr("Filter assets…"));
     m_search_box->setClearButtonEnabled(true);
     connect(m_search_box, &QLineEdit::textChanged, this, &AssetBrowserPanel::onFilterChanged);
-    layout->addWidget(m_search_box);
+    filters->addWidget(m_search_box, 1);
+    auto* types = new QComboBox(this);
+    types->setAccessibleName(tr("Asset type"));
+    types->addItem(tr("All types"), QStringList{});
+    types->addItem(tr("Scenes and maps"), QStringList{"scene", "scn", "scmap"});
+    types->addItem(tr("Models and meshes"), QStringList{"pod", "glb", "gltf", "obj", "fbx", "swdm", "gmesh", "rbm"});
+    types->addItem(tr("Textures"), QStringList{"pvr", "tex", "png", "jpg", "jpeg", "atlas"});
+    types->addItem(tr("Libraries and scripts"), QStringList{"scl", "lua", "fr"});
+    types->addItem(tr("Audio"), QStringList{"wav", "mp3", "ogg", "sounds"});
+    filters->addWidget(types);
+    layout->addLayout(filters);
 
     m_file_model = new SwordigoAssetModel(this);
     m_file_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs);
     m_file_model->setNameFilterDisables(false);
     m_file_model->setNameFilters({});
 
-    m_proxy_model = new SwordigoFilterProxyModel(this);
+    auto* proxy = new SwordigoFilterProxyModel(this);
+    m_proxy_model = proxy;
     m_proxy_model->setSourceModel(m_file_model);
+    connect(types, &QComboBox::currentIndexChanged, proxy, [types, proxy] {
+        proxy->setExtensions(types->currentData().toStringList());
+    });
 
     m_tree_view = new AssetBrowserTreeView(this);
     m_tree_view->setModel(m_proxy_model);

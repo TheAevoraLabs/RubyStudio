@@ -376,6 +376,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         src/ruby/editor/filerift_highlighter.cpp
         src/ruby/editor/filerift_analyzer.cpp
         src/ruby/editor/filerift_schema.cpp
+        # Scene document tools shared with the desktop ReCaver viewport, so the
+        # mobile studio can delete, duplicate and hide objects in the document
+        # instead of only in its list model.
+        src/ruby/editor/native_scene_tools.cpp
         src/ruby/database/swordigo_engine_db.cpp
         src/ruby/core/project_context.cpp
         src/ruby/core/project/ruby_project.cpp

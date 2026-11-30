@@ -2,6 +2,7 @@
 #include "studio_theme.h"
 #include "ruby/theme/ruby_theme.h"
 #include "ruby/editor/native_scene_tools.h"
+#include "tools/rubymesh_meta.h"
 
 #include "caver/component/ModelComponent.h"
 #include "caver/component/ComponentManager.h"
@@ -10,8 +11,10 @@
 #include "caver/component/AnimationControllerComponent.h"
 #include "caver/component/Body3DComponent.h"
 #include "caver/component/EntityComponent.h"
-#include "caver/component/GroundMeshGeneratorComponent.h"
 #include "caver/component/HealthComponent.h"
+#include "caver/component/GroundMeshComponent.h"
+#include "caver/component/SpriteComponent.h"
+#include "caver/component/WaterMeshComponent.h"
 #include "caver/component/MonsterAI3DComponent.h"
 #include "caver/component/PhysicsObjectComponent.h"
 #include "caver/component/ProgramComponent.h"
@@ -38,11 +41,16 @@
 #include <QFutureWatcher>
 #include <QHash>
 #include <QKeyEvent>
+#include <QMenu>
+#include <QToolTip>
 #include <QMimeData>
 #include <QOpenGLContext>
 #include <QPainter>
 #include <QQuaternion>
 #include <QtMath>
+#include <QtEndian>
+#include <array>
+#include <cstring>
 #include <QSet>
 #include <QSurfaceFormat>
 #include <QTimer>
@@ -117,6 +125,80 @@ QList<ruby::native_scene::TerrainVertex> terrainVertices(const Caver::Editor::Ed
     for (const auto& point : viewport.MeshPoints())
         points.append({{point.position.x, point.position.y}, point.frontDepth, point.backDepth});
     return points;
+}
+
+QList<QByteArray> inheritedTerrainComponents(const std::optional<ruby::InspectedSceneObject>& object) {
+    QList<QByteArray> components;
+    if (!object) return components;
+    for (const auto& component : object->components) {
+        if (component.origin == ruby::ComponentOrigin::Inherited && component.uniqueId &&
+            !component.source.isEmpty())
+            components.append(component.source);
+    }
+    return components;
+}
+
+struct TerrainFace {
+    std::array<Caver::Vector3, 3> vertices;
+    bool surface;
+};
+
+QList<TerrainFace> terrainFaces(const QByteArray& preview) {
+    using namespace Caver::Proto;
+    Component packet;
+    if (!packet.ParseFromArray(preview.constData(), preview.size()) ||
+        !packet.HasExtension(GroundMeshComponent::extension)) return {};
+    QList<TerrainFace> faces;
+    const auto& mesh = packet.GetExtension(GroundMeshComponent::extension);
+    const auto readFloat = [](const char* bytes) {
+        const auto bits = qFromLittleEndian<quint32>(bytes);
+        float value;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    };
+    const auto collect = [&](const auto& parts, bool surface) {
+        for (int i = 0; i < parts.size(); ++i) {
+            const auto& part = parts.Get(i);
+            const auto& stream = part.vertices();
+            const auto& positions = part.vertex_data();
+            const auto& indices = part.index_data();
+            if (stream.value_type() != MeshData::VALUE_TYPE_FLOAT || stream.values_per_vertex() != 3 ||
+                stream.stride() < 12 || stream.data_offset() < 0) continue;
+            const auto readIndex = [&](quint64 index) -> quint64 {
+                if (indices.empty()) return index;
+                if (part.indices().value_type() == MeshData::VALUE_TYPE_USHORT && index < indices.size() / 2)
+                    return qFromLittleEndian<quint16>(indices.data() + index * 2);
+                if (part.indices().value_type() == MeshData::VALUE_TYPE_UINT && index < indices.size() / 4)
+                    return qFromLittleEndian<quint32>(indices.data() + index * 4);
+                return part.num_vertices();
+            };
+            const auto indexSize = part.indices().value_type() == MeshData::VALUE_TYPE_UINT ? 4 : 2;
+            const auto faceCount = std::min<quint64>(part.num_faces(),
+                indices.empty() ? part.num_vertices() / 3 : indices.size() / (3 * indexSize));
+            for (quint64 face = 0; face < faceCount && faces.size() < 12000; ++face) {
+                TerrainFace triangle{{}, surface};
+                bool valid = true;
+                for (int corner = 0; corner < 3; ++corner) {
+                    const auto index = readIndex(face * 3 + corner);
+                    const quint64 offset = stream.data_offset() + index * stream.stride();
+                    if (index >= part.num_vertices() || offset + 12 > positions.size()) {
+                        valid = false;
+                        break;
+                    }
+                    const auto pos = positions.data() + offset;
+                    triangle.vertices[corner] = {
+                        readFloat(pos),
+                        readFloat(pos + 4),
+                        readFloat(pos + 8)};
+                }
+                if (valid) faces.append(triangle);
+            }
+        }
+    };
+    collect(mesh.mesh(), true);
+    collect(mesh.surface_mesh(), true);
+    collect(mesh.front_mesh(), false);
+    return faces;
 }
 
 Caver::Color engineColor(const char* value) {
@@ -219,6 +301,13 @@ struct RecaverViewport::State {
     std::optional<QByteArray> pendingBytes;
     QFutureWatcher<QByteArray> meshBake;
     QByteArray meshSource;
+    QList<QByteArray> meshInherited;
+    QStringList meshRecipe;
+    QStringList meshDiagnostics;
+    QList<TerrainFace> terrainOverlayFaces;
+    bool mesh2dCollision = false;
+    bool terrainMaterialOverlay = false;
+    bool terrainCollisionOverlay = false;
     QByteArray meshPreview;
     std::uint64_t meshEditId = 0;
     std::uint64_t meshBakeEditId = 0;
@@ -226,6 +315,7 @@ struct RecaverViewport::State {
     bool meshPreviewDirty = false;
     bool pendingOpen = false;
     std::optional<QPointF> contextPress;
+    std::optional<QPointF> overlapPress;
     int lastSelection = -1;
     QList<int> lastSelectionSet;
 };
@@ -403,8 +493,9 @@ void RecaverViewport::paintGL() {
     if (!state_->meshPreview.isEmpty()) {
         if (meshIndex >= 0) {
             const CurrentEngineContext scoped(state_->renderer->Context());
-            state_->session->SetGroundMeshPreview(state_->session->ObjectAt(meshIndex),
-                state_->meshPreview.constData(), static_cast<std::size_t>(state_->meshPreview.size()));
+            if (state_->session->SetGroundMeshPreview(state_->session->ObjectAt(meshIndex),
+                    state_->meshPreview.constData(), static_cast<std::size_t>(state_->meshPreview.size())))
+                state_->terrainOverlayFaces = terrainFaces(state_->meshPreview);
         }
         state_->meshPreview.clear();
     }
@@ -424,16 +515,28 @@ void RecaverViewport::paintGL() {
         // Render each completed valid result while the next one is baking.
         if (state_->meshPreviewDirty && !state_->meshBakeRunning) {
             state_->meshPreviewDirty = false;
-            state_->meshBakeRunning = true;
-            state_->meshBakeEditId = state_->meshEditId;
-            state_->meshBake.setFuture(QtConcurrent::run(
-                ruby::native_scene::previewTerrain, state_->meshSource,
-                terrainVertices(*state_->renderer), state_->renderer->MeshGenerator()));
+            const int generator = state_->renderer->MeshGenerator();
+            const auto vertices = terrainVertices(*state_->renderer);
+            if (generator == rubymeta::GenZenith) {
+                // Texture resolution and the recovered random generator are engine-thread state.
+                state_->session->WithSceneAssets([&] {
+                    state_->meshPreview = ruby::native_scene::previewTerrain(state_->meshSource, vertices, generator);
+                });
+                if (!state_->meshPreview.isEmpty()) update();
+            } else {
+                state_->meshBakeRunning = true;
+                state_->meshBakeEditId = state_->meshEditId;
+                state_->meshBake.setFuture(QtConcurrent::run(
+                    ruby::native_scene::previewTerrain, state_->meshSource, vertices, generator));
+            }
         }
     } else {
         state_->meshPreviewDirty = false;
         state_->meshSource.clear();
     }
+    if (state_->renderer->MeshObject() >= 0 &&
+        (state_->terrainMaterialOverlay || state_->terrainCollisionOverlay))
+        drawTerrainOverlays();
     if (changes.transformedObject >= 0) reportTransformEdit(changes.transformedObject);
     if (changes.sceneMutated) emit sceneModified();
     reportSelection();
@@ -449,6 +552,62 @@ void RecaverViewport::paintGL() {
         prevMeshTool != state_->renderer->MeshToolMode() ||
         changes.meshPreviewChanged) {
         emit meshEditChanged();
+    }
+}
+
+void RecaverViewport::drawTerrainOverlays() {
+    const auto handle = state_->session->ObjectAt(state_->renderer->MeshObject());
+    const auto* object = state_->session->FindObject(handle);
+    const auto* camera = state_->session->GetDisplayCamera();
+    if (!object || !camera) return;
+    const auto matrix = object->WorldMatrix();
+    const auto forward = camera->ForwardDirection();
+    const Caver::Rectangle screen{0, 0, float(width()), float(height())};
+    const auto project = [&](const Caver::Vector3& point) -> std::optional<QPointF> {
+        const Caver::Vector4 local{point.x, point.y, point.z, 1};
+        Caver::Vector4 world{};
+        C_Matrix4Vector4Mul(matrix.m, &local.x, &world.x);
+        const float depth = (world.x - camera->m_position.x) * forward.x +
+                            (world.y - camera->m_position.y) * forward.y +
+                            (world.z - camera->m_position.z) * forward.z;
+        if (!(depth > camera->m_nearP)) return {};
+        const auto pos = camera->ScreenPointFromWorldPosition({world.x, world.y, world.z}, screen, nullptr);
+        if (!std::isfinite(pos.x) || !std::isfinite(pos.y)) return {};
+        return QPointF(pos.x, height() - pos.y);
+    };
+
+    QPainter painter(this);
+    const bool jolt = state_->session->GetScene()->GetWorld3DSession();
+    const QColor collision(255, 188, 88, 200);
+    if (state_->terrainMaterialOverlay || (state_->terrainCollisionOverlay && jolt)) {
+        for (const auto& face : state_->terrainOverlayFaces) {
+            const auto a = project(face.vertices[0]);
+            const auto b = project(face.vertices[1]);
+            const auto c = project(face.vertices[2]);
+            if (!a || !b || !c) continue;
+            const QPolygonF triangle{*a, *b, *c};
+            if (state_->terrainMaterialOverlay) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(face.surface ? QColor(20, 222, 177, 52) : QColor(104, 148, 255, 46));
+                painter.drawPolygon(triangle);
+            }
+            if (state_->terrainCollisionOverlay && jolt) {
+                painter.setPen(QPen(collision, 1));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPolygon(triangle);
+            }
+        }
+    }
+    if (state_->terrainCollisionOverlay && !jolt && state_->mesh2dCollision) {
+        painter.setPen(QPen(collision, 2, Qt::DashLine));
+        const auto& points = state_->renderer->MeshPoints();
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto& a = points[i].position;
+            const auto& b = points[(i + 1) % points.size()].position;
+            const auto p = project({a.x, a.y, 0});
+            const auto q = project({b.x, b.y, 0});
+            if (p && q) painter.drawLine(*p, *q);
+        }
     }
 }
 
@@ -1090,8 +1249,26 @@ bool RecaverViewport::editComponent(int index, const ruby::InspectedComponent& c
         replacements.append(replacement);
     }
 
-    if (!applySceneEdit(ruby::native_scene::editComponents(sceneBytes(), index, component.localIndex,
-                         component.source, replacements), index)) {
+    const auto before = sceneBytes();
+    auto edited = ruby::native_scene::editComponents(before, index, component.localIndex,
+                                                      component.source, replacements);
+    if (!edited.isEmpty() && !replacements.isEmpty()) {
+        Caver::Proto::Component updated;
+        updated.ParseFromArray(replacements.front().constData(), replacements.front().size());
+        const bool recipeChanged = updated.HasExtension(Caver::Proto::GroundMeshGeneratorComponent::extension) ||
+                                   updated.HasExtension(Caver::Proto::GroundPolygonComponent::extension) ||
+                                   updated.HasExtension(Caver::Proto::TextureMappingComponent::extension);
+        const auto inherited = inheritedTerrainComponents(object);
+        if (recipeChanged && ruby::native_scene::terrainOutline(before, index, inherited).nativeCaver) {
+            const auto terrain = ruby::native_scene::terrainOutline(edited, index, inherited);
+            state_->session->WithSceneAssets([&] {
+                edited = ruby::native_scene::regenerateTerrain(edited, index, terrain.vertices,
+                                                                terrain.generator, error, inherited);
+            });
+            if (edited.isEmpty()) return false;
+        }
+    }
+    if (!applySceneEdit(edited, index)) {
         error = tr("ReCaver could not apply the component edit.");
         return false;
     }
@@ -1561,7 +1738,15 @@ bool RecaverViewport::setModelRotation(int index, float x, float y) {
 void RecaverViewport::beginMeshEdit() {
     if (!hasScene() || isSimulating()) return;
     const int index = selectedObjectIndex();
-    auto outline = ruby::native_scene::terrainOutline(sceneBytes(), index);
+    const auto object = inspectObject(index);
+    const auto inherited = inheritedTerrainComponents(object);
+    QSet<int> overrides;
+    if (object) {
+        for (const auto& component : object->components)
+            if (component.origin == ruby::ComponentOrigin::Override && component.id)
+                overrides.insert(*component.id);
+    }
+    auto outline = ruby::native_scene::terrainOutline(sceneBytes(), index, inherited, overrides);
     std::vector<Caver::Editor::MeshVertex> points;
     points.reserve(outline.vertices.size());
     for (const auto& point : outline.vertices)
@@ -1570,12 +1755,28 @@ void RecaverViewport::beginMeshEdit() {
     if (state_->renderer->BeginMeshEdit(index, std::move(points), outline.generator)) {
         ++state_->meshEditId;
         state_->meshSource = std::move(outline.source);
+        state_->meshInherited = inherited;
+        state_->meshRecipe = std::move(outline.recipe);
+        state_->meshDiagnostics = std::move(outline.diagnostics);
+        state_->mesh2dCollision = outline.collides;
         state_->meshPreview.clear();
+        state_->terrainOverlayFaces = terrainFaces(outline.bakedMesh);
         state_->meshPreviewDirty = false;
         emit meshEditChanged();
     } else {
         emit errorOccurred(tr("Select an unlocked object with an authored terrain outline."));
     }
+    update();
+}
+
+QStringList RecaverViewport::meshRecipe() const { return state_->meshRecipe; }
+QStringList RecaverViewport::meshDiagnostics() const { return state_->meshDiagnostics; }
+
+void RecaverViewport::setTerrainOverlays(bool materials, bool collision) {
+    if (state_->terrainMaterialOverlay == materials && state_->terrainCollisionOverlay == collision)
+        return;
+    state_->terrainMaterialOverlay = materials;
+    state_->terrainCollisionOverlay = collision;
     update();
 }
 
@@ -1601,65 +1802,6 @@ void RecaverViewport::setMeshGenerator(int generator) {
     state_->renderer->SetMeshGenerator(generator);
     emit meshEditChanged();
     update();
-}
-
-bool RecaverViewport::caverGroundParams(int& meshType, float& surfaceWidth, int& randomSeed,
-                                        float& horizNoise, float& hatHeight,
-                                        float& hatOffset1, float& hatOffset2) const {
-    const int idx = state_->renderer->MeshObject();
-    if (idx < 0) return false;
-    const auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
-    if (!obj) return false;
-    const auto* gen = static_cast<const Caver::GroundMeshGeneratorComponent*>(
-        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
-    if (!gen) return false;
-    meshType = gen->m_meshType;
-    surfaceWidth = gen->m_surfaceWidth;
-    randomSeed = gen->m_randomSeed;
-    horizNoise = gen->m_horizNoise;
-    hatHeight = gen->m_hatHeight;
-    hatOffset1 = gen->m_hatWidthOffset1;
-    hatOffset2 = gen->m_hatWidthOffset2;
-    return true;
-}
-
-bool RecaverViewport::setCaverGroundParams(int meshType, float surfaceWidth, int randomSeed,
-                                           float horizNoise, float hatHeight,
-                                           float hatOffset1, float hatOffset2) {
-    const int idx = state_->renderer->MeshObject();
-    if (idx < 0 || isSimulating()) return false;
-    auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
-    if (!obj) return false;
-    auto* gen = static_cast<Caver::GroundMeshGeneratorComponent*>(
-        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
-    if (!gen) return false;
-    gen->m_meshType = meshType;
-    gen->m_surfaceWidth = surfaceWidth;
-    gen->m_randomSeed = randomSeed;
-    gen->m_horizNoise = horizNoise;
-    gen->m_hatHeight = hatHeight;
-    gen->m_hatWidthOffset1 = hatOffset1;
-    gen->m_hatWidthOffset2 = hatOffset2;
-    gen->GenerateMesh();
-    notifySceneMutated();
-    emit meshEditChanged();
-    update();
-    return true;
-}
-
-bool RecaverViewport::randomizeCaverGroundSeed() {
-    const int idx = state_->renderer->MeshObject();
-    if (idx < 0 || isSimulating()) return false;
-    auto* obj = state_->session->FindObject(state_->session->ObjectAt(idx));
-    if (!obj) return false;
-    auto* gen = static_cast<Caver::GroundMeshGeneratorComponent*>(
-        obj->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface()));
-    if (!gen) return false;
-    gen->PerformBindedAction(11); // reseed from fastrandom() & regenerate
-    notifySceneMutated();
-    emit meshEditChanged();
-    update();
-    return true;
 }
 
 float RecaverViewport::meshSnap() const {
@@ -1730,8 +1872,12 @@ void RecaverViewport::applyMeshEdit() {
     const int index = state_->renderer->MeshObject();
     if (index < 0) return;
     QString error;
-    const auto bytes = ruby::native_scene::regenerateTerrain(
-        sceneBytes(), index, terrainVertices(*state_->renderer), state_->renderer->MeshGenerator(), error);
+    QByteArray bytes;
+    state_->session->WithSceneAssets([&] {
+        bytes = ruby::native_scene::regenerateTerrain(
+            sceneBytes(), index, terrainVertices(*state_->renderer), state_->renderer->MeshGenerator(), error,
+            state_->meshInherited);
+    });
     if (bytes.isNull() || !applySceneEdit(bytes, index))
         emit errorOccurred(error.isEmpty() ? tr("Could not apply the terrain edit.") : error);
     emit meshEditChanged();
@@ -1742,6 +1888,8 @@ void RecaverViewport::cancelMeshEdit() {
     state_->meshPreviewDirty = false;
     state_->meshPreview.clear();
     state_->meshSource.clear();
+    state_->meshInherited.clear();
+    state_->terrainOverlayFaces.clear();
     emit meshEditChanged();
     update();
 }
@@ -1948,6 +2096,7 @@ void RecaverViewport::reportTransformEdit(int index) {
 }
 
 void RecaverViewport::resetInput() {
+    state_->overlapPress.reset();
     state_->renderer->FocusLost();
     state_->worldMeshTool->onFocusLost();
     for (auto button : {Caver::GameControlButton1, Caver::GameControlButton2, Caver::GameControlButton3})
@@ -2030,15 +2179,74 @@ void RecaverViewport::mouseMoveEvent(QMouseEvent* event) {
     if (state_->contextPress &&
         (event->position() - *state_->contextPress).manhattanLength() > QApplication::startDragDistance())
         state_->contextPress.reset();
+    if (state_->overlapPress) {
+        event->accept();
+        return;
+    }
     state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
     if (!state_->worldMeshTool->isInteracting())
         state_->renderer->PointerMoved(event->position().x(), event->position().y());
     event->accept();
 }
 
+void RecaverViewport::showObjectsUnderCursor(const QPoint& globalPosition) {
+    if (isSimulating() || hasPlacementDraft() || isEditingMesh() ||
+        state_->worldMeshTool->mode() != ruby::WorldMeshToolMode::None ||
+        !context() || !context()->isValid()) return;
+    const QPoint pos = mapFromGlobal(globalPosition);
+    makeCurrent();
+    const auto ratio = devicePixelRatioF();
+    const auto rows = state_->renderer->PickObjectsUnderCursor(pos.x(), pos.y(), defaultFramebufferObject(),
+        qRound(width() * ratio), qRound(height() * ratio), width(), height());
+    doneCurrent();
+    if (rows.empty()) {
+        QToolTip::showText(globalPosition, tr("No selectable objects under the cursor."), this);
+        return;
+    }
+
+    auto* menu = new QMenu(this);
+    menu->addSection(tr("Select Under Cursor"));
+    for (int row : rows) {
+        const auto handle = state_->session->ObjectAt(row);
+        const auto* object = state_->session->FindObject(handle);
+        if (!object) continue;
+        const auto has = [&](long interfaceId) { return object->ComponentWithInterface(interfaceId) != nullptr; };
+        QString type = tr("Marker");
+        if (has(Caver::EntityComponent::Interface())) type = tr("Character");
+        else if (has(Caver::WorldMeshComponent::Interface())) type = tr("World Mesh");
+        else if (has(Caver::GroundMeshComponent::Interface())) type = tr("Ground Mesh");
+        else if (has(Caver::WaterMeshComponent::Interface())) type = tr("Water");
+        else if (has(Caver::ModelComponent::Interface())) type = tr("Model");
+        else if (has(Caver::SpriteComponent::Interface())) type = tr("Sprite");
+        auto name = objectName(row).replace('&', QStringLiteral("&&"));
+        if (name.isEmpty()) name = tr("Unnamed object");
+        auto* action = menu->addAction(tr("%1   ·   %2 #%3").arg(name, type).arg(row + 1));
+        connect(action, &QAction::hovered, this, [this, row, handle] {
+            state_->renderer->SetPickPreview(state_->session->FindObject(handle) ? row : -1);
+            update();
+        });
+        connect(action, &QAction::triggered, this, [this, row, handle] {
+            if (state_->session->FindObject(handle)) selectObject(row);
+        });
+    }
+    connect(menu, &QMenu::aboutToHide, this, [this, menu] {
+        state_->renderer->SetPickPreview(-1);
+        update();
+        menu->deleteLater();
+    });
+    menu->popup(globalPosition);
+}
+
 void RecaverViewport::mousePressEvent(QMouseEvent* event) {
     if (const auto button = mouseButton(event->button())) {
         setFocus(Qt::MouseFocusReason);
+        if (*button == ViewportButton::Select && event->modifiers().testFlag(Qt::AltModifier) &&
+            !isSimulating() && !hasPlacementDraft() && !isEditingMesh() &&
+            state_->worldMeshTool->mode() == ruby::WorldMeshToolMode::None) {
+            state_->overlapPress = event->position();
+            event->accept();
+            return;
+        }
         state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
         if (!isSimulating() && state_->worldMeshTool->onPointerButton(
                 state_->session.get(), selectedObjectIndex(), *button, true, width(), height())) {
@@ -2058,6 +2266,13 @@ void RecaverViewport::mousePressEvent(QMouseEvent* event) {
 }
 
 void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && state_->overlapPress) {
+        const auto press = std::exchange(state_->overlapPress, {});
+        if ((event->position() - *press).manhattanLength() <= QApplication::startDragDistance())
+            showObjectsUnderCursor(event->globalPosition().toPoint());
+        event->accept();
+        return;
+    }
     if (const auto button = mouseButton(event->button())) {
         state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
         if (!isSimulating() && state_->worldMeshTool->onPointerButton(

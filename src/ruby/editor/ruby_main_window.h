@@ -34,6 +34,7 @@
 #include "ruby/panels/template_inspector_panel.h"
 
 class RecaverViewport;
+class RecaverModelViewport;
 class QLabel;
 class QPushButton;
 class QCheckBox;
@@ -54,6 +55,7 @@ namespace ruby {
 
 class SceneResources;
 class RecaverInspector;
+class RecaverRuntimePanel;
 
 // One entry in the IDE-style document bar. A document is any file opened from
 // the asset browser / File menu; its owning editor (3D viewport, texture
@@ -178,7 +180,10 @@ private:
         bool edited = false;
     };
     QHash<QString, NativeSceneTab> m_native_scenes;
-    QStackedWidget* m_explorer_stack = nullptr;
+    QStackedWidget* m_inspector_stack = nullptr;
+    QStackedWidget* m_outliner_stack = nullptr;
+    QStackedWidget* m_world_mesh_stack = nullptr;
+    RecaverRuntimePanel* m_runtime_panel = nullptr;
     RecaverViewport* active_native_viewport() const;
     void open_native_scene(const QString& path);
     bool save_native_scene(const QString& path);
@@ -201,6 +206,7 @@ private:
 #endif
     std::shared_ptr<SceneResources> resources_for_scene(const QString& path, bool requireGameResources, QString& error) const;
     void start_game(const QString& scenePath);
+    void read_game_console();
     void setup_menus(QMenuBar* menu_bar);
     void setup_workspace_navigation(QMenu* viewMenu);
     void set_workspace_focused(bool focused);
@@ -330,6 +336,10 @@ private:
     // Mode pages: each hosts a stack whose "notice" page explains why the
     // current document can't open there (e.g. SCL in the 3D viewport).
     QStackedWidget* m_3d_stack = nullptr;
+    QWidget* m_viewport_toolbar = nullptr;
+    QWidget* m_terrain_inspector = nullptr;
+    std::function<void()> m_sync_viewport_toolbar;
+    std::function<void()> m_sync_terrain_inspector;
     QStackedWidget* m_ide_stack = nullptr;
     QStackedWidget* m_tex_stack = nullptr;
     QStackedWidget* m_audio_stack = nullptr;
@@ -342,6 +352,9 @@ private:
     enum { StackView = 0, StackNotice = 1 };
 
     ruby::viewport::Viewport3DWidget* m_viewport_3d = nullptr;
+#if AEVORA_HAS_RECAVER
+    RecaverModelViewport*             m_recaver_model_viewport = nullptr;
+#endif
     ruby::editor::ScriptIDEWidget*    m_script_ide = nullptr;
     ruby::panels::TextureViewerPanel* m_texture_viewer = nullptr;
     ruby::panels::AudioViewerPanel*   m_audio_viewer = nullptr;
@@ -359,7 +372,8 @@ private:
 
     ruby::editor::StudioIdleWidget*   m_idle_widget = nullptr;
     QDockWidget* m_scene_dock = nullptr;
-    QDockWidget* m_explorer_dock = nullptr;
+    QDockWidget* m_world_mesh_dock = nullptr;
+    QDockWidget* m_runtime_dock = nullptr;
 
     // Dock panels
     QDockWidget* m_asset_dock = nullptr;
@@ -442,6 +456,9 @@ private:
     ruby::editor::RubyTitleBar* m_title_bar = nullptr;
     QProcess* m_recaver_process = nullptr;
     std::shared_ptr<SceneResources> m_launch_resources;
+    QByteArray m_game_console_buffer;
+    bool m_game_console_ready = false;
+    bool m_game_command_pending = false;
 
     QString m_folder_workspace;
     bool m_return_to_welcome = false;

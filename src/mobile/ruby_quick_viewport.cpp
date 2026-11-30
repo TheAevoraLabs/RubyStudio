@@ -10,9 +10,13 @@
 
 #include "ruby_quick_viewport.h"
 
+#include "ruby/editor/native_scene_tools.h"
+
+#include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventPoint>
+#include <QFile>
 #include <QFileInfo>
 #include <QMouseEvent>
 #include <QOpenGLFramebufferObject>
@@ -32,6 +36,48 @@
 #include <cmath>
 
 namespace ruby::android {
+
+namespace {
+
+/// Resolve the directory the engine treats as its resource root for a scene.
+/// Swordigo-family projects keep hiro.POD, hero.scene and the texture atlases
+/// next to each other, either directly in the project folder or one level down
+/// in "resources". Scene files usually live in a "scenes" folder inside that
+/// root. Handing the engine the scene's own folder (what a naive parent walk
+/// does) leaves every texture lookup pointing at the wrong directory, which is
+/// why scenes render as untextured grey geometry.
+QString swordigoResourceRoot(const QDir& start) {
+    static const QStringList signatures = {
+        QStringLiteral("hiro.POD"),
+        QStringLiteral("hero.scene"),
+        QStringLiteral("worldsen.scl"),
+        QStringLiteral("game_common_atlas.atlas")
+    };
+    const auto hits = [](const QString& path) {
+        int count = 0;
+        for (const QString& signature : signatures) {
+            if (QFile::exists(path + QLatin1Char('/') + signature)) ++count;
+        }
+        return count;
+    };
+
+    QDir dir = start;
+    for (int depth = 0; depth < 5 && dir.exists(); ++depth) {
+        const QString here = dir.absolutePath();
+        if (hits(here) >= 2) return here;
+        if (hits(here + QStringLiteral("/resources")) >= 2)
+            return here + QStringLiteral("/resources");
+        if (dir.dirName().compare(QStringLiteral("scenes"), Qt::CaseInsensitive) == 0) {
+            QDir parent(dir);
+            if (parent.cdUp() && hits(parent.absolutePath()) >= 2)
+                return parent.absolutePath();
+        }
+        if (!dir.cdUp()) break;
+    }
+    return QString();
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // RubyObjectListModel
@@ -130,14 +176,18 @@ public:
         QString errorMsg;
         QString savedPath;
 
-        // 1. Scene load
+        // 1. Scene load is queued for Render. Textures and models upload with
+        // the viewport's own GLES context current; loading here, under Qt's
+        // ES 2/3 context, stores texture names that belong to a different
+        // context and the scene draws untextured.
         if (pending.hasSceneLoad) {
-            if (!m_viewport->LoadScene(pending.scenePath.toStdString(),
-                                       pending.resDir.toStdString())) {
-                errorMsg = QStringLiteral("Failed to load scene: %1").arg(pending.scenePath);
-            } else {
-                m_sceneDirtyModel = true;
-            }
+            m_queuedScenePath = pending.scenePath;
+            m_queuedResDir = pending.resDir;
+            m_hasQueuedScene = true;
+        }
+        if (!m_pendingLoadError.isEmpty()) {
+            errorMsg = m_pendingLoadError;
+            m_pendingLoadError.clear();
         }
 
         // 2. Scene save
@@ -217,6 +267,50 @@ public:
             break;
         }
 
+        if (pending.pixelRatio > 0.0f) {
+            m_viewport->SetDevicePixelRatio(pending.pixelRatio);
+        }
+        if (pending.hasVisibility) {
+            m_viewport->SetObjectHidden(pending.visibilityIndex, pending.visibilityHidden);
+        }
+        if (pending.hasDelete) {
+            std::string bytes;
+            if (m_viewport->SceneBytes(&bytes) && !bytes.empty()) {
+                const QByteArray scene(bytes.data(), static_cast<int>(bytes.size()));
+                const QByteArray edited = ruby::native_scene::removeObjects(
+                    scene, QList<int>{pending.deleteIndex});
+                if (!edited.isEmpty()) {
+                    m_queuedEdit = edited;
+                    m_hasQueuedEdit = true;
+                    m_sceneDirtyModel = true;
+                }
+            }
+        }
+        if (pending.hasDuplicate) {
+            std::string bytes;
+            Caver::Editor::ObjectTransform xf;
+            if (m_viewport->SceneBytes(&bytes) && !bytes.empty() &&
+                m_viewport->GetObjectTransform(pending.duplicateIndex, &xf)) {
+                const QByteArray scene(bytes.data(), static_cast<int>(bytes.size()));
+                const QByteArray single = ruby::native_scene::serializedObject(
+                    scene, pending.duplicateIndex);
+                if (!single.isEmpty()) {
+                    QString name = QString::fromStdString(
+                        m_viewport->ObjectName(pending.duplicateIndex));
+                    if (name.isEmpty())
+                        name = QStringLiteral("Object %1").arg(pending.duplicateIndex + 1);
+                    const QByteArray edited = ruby::native_scene::appendObject(
+                        scene, single, name + QStringLiteral(" copy"),
+                        xf.position.x + 16.0f, xf.position.y + 16.0f, xf.position.z);
+                    if (!edited.isEmpty()) {
+                        m_queuedEdit = edited;
+                        m_hasQueuedEdit = true;
+                        m_sceneDirtyModel = true;
+                    }
+                }
+            }
+        }
+
         // 7. Touch events
         for (const auto& t : pending.touches) {
             switch (t.type) {
@@ -253,16 +347,14 @@ public:
             m_viewport->RotateSelected(pending.rotX, pending.rotY, pending.rotZ);
         }
         if (pending.hasSetRotAngle) {
-            Caver::Editor::ObjectTransform xf;
-            if (m_viewport->GetSelectedTransform(&xf)) {
-                m_viewport->BeginTransformEdit();
-                xf.rotation = pending.setRotDeg;
-                m_viewport->SetSelectedTransform(xf);
-                m_viewport->EndTransformEdit();
-            }
+            m_viewport->SetSelectedRotation(pending.setRotAxis, pending.setRotDeg);
         }
         if (pending.endDrag) {
             m_viewport->EndTransformEdit();
+        }
+
+        if (m_hasQueuedScene || m_hasQueuedEdit) {
+            m_viewport->SetContextTask([this] { applyQueuedDocumentWork(); });
         }
 
         // 9. Sync state back to GUI item
@@ -282,8 +374,15 @@ public:
         const auto camState = m_viewport->GetCameraState();
         const QVector3D camPos(camState.pivot.x, camState.pivot.y, camState.pivot.z);
 
+        QVector<TapEvent> taps;
+        Caver::Editor::EditorViewportTouch::Tap tap;
+        while (m_viewport->TakeTap(&tap)) {
+            taps.push_back({tap.index, tap.doubleTap});
+        }
+
         QVector<SceneObjectItem> items;
-        if (m_sceneDirtyModel) {
+        const bool modelChanged = m_sceneDirtyModel;
+        if (modelChanged) {
             items.reserve(count);
             for (int i = 0; i < count; ++i) {
                 SceneObjectItem entry;
@@ -293,6 +392,7 @@ public:
                     : QString::fromStdString(name);
                 entry.templateName = QString::fromStdString(
                     m_viewport->ObjectTemplatePath(i));
+                entry.hidden = m_viewport->IsObjectHidden(i);
                 items.push_back(entry);
             }
             m_sceneDirtyModel = false;
@@ -304,7 +404,7 @@ public:
             m_viewport->IsGameView(),
             m_viewport->CanUndo(), m_viewport->CanRedo(), m_viewport->IsDirty(),
             m_viewport->IsPlaying(), m_viewport->IsSimulating(),
-            std::move(items), errorMsg, savedPath);
+            std::move(items), modelChanged, taps, errorMsg, savedPath);
     }
 
     void render() override {
@@ -324,12 +424,44 @@ public:
         update();
     }
 
+    // Pending document work that must run with the viewport's GLES context
+    // current. Called by EditorViewportTouch::Render once the offscreen context
+    // is selected and before the scene draws.
+    void applyQueuedDocumentWork() {
+        if (m_hasQueuedScene) {
+            m_hasQueuedScene = false;
+            if (!m_viewport->LoadScene(m_queuedScenePath.toStdString(),
+                                       m_queuedResDir.toStdString())) {
+                m_pendingLoadError = QStringLiteral("Failed to load scene: %1")
+                                         .arg(m_queuedScenePath);
+            } else {
+                m_sceneDirtyModel = true;
+            }
+        }
+        if (m_hasQueuedEdit) {
+            m_hasQueuedEdit = false;
+            if (!m_viewport->ReloadSceneBytes(m_queuedEdit.constData(),
+                                              static_cast<std::size_t>(m_queuedEdit.size()))) {
+                m_pendingLoadError = QStringLiteral("Could not apply the scene edit.");
+            } else {
+                m_sceneDirtyModel = true;
+            }
+            m_queuedEdit.clear();
+        }
+    }
+
 private:
     std::unique_ptr<Caver::Editor::EditorSession> m_session;
     std::unique_ptr<Caver::Editor::EditorViewportTouch> m_viewport;
     QElapsedTimer m_timer;
     bool m_initialized = false;
     bool m_sceneDirtyModel = false;
+    QString m_queuedScenePath;
+    QString m_queuedResDir;
+    bool m_hasQueuedScene = false;
+    QByteArray m_queuedEdit;
+    bool m_hasQueuedEdit = false;
+    QString m_pendingLoadError;
 };
 #else
 // Desktop builds use RecaverViewport (OpenGL 3.3). Provide a minimal no-op
@@ -409,15 +541,27 @@ bool RubyQuickViewport::loadScene(const QString& path) {
         return false;
     }
 
-    QDir dir = fi.dir();
-    if (dir.dirName().compare(QStringLiteral("scenes"), Qt::CaseInsensitive) == 0) {
-        dir.cdUp();
+    // The engine resolves every texture, template and atlas relative to this
+    // directory, so find the real Swordigo resource root instead of assuming
+    // the scene sits directly inside it.
+    QString resDir = swordigoResourceRoot(fi.absoluteDir());
+    if (resDir.isEmpty()) {
+        QDir dir = fi.dir();
+        if (dir.dirName().compare(QStringLiteral("scenes"), Qt::CaseInsensitive) == 0) {
+            dir.cdUp();
+        }
+        resDir = dir.absolutePath();
     }
+
+    // Swordigo ships both PVRTC .pvr files and .png twins. Adreno drivers do
+    // not support PVRTC, so the compressed upload fails and every mesh comes
+    // out untextured; the mobile viewport loads the PNG twins instead.
+    qputenv("CAVER_PREFER_PNG", "1");
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending.scenePath = path;
-        m_pending.resDir = dir.absolutePath();
+        m_pending.resDir = resDir;
         m_pending.hasSceneLoad = true;
     }
 
@@ -426,7 +570,8 @@ bool RubyQuickViewport::loadScene(const QString& path) {
     m_dirty = false;
     m_isSceneLoading = false;
     m_loadingProgress = 1.0f;
-    m_loadingStatus = QStringLiteral("Loaded via ReCaver");
+    m_loadingStatus = QStringLiteral("Resources: %1").arg(QDir(resDir).dirName());
+    qInfo().noquote() << "[RubyQuickViewport] scene" << path << "resources" << resDir;
     emit dirtyChanged();
     emit isSceneLoadingChanged();
     emit loadingProgressChanged();
@@ -529,17 +674,47 @@ void RubyQuickViewport::focusObject(int index) {
     update();
 }
 
-void RubyQuickViewport::deleteObject(int) {}
-void RubyQuickViewport::deleteCurrentObject() {}
-void RubyQuickViewport::duplicateObject(int) {}
+void RubyQuickViewport::deleteObject(int index) {
+    if (index < 0) return;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_pending.hasDelete = true;
+    m_pending.deleteIndex = index;
+    update();
+}
+
+void RubyQuickViewport::deleteCurrentObject() {
+    deleteObject(m_selectedObject);
+}
+
+void RubyQuickViewport::duplicateObject(int index) {
+    if (index < 0) return;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_pending.hasDuplicate = true;
+    m_pending.duplicateIndex = index;
+    update();
+}
 
 void RubyQuickViewport::toggleObjectVisibility(int index) {
+    const QModelIndex mi = m_objectModel.index(index, 0);
+    if (!mi.isValid()) return;
+    const bool hidden = !mi.data(RubyObjectListModel::HiddenRole).toBool();
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.hasVisibility = true;
+        m_pending.visibilityIndex = index;
+        m_pending.visibilityHidden = hidden;
+    }
     m_objectModel.toggleHidden(index);
     update();
 }
 
 QVariantMap RubyQuickViewport::getSelectedObjectData() const {
     QVariantMap map;
+    const QModelIndex mi = m_objectModel.index(m_selectedObject, 0);
+    if (mi.isValid()) {
+        map[QStringLiteral("name")] = mi.data(RubyObjectListModel::NameRole);
+        map[QStringLiteral("template")] = mi.data(RubyObjectListModel::TemplateRole);
+    }
     map[QStringLiteral("index")] = m_selectedObject;
     map[QStringLiteral("x")] = m_selectedPos.x();
     map[QStringLiteral("y")] = m_selectedPos.y();
@@ -808,6 +983,7 @@ bool RubyQuickViewport::isPointExcluded(const QPointF& pt) const {
 void RubyQuickViewport::touchEvent(QTouchEvent* event) {
     const float dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1.0f;
     std::lock_guard<std::mutex> lock(m_mutex);
+    m_pending.pixelRatio = dpr;
 
     for (const QEventPoint& pt : event->points()) {
         const QPointF pos = pt.position();
@@ -905,13 +1081,17 @@ void RubyQuickViewport::applyRenderState(
     bool canUndo, bool canRedo, bool dirty,
     bool isPlaying, bool isSimulating,
     QVector<SceneObjectItem> items,
+    bool modelChanged,
+    const QVector<TapEvent>& taps,
     const QString& errorMsg,
     const QString& savedPath) {
     if (m_objectCount != objectCount) {
         m_objectCount = objectCount;
         emit sceneLoaded();
     }
-    if (!items.isEmpty()) {
+    if (modelChanged) {
+        // Replace even when the list is empty: deleting the last object has to
+        // empty the outliner too.
         m_objectModel.setObjects(std::move(items));
     }
     if (m_selectedObject != selection) {
@@ -954,6 +1134,10 @@ void RubyQuickViewport::applyRenderState(
     }
     if (!savedPath.isEmpty()) {
         emit sceneSaved(savedPath);
+    }
+    // Taps last: the studio reacts to them by re-reading the selection above.
+    for (const TapEvent& tap : taps) {
+        emit objectTapped(tap.index, tap.doubleTap);
     }
 }
 

@@ -32,7 +32,8 @@ enum GeneratorType : uint8_t {
 enum EditorSource : uint8_t {
     SourceRubyTouch = 0,
     SourceRubyGG    = 1,
-    SourceCLI       = 2
+    SourceCLI       = 2,
+    SourceCaver     = 3
 };
 
 struct RubyMeshMeta {
@@ -63,7 +64,7 @@ struct RBM1Header {
     uint32_t magic;                 // 0x52424D31 ("RBM1")
     uint8_t  version;               // 1
     uint8_t  generator;             // 0=Boulder, 1=Zenith, 2=Zypher
-    uint8_t  editor_source;         // 0=Touch, 1=GG, 2=CLI
+    uint8_t  editor_source;         // 0=Touch, 1=GG, 2=CLI, 3=Caver
     uint8_t  hat_style_len;
     uint8_t  top_style_len;
     float    top_frequency;

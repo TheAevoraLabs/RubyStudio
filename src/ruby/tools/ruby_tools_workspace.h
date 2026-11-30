@@ -4,6 +4,10 @@
 #include <QSettings>
 #include <memory>
 
+#include <functional>
+
+namespace Caver::Editor { class EditorSession; }
+
 namespace ruby::tools {
 
 // Full-area authoring workspace (hosted as a central tab, not a narrow dock).
@@ -15,6 +19,7 @@ public:
     explicit RubyToolsWorkspace(QWidget* parent = nullptr);
     ~RubyToolsWorkspace() override;
     void set_scene_camera_focus(double x, double y);
+    void set_terrain_session_provider(std::function<Caver::Editor::EditorSession*()> provider);
 
 signals:
     void groundMeshApplied(const QString& source);

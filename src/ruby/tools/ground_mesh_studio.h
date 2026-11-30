@@ -16,11 +16,16 @@
 
 class QComboBox;
 class QDoubleSpinBox;
+class QSpinBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QTimer;
+
+#include <functional>
+
+namespace Caver::Editor { class EditorSession; }
 
 namespace ruby::tools {
 
@@ -118,6 +123,7 @@ public:
 
     std::vector<std::pair<float, float>> polygon() const;
     void set_scene_camera_focus(double x, double y);
+    void set_terrain_session_provider(std::function<Caver::Editor::EditorSession*()> provider);
 
 signals:
     void groundMeshSaved(const QString& path);
@@ -156,6 +162,15 @@ private:
     QLabel* m_summary = nullptr;
     QLineEdit* m_top_texture = nullptr;
     QLineEdit* m_front_texture = nullptr;
+    std::function<Caver::Editor::EditorSession*()> m_terrain_session;
+    QComboBox* m_caver_profile = nullptr;
+    QSpinBox* m_caver_seed = nullptr;
+    QDoubleSpinBox* m_caver_width = nullptr;
+    QDoubleSpinBox* m_caver_noise = nullptr;
+    QDoubleSpinBox* m_caver_hat_height = nullptr;
+    QDoubleSpinBox* m_caver_hat_width = nullptr;
+    QDoubleSpinBox* m_caver_front_scale = nullptr;
+    QDoubleSpinBox* m_caver_surface_scale = nullptr;
     QDoubleSpinBox* m_world_z = nullptr;   // object Depth (Z layer)
     QDoubleSpinBox* m_depth_min = nullptr;
     QDoubleSpinBox* m_depth_max = nullptr;

@@ -39,7 +39,7 @@ protected:
     void highlightBlock(const QString& text) override;
 
 private:
-    void highlight_lua_line(const QString& text);
+    void highlight_lua_line(const QString& text, bool fenced = false);
     void highlight_filerift_line(const QString& text, int block_number);
 
     struct Rule {

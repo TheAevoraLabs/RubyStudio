@@ -284,8 +284,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
         auto* normal_bar = new QWidget(tb_stack);
         auto* tb_layout = new QHBoxLayout(normal_bar);
-        tb_layout->setContentsMargins(8, 3, 8, 3);
-        tb_layout->setSpacing(4);
+        tb_layout->setContentsMargins(6, 3, 6, 3);
+        tb_layout->setSpacing(3);
 
         auto make_btn = [&](QWidget* parent, const char* fa, const QString& tip, bool checkable = true,
                             const QString& text = {}, const QColor& col = QColor(0xD1, 0xD7, 0xE0)) {
@@ -315,7 +315,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         auto* btn_move   = make_btn(normal_bar, "\xef\x81\x87", tr("Move Gizmo"), true);
         auto* btn_rotate = make_btn(normal_bar, "\xef\x80\x9e", tr("Rotate Gizmo"), true);
         auto* btn_scale  = make_btn(normal_bar, "\xef\x8c\x9e", tr("Scale Gizmo"), true);
-        auto* btn_space  = make_btn(normal_bar, "\xef\x82\xac", tr("Toggle World / Local Space"), true, tr("World"));
+        auto* btn_space  = make_btn(normal_bar, "\xef\x82\xac", tr("Space: World (click for Local)"), true);
         auto* btn_pivot  = make_btn(normal_bar, "\xef\x81\x9b", tr("Multi-Select Pivot: Primary / Center"), true);
         auto* btn_snap   = make_btn(normal_bar, "\xef\x81\xb6", tr("Snap & Rotation Axis Options"), false);
         btn_snap->setPopupMode(QToolButton::InstantPopup);
@@ -342,7 +342,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
         tb_layout->addStretch(1);
 
-        auto* btn_mesh    = make_btn(normal_bar, "\xef\x97\xbe", tr("Edit Terrain GroundMesh Outline"), false, tr("Edit Mesh"), QColor(0x38, 0xBD, 0xF8));
+        auto* btn_mesh    = make_btn(normal_bar, "\xef\x97\xbe", tr("Edit Terrain GroundMesh Outline"), false, {}, QColor(0x38, 0xBD, 0xF8));
         btn_mesh->setObjectName("EditMeshBtn");
         auto* btn_frame   = make_btn(normal_bar, "\xef\x80\x82", tr("Frame Selection (F)"), false);
         auto* btn_grid    = make_btn(normal_bar, "\xef\xa1\x8c", tr("Toggle 3D World Grid"), true);
@@ -371,38 +371,40 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         // ── Mesh Edit Mode Bar (Option 1: replaces toolbar cleanly during Edit Mesh) ──
         auto* mesh_bar = new QWidget(tb_stack);
         auto* mesh_layout = new QHBoxLayout(mesh_bar);
-        mesh_layout->setContentsMargins(8, 3, 8, 3);
-        mesh_layout->setSpacing(5);
+        mesh_layout->setContentsMargins(6, 3, 6, 3);
+        mesh_layout->setSpacing(4);
 
-        auto* mesh_badge = new QLabel(tr("TERRAIN EDIT"), mesh_bar);
+        auto* mesh_badge = new QLabel(tr("TERRAIN"), mesh_bar);
         mesh_badge->setStyleSheet(
             "background: rgba(56, 189, 248, 0.14); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.35); "
-            "border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;");
-        auto* mesh_verts_lbl = new QLabel(tr("0 verts"), mesh_bar);
-        mesh_verts_lbl->setStyleSheet("color: #94A3B8; font-size: 11px; padding-right: 4px;");
+            "border-radius: 4px; padding: 2px 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;");
+        mesh_badge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        auto* mesh_verts_lbl = new QLabel(tr("0v"), mesh_bar);
+        mesh_verts_lbl->setStyleSheet("color: #94A3B8; font-size: 11px; padding-right: 2px;");
+        mesh_verts_lbl->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 
-        auto* btn_mesh_move   = make_btn(mesh_bar, "\xef\x81\x87", tr("Move Vertex"), true, tr("Move"));
-        auto* btn_mesh_insert = make_btn(mesh_bar, "\xef\x81\xa7", tr("Insert Vertex on Edge"), true, tr("Insert"));
-        auto* btn_mesh_delete = make_btn(mesh_bar, "\xef\x8b\xad", tr("Delete Vertex"), true, tr("Delete"), QColor(0xF8, 0x71, 0x71));
+        auto* btn_mesh_move   = make_btn(mesh_bar, "\xef\x81\x87", tr("Move Vertex"), true);
+        auto* btn_mesh_insert = make_btn(mesh_bar, "\xef\x81\xa7", tr("Insert Vertex on Edge"), true);
+        auto* btn_mesh_delete = make_btn(mesh_bar, "\xef\x8b\xad", tr("Delete Vertex"), true, {}, QColor(0xF8, 0x71, 0x71));
 
         auto* combo_gen = new QComboBox(mesh_bar);
         combo_gen->addItems({tr("Boulder"), tr("Caver"), tr("Zypher")});
-        combo_gen->setItemData(0, tr("Boulder (Gen 1) — Classic flat-slab generator"), Qt::ToolTipRole);
-        combo_gen->setItemData(1, tr("Zenith (Gen 2 ancient roots) — Authentic Caver::GroundMeshGeneratorComponent"), Qt::ToolTipRole);
-        combo_gen->setItemData(2, tr("Zypher (Gen 3) — Procedural 3D spline & strata engine"), Qt::ToolTipRole);
-        combo_gen->setToolTip(tr("Terrain Generator (Caver = Zenith roots)"));
+        combo_gen->setItemData(1, tr("Zenith — native Caver ground mesh"), Qt::ToolTipRole);
+        combo_gen->setToolTip(tr("Terrain Generator"));
+        combo_gen->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
         auto* combo_snap = new QComboBox(mesh_bar);
         combo_snap->addItems({tr("Snap Off"), tr("Snap 1"), tr("Snap 5"), tr("Snap 10"), tr("Snap 25")});
         combo_snap->setToolTip(tr("Vertex Grid Snap"));
-
-        auto* btn_caver_props = make_btn(mesh_bar, "\xef\x80\x93", tr("Edit Caver GroundMeshGeneratorComponent Properties (Zenith roots)"), false, tr("Caver Params"));
+        combo_snap->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
         auto* btn_mesh_undo   = make_btn(mesh_bar, "\xef\x83\xa2", tr("Undo Mesh Edit"), false);
         auto* btn_mesh_redo   = make_btn(mesh_bar, "\xef\x80\x9e", tr("Redo Mesh Edit"), false);
         auto* btn_mesh_apply  = make_btn(mesh_bar, "\xef\x80\x8c", tr("Apply Terrain Mesh Changes"), false, tr("Apply"), Qt::white);
         btn_mesh_apply->setObjectName("MeshApply");
+        btn_mesh_apply->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         auto* btn_mesh_cancel = make_btn(mesh_bar, "\xef\x80\x8d", tr("Cancel Terrain Mesh Edit"), false, tr("Cancel"));
+        btn_mesh_cancel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
         mesh_layout->addWidget(mesh_badge);
         mesh_layout->addWidget(mesh_verts_lbl);
@@ -412,7 +414,6 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         mesh_layout->addWidget(btn_mesh_delete);
         add_sep(mesh_layout, mesh_bar);
         mesh_layout->addWidget(combo_gen);
-        mesh_layout->addWidget(btn_caver_props);
         mesh_layout->addWidget(combo_snap);
         mesh_layout->addStretch(1);
         mesh_layout->addWidget(btn_mesh_undo);
@@ -430,6 +431,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         help_menu->addAction(tr("Scroll Wheel: Zoom"))->setEnabled(false);
         help_menu->addAction(tr("WASD + Q/E (Shift Fast): Fly"))->setEnabled(false);
         help_menu->addAction(tr("Ctrl+Click / Drag: Multi-select"))->setEnabled(false);
+        help_menu->addAction(tr("Alt+Click: Select Under Cursor"))->setEnabled(false);
         help_menu->addAction(tr("Corner Cube: Click axis to snap view"))->setEnabled(false);
         btn_help->setMenu(help_menu);
 
@@ -447,7 +449,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             tb_stack->setCurrentWidget(editingMesh ? mesh_bar : normal_bar);
 
             if (editingMesh) {
-                mesh_verts_lbl->setText(tr("%1 vertices").arg(vp->meshVertexCount()));
+                mesh_verts_lbl->setText(tr("%1v").arg(vp->meshVertexCount()));
+                mesh_verts_lbl->setToolTip(tr("%1 vertices").arg(vp->meshVertexCount()));
                 const int mtool = vp->meshToolMode();
                 btn_mesh_move->setChecked(mtool == 0);
                 btn_mesh_insert->setChecked(mtool == 1);
@@ -455,7 +458,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
                 const QSignalBlocker bGen(combo_gen);
                 combo_gen->setCurrentIndex(qBound(0, vp->meshGenerator(), 2));
-                btn_caver_props->setVisible(combo_gen->currentIndex() == 1);
+                combo_gen->setToolTip(combo_gen->currentData(Qt::ToolTipRole).toString());
 
                 const float snapSteps[] = {0.f, 1.f, 5.f, 10.f, 25.f};
                 int snapIdx = 0;
@@ -499,7 +502,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             const bool local = vp->isGizmoLocal();
             btn_space->setEnabled(!sim);
             btn_space->setChecked(local);
-            btn_space->setText(local ? tr("Local") : tr("World"));
+            btn_space->setToolTip(local ? tr("Space: Local (click for World)")
+                                        : tr("Space: World (click for Local)"));
 
             btn_pivot->setEnabled(!sim);
             btn_pivot->setChecked(vp->isPivotCenter());
@@ -587,57 +591,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         connect(btn_mesh_move,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(0); });
         connect(btn_mesh_insert, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(1); });
         connect(btn_mesh_delete, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(2); });
-        connect(combo_gen, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, btn_caver_props](int idx) {
-            btn_caver_props->setVisible(idx == 1);
+        connect(combo_gen, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
             if (auto* vp = active_native_viewport()) vp->setMeshGenerator(idx);
-        });
-        connect(btn_caver_props, &QToolButton::clicked, this, [this]() {
-            auto* vp = active_native_viewport();
-            if (!vp) return;
-            int meshType = 1, seed = 1291618994;
-            float surfW = 200.f, noise = 0.f, hatH = 25.f, off1 = 5.f, off2 = 5.f;
-            if (!vp->caverGroundParams(meshType, surfW, seed, noise, hatH, off1, off2)) return;
-            QDialog dlg(this);
-            dlg.setWindowTitle(tr("Caver GroundMeshGenerator (Zenith)"));
-            auto* form = new QFormLayout(&dlg);
-            auto* typeCb = new QComboBox(&dlg);
-            typeCb->addItems({tr("Plain (0)"), tr("RoundedHat (1)")});
-            typeCb->setCurrentIndex(std::clamp(meshType, 0, 1));
-            auto* surfSp = new QDoubleSpinBox(&dlg); surfSp->setRange(1.0, 5000.0); surfSp->setValue(surfW);
-            auto* noiseSp = new QDoubleSpinBox(&dlg); noiseSp->setRange(0.0, 500.0); noiseSp->setValue(noise);
-            auto* hatSp = new QDoubleSpinBox(&dlg); hatSp->setRange(0.0, 1000.0); hatSp->setValue(hatH);
-            auto* off1Sp = new QDoubleSpinBox(&dlg); off1Sp->setRange(-500.0, 500.0); off1Sp->setValue(off1);
-            auto* off2Sp = new QDoubleSpinBox(&dlg); off2Sp->setRange(-500.0, 500.0); off2Sp->setValue(off2);
-            auto* seedSp = new QSpinBox(&dlg); seedSp->setRange(INT_MIN, INT_MAX); seedSp->setValue(seed);
-            auto* reseedBtn = new QPushButton(tr("Randomize Seed"), &dlg);
-            form->addRow(tr("Mesh Type"), typeCb);
-            form->addRow(tr("Surface Width"), surfSp);
-            form->addRow(tr("Horiz Noise"), noiseSp);
-            form->addRow(tr("Hat Height"), hatSp);
-            form->addRow(tr("Hat Offset 1"), off1Sp);
-            form->addRow(tr("Hat Offset 2"), off2Sp);
-            form->addRow(tr("Random Seed"), seedSp);
-            form->addRow(QString(), reseedBtn);
-            auto apply = [&]() {
-                vp->setCaverGroundParams(typeCb->currentIndex(),
-                    static_cast<float>(surfSp->value()), seedSp->value(),
-                    static_cast<float>(noiseSp->value()), static_cast<float>(hatSp->value()),
-                    static_cast<float>(off1Sp->value()), static_cast<float>(off2Sp->value()));
-            };
-            connect(typeCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int){ apply(); });
-            for (auto* sp : {surfSp, noiseSp, hatSp, off1Sp, off2Sp})
-                connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double){ apply(); });
-            connect(seedSp, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [&](int){ apply(); });
-            connect(reseedBtn, &QPushButton::clicked, &dlg, [&]() {
-                if (vp->randomizeCaverGroundSeed()) {
-                    int mt, sd; float sw, nz, hh, o1, o2;
-                    if (vp->caverGroundParams(mt, sw, sd, nz, hh, o1, o2)) seedSp->setValue(sd);
-                }
-            });
-            auto* bb = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-            connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-            form->addRow(bb);
-            dlg.exec();
         });
         connect(combo_snap, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
             const float snapSteps[] = {0.f, 1.f, 5.f, 10.f, 25.f};
@@ -740,6 +695,12 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
     // Authoring tools become a full central page (not a cramped dock).
     m_tools = new ruby::tools::RubyToolsWorkspace(m_central);
+#if AEVORA_HAS_RECAVER
+    m_tools->set_terrain_session_provider([this]() -> Caver::Editor::EditorSession* {
+        if (auto* viewport = active_native_viewport()) return viewport->editorSession();
+        return nullptr;
+    });
+#endif
     m_mode_tabs->addTab(m_tools, tr("Tools"));
 
     // Audio Viewer: WAV / MP3 / OGG playback with waveform (ImGui asset
@@ -1576,6 +1537,39 @@ void RubyMainWindow::setup_dock_panels() {
     ti_layout->addWidget(ti_header);
     ti_layout->addWidget(ti_sub);
 
+    auto* terrainTabs = new QTabWidget(m_terrain_inspector);
+    auto* outlinePage = new QWidget(terrainTabs);
+    auto* outlineLayout = new QVBoxLayout(outlinePage);
+    outlineLayout->setContentsMargins(0, 8, 0, 0);
+    auto* recipePage = new QWidget(terrainTabs);
+    auto* recipeLayout = new QVBoxLayout(recipePage);
+    auto* recipeRows = new QListWidget(recipePage);
+    recipeRows->setWordWrap(true);
+    recipeRows->setSelectionMode(QAbstractItemView::NoSelection);
+    recipeLayout->addWidget(recipeRows);
+    auto* recipeHint = new QLabel(tr("Apply or cancel the outline edit to change the Generator and Texture Mapping settings in the object inspector. When both hat offsets are present, Caver uses the second field as the first offset."), recipePage);
+    recipeHint->setWordWrap(true);
+    recipeLayout->addWidget(recipeHint);
+    terrainTabs->addTab(outlinePage, tr("Outline"));
+    terrainTabs->addTab(recipePage, tr("Recipe"));
+    ti_layout->addWidget(terrainTabs, 1);
+
+    auto* materialOverlay = new QCheckBox(tr("Materials"), m_terrain_inspector);
+    materialOverlay->setToolTip(tr("Tint front faces blue and surface faces green."));
+    auto* collisionOverlay = new QCheckBox(tr("Collision"), m_terrain_inspector);
+    collisionOverlay->setToolTip(tr("Show the 2D collision outline or the baked triangles used as input to Jolt."));
+    auto* overlays = new QHBoxLayout();
+    overlays->addWidget(materialOverlay);
+    overlays->addWidget(collisionOverlay);
+    overlays->addStretch();
+    ti_layout->insertLayout(2, overlays);
+    const auto applyOverlays = [this, materialOverlay, collisionOverlay] {
+        if (auto* viewport = active_native_viewport())
+            viewport->setTerrainOverlays(materialOverlay->isChecked(), collisionOverlay->isChecked());
+    };
+    connect(materialOverlay, &QCheckBox::toggled, this, applyOverlays);
+    connect(collisionOverlay, &QCheckBox::toggled, this, applyOverlays);
+
     auto* ti_card = new QFrame(m_terrain_inspector);
     ti_card->setStyleSheet(
         "QFrame { background: #141926; border: 1px solid #232B3E; border-radius: 6px; }"
@@ -1612,11 +1606,11 @@ void RubyMainWindow::setup_dock_panels() {
     grid->addWidget(spin_fz, 1, 0);
     grid->addWidget(spin_bz, 1, 1);
     card_lay->addLayout(grid);
-    ti_layout->addWidget(ti_card);
+    outlineLayout->addWidget(ti_card);
 
     auto* ti_list_lbl = new QLabel(tr("Vertices"), m_terrain_inspector);
     ti_list_lbl->setStyleSheet("font-size: 11px; font-weight: 600; color: #CBD5E1;");
-    ti_layout->addWidget(ti_list_lbl);
+    outlineLayout->addWidget(ti_list_lbl);
 
     auto* ti_list = new QListWidget(m_terrain_inspector);
     ti_list->setStyleSheet(
@@ -1624,7 +1618,7 @@ void RubyMainWindow::setup_dock_panels() {
         "QListWidget::item { padding: 5px 8px; border-radius: 4px; color: #CBD5E1; font-size: 12px; }"
         "QListWidget::item:selected { background: rgba(56, 189, 248, 0.18); color: #F8FAFC; }"
     );
-    ti_layout->addWidget(ti_list, 1);
+    outlineLayout->addWidget(ti_list, 1);
 
     auto apply_spin = [=]() {
         auto* vp = active_native_viewport();
@@ -1652,6 +1646,16 @@ void RubyMainWindow::setup_dock_panels() {
         const int count = vp->meshVertexCount();
         const int sel = vp->selectedMeshVertex();
         const int gen = vp->meshGenerator();
+        const auto recipe = vp->meshRecipe() + vp->meshDiagnostics();
+        if (recipeRows->property("recipe").toStringList() != recipe) {
+            recipeRows->setProperty("recipe", recipe);
+            recipeRows->clear();
+            recipeRows->addItems(recipe);
+            const auto firstDiagnostic = vp->meshRecipe().size();
+            for (qsizetype i = firstDiagnostic; i < recipe.size(); ++i)
+                recipeRows->item(i)->setForeground(QColor(255, 188, 88));
+        }
+        applyOverlays();
         ti_header->setText(tr("Terrain Outline (%1 vertices)").arg(count));
         {
             const QSignalBlocker bList(ti_list);
@@ -1672,8 +1676,8 @@ void RubyMainWindow::setup_dock_panels() {
         const QSignalBlocker bx(spin_x), by(spin_y), bf(spin_fz), bb(spin_bz);
         spin_x->setEnabled(hasSel);
         spin_y->setEnabled(hasSel);
-        spin_fz->setEnabled(hasSel && gen != 0);
-        spin_bz->setEnabled(hasSel && gen != 0);
+        spin_fz->setEnabled(hasSel && gen == 2);
+        spin_bz->setEnabled(hasSel && gen == 2);
         if (hasSel) {
             spin_x->setValue(x);
             spin_y->setValue(y);

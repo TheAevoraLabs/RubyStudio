@@ -556,8 +556,21 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         QTreeWidget#SceneObjectList, QListWidget#SceneObjectList {
             border: 0; alternate-background-color: @raised@;
         }
-        QListWidget#SceneObjectList::item:selected { background: @selection@; color: @selected-text@; }
+        QTreeWidget#SceneObjectList::item:selected, QListWidget#SceneObjectList::item:selected {
+            background: @selection@; color: @selected-text@;
+        }
         QLabel#InspectorSelection { font-weight: 650; padding: 2px 0 6px; }
+        QGroupBox[inspectorSection="true"] {
+            border: 1px solid @divider@;
+            border-radius: 4px;
+            margin-top: 12px;
+            padding: 8px 3px 3px;
+        }
+        QGroupBox[inspectorSection="true"]::title {
+            subcontrol-origin: margin;
+            subcontrol-position: top left;
+            padding: 0 6px;
+        }
         QPushButton[class="primary"], QToolButton[class="primary"] {
             background: @primary@; color: white; border: 1px solid @primary@;
         }

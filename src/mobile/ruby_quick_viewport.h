@@ -43,6 +43,13 @@ struct SceneObjectItem {
     bool hidden = false;
 };
 
+/// A completed tap reported by the engine, forwarded to QML so the studio can
+/// show selection feedback and frame an object on a double tap.
+struct TapEvent {
+    int index = -1;
+    bool doubleTap = false;
+};
+
 class RubyObjectListModel : public QAbstractListModel {
     Q_OBJECT
 public:
@@ -161,6 +168,17 @@ public:
         float setRotDeg = 0.0f;
         bool beginDrag = false;
         bool endDrag = false;
+
+        bool hasVisibility = false;
+        int visibilityIndex = -1;
+        bool visibilityHidden = false;
+
+        bool hasDelete = false;
+        int deleteIndex = -1;
+        bool hasDuplicate = false;
+        int duplicateIndex = -1;
+
+        float pixelRatio = 0.0f;
 
         bool hasSceneLoad = false;
         QString scenePath;
@@ -350,7 +368,8 @@ public:
                           float camDistance, bool isGameView,
                           bool canUndo, bool canRedo, bool dirty,
                           bool isPlaying, bool isSimulating,
-                          QVector<SceneObjectItem> items,
+                          QVector<SceneObjectItem> items, bool modelChanged,
+                          const QVector<TapEvent>& taps = {},
                           const QString& errorMsg = QString(),
                           const QString& savedPath = QString());
 

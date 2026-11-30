@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace ruby {
@@ -15,17 +16,28 @@ struct InspectedComponent {
     std::optional<int> id;
     QByteArray source;
     ComponentOrigin origin;
+    int localIndex = -1;
+    bool uniqueId = false;
+    bool templateDependent = false;
 };
 
 struct InspectedSceneObject {
+    QString name;
     QString templateName;
     bool templateResolved = false;
     bool locked = false;
     bool hidden = false;
     bool modelCollision = false;
     bool canAddModelCollision = false;
+    bool templateSourceAvailable = false;
+    bool templateCollision = false;
+    bool sceneTemplate = false;
+    QString templateSourcePath;
     QByteArray bounds;
     QByteArray onLoad;
+    QStringList meshes;
+    QStringList textures;
+    QStringList backgrounds;
     QList<InspectedComponent> components;
 };
 

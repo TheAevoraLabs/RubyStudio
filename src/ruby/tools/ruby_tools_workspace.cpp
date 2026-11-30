@@ -7,6 +7,7 @@
 #include "tools/batch_converter.h"
 #include "tools/boulder.h"
 #include "ruby/editor/filerift_document.h"
+#include "ruby/editor/script_ide_widget.h"
 
 #include <QSaveFile>
 #include "tools/gltf_glb.h"
@@ -282,9 +283,9 @@ public:
 
         auto* edit_box = section("Markup (decoded FileRift source)", outer);
         auto* edit_v = new QVBoxLayout(edit_box);
-        auto* edit = new QPlainTextEdit(edit_box);
+        auto* edit = new ruby::editor::ScriptIDEWidget(edit_box);
         edit->setPlaceholderText("Decoded FileRift SCL source");
-        edit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        edit->set_filerift_encode_on_save(true);
         edit_v->addWidget(edit);
         body->addWidget(edit_box, 2);
         v->addLayout(body, 1);
@@ -303,7 +304,8 @@ public:
             }
             const auto bytes = file.readAll().toStdString();
             try {
-                edit->setPlainText(QString::fromStdString(filerift::DecodeDocument(bytes, "scl")));
+                edit->load_buffer(QString::fromStdString(filerift::DecodeDocument(bytes, "scl")), path->text(),
+                                  QStringLiteral("scl"));
                 list->clear();
                 for (const auto& entry : av::scl_load_templates(bytes))
                     list->addItem(QString::fromStdString(entry.name));
@@ -313,19 +315,12 @@ public:
             }
         });
         QObject::connect(save, &QPushButton::clicked, outer, [this, path, edit] {
-            if (!edit->document()->isModified()) return;
-            try {
-                const auto encoded = filerift::EncodeDocument(edit->toPlainText().toStdString(), "scl");
-                if (encoded.empty() || filerift::DecodeDocument(encoded, "scl").empty())
-                    throw std::runtime_error("FileRift could not validate the SCL binary.");
-                QSaveFile file(path->text());
-                const auto data = QByteArray::fromStdString(encoded);
-                if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
-                    throw std::runtime_error(file.errorString().toStdString());
-                edit->document()->setModified(false);
-            } catch (const std::exception& e) {
-                QMessageBox::warning(host, "SCL", QString::fromUtf8(e.what()));
+            if (edit->current_filerift_type() != QStringLiteral("scl")) {
+                QMessageBox::warning(host, "SCL", "Open an object library first.");
+                return;
             }
+            if (!edit->save_file(path->text()))
+                QMessageBox::warning(host, "SCL", edit->last_save_error());
         });
         QObject::connect(import, &QPushButton::clicked, outer, [this] {
             const auto p = QFileDialog::getOpenFileName(host, "Import object", QString(),
@@ -643,6 +638,12 @@ RubyToolsWorkspace::RubyToolsWorkspace(QWidget* p) : QWidget(p), m_impl(std::mak
 }
 
 RubyToolsWorkspace::~RubyToolsWorkspace() { shutdown_batch(m_impl->batch); }
+
+void RubyToolsWorkspace::set_terrain_session_provider(
+    std::function<Caver::Editor::EditorSession*()> provider) {
+    if (m_impl->ground_studio)
+        m_impl->ground_studio->set_terrain_session_provider(std::move(provider));
+}
 
 void RubyToolsWorkspace::set_scene_camera_focus(double x, double y) {
     if (m_impl && m_impl->ground_studio) {

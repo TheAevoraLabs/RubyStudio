@@ -146,11 +146,9 @@ SceneHierarchyPanel::SceneHierarchyPanel(QWidget* parent) : QWidget(parent) {
 
     header_layout->addStretch();
 
-    // Embedded Search filter (.panel-search)
-    m_search = new QLineEdit(header_widget);
+    m_search = new QLineEdit(this);
     m_search->setPlaceholderText("Search...");
     m_search->setClearButtonEnabled(true);
-    m_search->setFixedWidth(115);
     m_search->setFixedHeight(20);
     m_search->setStyleSheet(
         "QLineEdit { background: #16181d; border: 1px solid #3a404d; border-radius: 2px; padding: 1px 5px; color: #d7dae0; font-size: 11px; }"
@@ -187,9 +185,11 @@ SceneHierarchyPanel::SceneHierarchyPanel(QWidget* parent) : QWidget(parent) {
             }
         }
     });
-    header_layout->addWidget(m_search);
-
     layout->addWidget(header_widget);
+    auto* searchRow = new QHBoxLayout;
+    searchRow->setContentsMargins(6, 4, 6, 4);
+    searchRow->addWidget(m_search);
+    layout->addLayout(searchRow);
 
     // ── Tree View & Model (.panel-body .tree-row) ──
     m_model = new QStandardItemModel(this);

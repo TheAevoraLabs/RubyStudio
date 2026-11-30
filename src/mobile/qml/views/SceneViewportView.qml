@@ -339,6 +339,12 @@ Item {
                 viewportItem.addTouchExclusionRect(pWaterPanel.x, pWaterPanel.y,
                                                   waterStudioPanel.width, waterStudioPanel.height)
             }
+
+            // An open sheet owns the screen: its scrim swallows taps, and the
+            // camera must not orbit or select objects behind it either.
+            if (viewportMenu.isOpen || (waterStudioPanel.open && waterStudioPanel.visible)) {
+                viewportItem.addTouchExclusionRect(0, 0, viewportItem.width, viewportItem.height)
+            }
         }
 
         onWidthChanged: updateExclusionTimer.restart()
@@ -2934,6 +2940,7 @@ Item {
         peekHeight: Math.min(Theme.dp(320), root.height * 0.78)
         expandedHeight: root.height * 0.9
         z: 40
+        onIsOpenChanged: updateExclusionTimer.restart()
 
         Column {
             anchors.fill: parent

@@ -50,17 +50,13 @@ public:
     bool setModelRotation(int index, float x, float y);
     void beginMeshEdit();
     bool isEditingMesh() const;
+    QStringList meshRecipe() const;
+    QStringList meshDiagnostics() const;
+    void setTerrainOverlays(bool materials, bool collision);
     int meshToolMode() const;
     void setMeshToolMode(int mode);
     int meshGenerator() const;
     void setMeshGenerator(int generator);
-    bool caverGroundParams(int& meshType, float& surfaceWidth, int& randomSeed,
-                           float& horizNoise, float& hatHeight,
-                           float& hatOffset1, float& hatOffset2) const;
-    bool setCaverGroundParams(int meshType, float surfaceWidth, int randomSeed,
-                              float horizNoise, float hatHeight,
-                              float hatOffset1, float hatOffset2);
-    bool randomizeCaverGroundSeed();
     float meshSnap() const;
     void setMeshSnap(float snap);
     int meshVertexCount() const;
@@ -111,6 +107,7 @@ public:
     QList<int> selectedObjectIndices() const;
     void selectObjects(const QList<int>& indices, int primary);
     void selectObject(int index);
+    void showObjectsUnderCursor(const QPoint& globalPosition);
     void frameScene();
     bool undo();
     bool redo();
@@ -171,6 +168,7 @@ signals:
 protected:
     void changeEvent(QEvent* event) override;
     void initializeGL() override;
+    void drawTerrainOverlays();
     void paintGL() override;
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;

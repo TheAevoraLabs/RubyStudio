@@ -1,15 +1,23 @@
+// Android's libc++ has no std::auto_ptr, and Boost only hides its use when it
+// is told so before the first Boost header lands. The mobile editor defines
+// this for every translation unit; the desktop build never hit it.
+#ifndef BOOST_NO_AUTO_PTR
+#define BOOST_NO_AUTO_PTR
+#endif
+
 #include "native_scene_tools.h"
 
 #include "caver/proto/Scene.pb.h"
+#include "caver/component/GroundMeshGeneratorComponent.h"
+#include "caver/render/Texture.h"
+#include "caver/render/TextureLibrary.h"
+#include "caver/render/TextureMapping.h"
 
 #include "platform/protobuf_reader.h"
 #include "ruby/tools/zypher_look.h"
 #include "tools/boulder.h"
 #include "tools/boulderx.h"
 #include "tools/rubymesh_meta.h"
-#if AEVORA_HAS_RECAVER
-#include "caver/editor/CaverGroundMeshHelper.h"
-#endif
 #include "tools/scene_loader.h"
 
 #include <QSet>
@@ -805,7 +813,27 @@ QByteArray setModelRotation(const QByteArray& scene, int index, float x, float y
     }
 }
 
-TerrainOutline terrainOutline(const QByteArray& scene, int index) {
+namespace {
+
+std::string effectiveTerrainObject(std::string_view object, const QList<QByteArray>& inherited) {
+    QSet<unsigned int> localIds;
+    visit(object, [&](const auto& field, auto) {
+        if (field.field_number == 3 && field.wire_type == proto::WIRE_LEN)
+            localIds.insert(number(field.bytes_val, 2, 0));
+    });
+    std::string effective(object);
+    for (const auto& source : inherited) {
+        const auto id = number(view(source), 2, 0);
+        if (id > 0 && !localIds.contains(id))
+            effective += packet(3, source.toStdString());
+    }
+    return effective;
+}
+
+} // namespace
+
+TerrainOutline terrainOutline(const QByteArray& scene, int index, const QList<QByteArray>& inherited,
+                              const QSet<int>& overrides) {
     TerrainOutline outline;
     static_assert(static_cast<int>(boulderx::GroundGenerator::Boulder) == rubymeta::GenBoulder &&
                   static_cast<int>(boulderx::GroundGenerator::BoulderX) == rubymeta::GenZenith &&
@@ -813,26 +841,83 @@ TerrainOutline terrainOutline(const QByteArray& scene, int index) {
                   "The terrain generator picker and scene metadata must use the same values.");
     outline.generator = static_cast<int>(boulderx::ground_generator());
     try {
-        const auto object = objectAt(view(scene), index);
+        const auto local = objectAt(view(scene), index);
+        const auto object = effectiveTerrainObject(local, inherited);
         const auto bake = componentAt(object, 112);
         const auto polygon = componentAt(object, 110, number(bake.payload, 1, 0));
-        if (bake.payload.empty() || polygon.payload.empty() ||
-            componentAt(object, 111, number(bake.payload, 2, 0)).payload.empty())
+        const auto mesh = componentAt(object, 111, number(bake.payload, 2, 0));
+        if (bake.payload.empty() || polygon.payload.empty() || mesh.payload.empty())
             return {};
         outline.source = QByteArray::fromStdString(object);
-        const float halfWidth = number(bake.payload, 8, 60) / 2;
-        rubymeta::RubyMeshMeta meta;
-        if (rubymeta::unpack_rubymesh_meta(fieldValue(polygon.payload, rubymeta::kTagMeta), meta) &&
-            !meta.baseline_points.empty()) {
-            if (meta.generator <= rubymeta::GenZypher) outline.generator = meta.generator;
-            for (std::size_t i = 0; i < meta.baseline_points.size(); ++i) {
-                const auto& point = meta.baseline_points[i];
-                outline.vertices.append({{point.x, point.y}, meta.front_z.empty() ? halfWidth : meta.front_z[i],
-                                                             meta.back_z.empty() ? -halfWidth : meta.back_z[i]});
-            }
-            return outline;
+
+        outline.bakedMesh = QByteArray::fromStdString(packet(111, mesh.payload));
+        const auto origin = [&](int tag, unsigned int id) {
+            if (componentAt(local, tag, id).payload.empty()) return QStringLiteral("Inherited");
+            return overrides.contains(id) ? QStringLiteral("Override") : QStringLiteral("Local");
+        };
+        outline.recipe << QStringLiteral("Outline #%1 · %2").arg(polygon.id).arg(origin(110, polygon.id))
+                       << QStringLiteral("Generator #%1 · %2").arg(bake.id).arg(origin(112, bake.id))
+                       << QStringLiteral("Mesh #%1 · %2").arg(mesh.id).arg(origin(111, mesh.id));
+        const double width = number(bake.payload, 8, 100);
+        const bool rounded = number(bake.payload, 7, 0) == 1;
+        Caver::Proto::GroundMeshGeneratorComponent recipe;
+        recipe.ParseFromString(bake.payload);
+        outline.recipe << QStringLiteral("%1 · width %2 · seed %3 · noise %4")
+                              .arg(rounded ? QStringLiteral("Rounded hat") : QStringLiteral("Plain"))
+                              .arg(width).arg(recipe.random_seed()).arg(recipe.horiz_noise());
+        if (rounded) {
+            const auto offset = number(bake.payload, 11, number(bake.payload, 10, 0));
+            outline.recipe << QStringLiteral("Hat height %1 · effective width offset %2")
+                                  .arg(number(bake.payload, 9, 0)).arg(offset);
         }
-        const auto nested = fieldValue(polygon.payload, 2);
+        for (const auto& [outlet, label] : {std::pair{3, "Front"}, std::pair{4, "Surface"}}) {
+            const unsigned int id = number(bake.payload, outlet, 0);
+            if (!id) {
+                outline.recipe << QStringLiteral("%1 · no texture mapping").arg(QString::fromLatin1(label));
+                continue;
+            }
+            const auto mapping = componentAt(object, 113, id);
+            if (mapping.payload.empty()) {
+                outline.diagnostics << QStringLiteral("%1 mapping #%2 could not be resolved.")
+                                           .arg(QString::fromLatin1(label)).arg(id);
+                continue;
+            }
+            const auto offset = fieldValue(mapping.payload, 3);
+            const auto name = fieldValue(mapping.payload, 1);
+            outline.recipe << QStringLiteral("%1 · %2 · %3\nScale %4 · offset (%5, %6)")
+                                  .arg(QString::fromLatin1(label), QString::fromStdString(name), origin(113, id))
+                                  .arg(number(mapping.payload, 2, 250)).arg(number(offset, 1, 0))
+                                  .arg(number(offset, 2, 0));
+        }
+        outline.collides = number(polygon.payload, 3, 1) != 0;
+        outline.recipe << QStringLiteral("2D collision %1 · depth %2 to %3 · friction %4")
+                              .arg(outline.collides ? QStringLiteral("on") : QStringLiteral("off"))
+                              .arg(number(polygon.payload, 4, -50)).arg(number(polygon.payload, 5, 50))
+                              .arg(number(polygon.payload, 7, 1));
+
+        const float halfWidth = width / 2;
+        rubymeta::RubyMeshMeta meta;
+        if (rubymeta::unpack_rubymesh_meta(fieldValue(polygon.payload, rubymeta::kTagMeta), meta)) {
+            if (meta.generator <= rubymeta::GenZypher) outline.generator = meta.generator;
+            outline.nativeCaver = meta.editor_source == rubymeta::SourceCaver &&
+                                  meta.generator == rubymeta::GenZenith;
+            if (!outline.nativeCaver && !meta.baseline_points.empty()) {
+                for (std::size_t i = 0; i < meta.baseline_points.size(); ++i) {
+                    const auto& point = meta.baseline_points[i];
+                    outline.vertices.append({{point.x, point.y}, meta.front_z.empty() ? halfWidth : meta.front_z[i],
+                                                                 meta.back_z.empty() ? -halfWidth : meta.back_z[i]});
+                }
+                return outline;
+            }
+        }
+        auto nested = fieldValue(polygon.payload, 2);
+        if (nested.empty()) {
+            visit(object, [&](const auto& field, auto) {
+                if (field.field_number == 3 && field.wire_type == proto::WIRE_LEN &&
+                    number(field.bytes_val, 2, 0) == polygon.id && !fieldValue(field.bytes_val, 110).empty())
+                    nested = fieldValue(fieldValue(field.bytes_val, 120), 3);
+            });
+        }
         const auto& source = nested.empty() ? polygon.payload : nested;
         visit(source, [&](const auto& field, auto) {
             if (field.field_number == 1 && field.wire_type == proto::WIRE_LEN)
@@ -845,8 +930,171 @@ TerrainOutline terrainOutline(const QByteArray& scene, int index) {
     return outline;
 }
 
-// Preview and Apply use the same generator and inputs. Preview only needs
-// the render component, so it skips rewriting the object and its collision.
+namespace {
+
+struct NativeTerrainMapping {
+    boost::intrusive_ptr<Caver::Texture> texture;
+    Caver::TextureMapping mapping{nullptr, 250.0f, {0, 0}};
+
+    bool load(const Caver::Proto::TextureMappingComponent& settings) {
+        if (settings.has_scale()) mapping.m_field8 = settings.scale();
+        mapping.m_field12 = {settings.offset().x(), settings.offset().y()};
+        if (!std::isfinite(mapping.m_field8) || !std::isfinite(mapping.m_field12.x) ||
+            !std::isfinite(mapping.m_field12.y)) return false;
+        if (!settings.texture_name().empty()) {
+            texture = Caver::TextureLibrary::sharedLibrary()->TextureForName(settings.texture_name(), false);
+            mapping.m_texture = texture.get();
+        }
+        return true;
+    }
+};
+
+bool buildCaverTerrain(const QList<QPointF>& outline, const Caver::Proto::Component& recipe,
+                       const Caver::Proto::TextureMappingComponent& frontSettings,
+                       const Caver::Proto::TextureMappingComponent& surfaceSettings,
+                       Caver::Proto::Component& polygonMessage,
+                       Caver::Proto::Component& meshMessage, QString& error) {
+    using namespace Caver;
+    std::vector<std::pair<double, double>> points;
+    double twiceArea = 0;
+    for (qsizetype i = 0; i < outline.size(); ++i) {
+        const auto a = outline[i];
+        const auto b = outline[(i + 1) % outline.size()];
+        if (std::abs(a.x()) > 1.0e8 || std::abs(a.y()) > 1.0e8) {
+            error = QStringLiteral("The outline coordinates exceed the supported range.");
+            return false;
+        }
+        points.emplace_back(float(a.x()), float(a.y()));
+        twiceArea += a.x() * b.y() - b.x() * a.y();
+    }
+    if (twiceArea < 0) std::reverse(points.begin() + 1, points.end());
+    QList<QPointF> engineOutline;
+    for (const auto& [x, y] : points) engineOutline.append(QPointF(x, y));
+    if (!validOutline(engineOutline)) {
+        error = QStringLiteral("Some outline corners overlap at Caver's coordinate precision.");
+        return false;
+    }
+    std::vector<unsigned short> triangles;
+    if (!boulderx::triangulate(points, triangles) || triangles.size() != (points.size() - 2) * 3) {
+        error = QStringLiteral("The outline could not be triangulated. Check for overlapping edges and duplicate vertices.");
+        return false;
+    }
+
+    GroundMeshGeneratorComponent generator;
+    generator.LoadFromProtobufMessage(recipe);
+    if (!std::isfinite(generator.m_surfaceWidth) || generator.m_surfaceWidth <= 0 ||
+        !std::isfinite(generator.m_horizNoise) || !std::isfinite(generator.m_hatHeight) ||
+        !std::isfinite(generator.m_hatWidthOffset1) || !std::isfinite(generator.m_hatWidthOffset2)) {
+        error = QStringLiteral("Caver needs a positive surface width and finite profile fields.");
+        return false;
+    }
+    NativeTerrainMapping front;
+    NativeTerrainMapping surface;
+    if (!front.load(frontSettings) || !surface.load(surfaceSettings)) {
+        error = QStringLiteral("Texture mapping scale and offsets must be finite.");
+        return false;
+    }
+
+    std::vector<Vector2> polygonPoints;
+    polygonPoints.reserve(points.size());
+    for (const auto& [x, y] : points) polygonPoints.push_back({float(x), float(y)});
+    GroundPolygonComponent polygon;
+    polygon.SetPolygon(Polygon(int(polygonPoints.size()), polygonPoints.data(), true));
+    GroundMeshComponent mesh;
+    generator.BakeEditorMesh(polygon, mesh, &front.mapping, &surface.mapping, triangles.data());
+    polygon.SaveToProtobufMessage(&polygonMessage);
+    mesh.SaveToProtobufMessage(&meshMessage);
+    auto* baked = meshMessage.MutableExtension(Proto::GroundMeshComponent::extension);
+    if (baked->front_mesh_size() == 0 || baked->front_mesh(0).num_vertices() == 0) {
+        error = QStringLiteral("Caver did not produce a front mesh for this outline.");
+        return false;
+    }
+    const auto retainMissingTextureName = [](Proto::Mesh* part, const std::string& name) {
+        if (!name.empty() && part->material().texture().name().empty())
+            part->mutable_material()->mutable_texture()->set_name(name);
+    };
+    for (int i = 0; i < baked->front_mesh_size(); ++i)
+        retainMissingTextureName(baked->mutable_front_mesh(i), frontSettings.texture_name());
+    for (int i = 0; i < baked->surface_mesh_size(); ++i) {
+        const bool hatGap = generator.m_meshType == GroundMeshGeneratorComponent::MeshTypeRoundedHat && i > 0;
+        retainMissingTextureName(baked->mutable_surface_mesh(i),
+                                 hatGap ? frontSettings.texture_name() : surfaceSettings.texture_name());
+    }
+    return true;
+}
+
+} // namespace
+
+QByteArray createCaverTerrain(const QList<QPointF>& outline, const QString& name, float depth,
+                              const QString& frontTexture, const QString& surfaceTexture,
+                              const CaverTerrainSettings& settings, QString& error) {
+    using namespace Caver::Proto;
+    if (!validOutline(outline)) {
+        error = QStringLiteral("Use a closed outline with at least three distinct corners and no crossings.");
+        return {};
+    }
+    Scene scene;
+    auto* object = scene.add_object();
+    object->set_identifier(name.toStdString());
+    object->set_depth(depth);
+    auto add = [object](const char* className, int id) {
+        auto* component = object->add_component();
+        component->set_class_name(className);
+        component->set_identifier(id);
+        return component;
+    };
+    auto* polygon = add("GroundPolygon", 980);
+    auto* mesh = add("GroundMesh", 981);
+    auto* generator = add("GroundMeshGenerator", 982);
+    auto* recipe = generator->MutableExtension(GroundMeshGeneratorComponent::extension);
+    recipe->set_ground_polygon_id(980);
+    recipe->set_target_mesh_id(981);
+    recipe->set_front_texture_mapping_id(983);
+    recipe->set_surface_texture_mapping_id(984);
+    recipe->set_mesh_type(settings.roundedHat ? GroundMeshGeneratorComponent::MESH_TYPE_ROUNDED_HAT
+                                             : GroundMeshGeneratorComponent::MESH_TYPE_PLAIN);
+    recipe->set_random_seed(settings.seed);
+    recipe->set_surface_width(settings.width);
+    recipe->set_horiz_noise(settings.noise);
+    recipe->set_hat_height(settings.hatHeight);
+    recipe->set_hat_width_offset1(settings.hatWidth);
+    auto* front = add("TextureMapping", 983)->MutableExtension(TextureMappingComponent::extension);
+    front->set_texture_name(frontTexture.toStdString());
+    front->set_scale(settings.frontScale);
+    auto* surface = add("TextureMapping", 984)->MutableExtension(TextureMappingComponent::extension);
+    surface->set_texture_name(surfaceTexture.toStdString());
+    surface->set_scale(settings.surfaceScale);
+    Caver::Proto::Component outlineMessage;
+    Caver::Proto::Component meshMessage;
+    if (!buildCaverTerrain(outline, *generator, *front, *surface, outlineMessage, meshMessage, error)) return {};
+    auto* ground = polygon->MutableExtension(GroundPolygonComponent::extension);
+    ground->CopyFrom(outlineMessage.GetExtension(GroundPolygonComponent::extension));
+    mesh->MutableExtension(GroundMeshComponent::extension)->CopyFrom(meshMessage.GetExtension(GroundMeshComponent::extension));
+    object->mutable_local_aabb()->CopyFrom(mesh->GetExtension(GroundMeshComponent::extension).local_aabb());
+    auto* shape = add("CollisionShape", 985);
+    shape->set_parent_component_identifier(980);
+    shape->MutableExtension(ShapeComponent::extension)->mutable_polygon()->CopyFrom(ground->polygon());
+    auto* collision = shape->MutableExtension(CollisionShapeComponent::extension);
+    collision->set_is_ground(true);
+    collision->set_min_depth(ground->min_depth());
+    collision->set_max_depth(ground->max_depth());
+
+    rubymeta::RubyMeshMeta meta;
+    meta.generator = rubymeta::GenZenith;
+    meta.editor_source = rubymeta::SourceCaver;
+    meta.random_seed = settings.seed;
+    meta.horiz_noise = settings.noise;
+    meta.mesh_type = settings.roundedHat;
+    meta.texture_scale = settings.frontScale;
+    for (const auto& point : outline) meta.baseline_points.push_back({point.x(), point.y()});
+    // Preserve the selector in old Ruby builds as well as the native component fields.
+    proto::Writer groundWire;
+    groundWire.write_bytes_field(rubymeta::kTagMeta, rubymeta::pack_rubymesh_meta(meta));
+    const auto objectWire = patchComponent(object->SerializeAsString(), 110, 980,
+        [&](auto payload) { return std::string(payload) + groundWire.to_string(); });
+    return QByteArray::fromStdString(packet(1, objectWire));
+}
+
 static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex>& vertices,
                               int generator, QString& error, bool preview) {
     QList<QPointF> points;
@@ -872,12 +1120,20 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
         zenith.hat_height = ground.hat_height = number(bake.payload, 9, ground.hat_height);
         zenith.hat_width_offset_1 = ground.hat_width_offset_1 = number(bake.payload, 10, ground.hat_width_offset_1);
         zenith.hat_width_offset_2 = ground.hat_width_offset_2 = number(bake.payload, 11, ground.hat_width_offset_2);
-        zenith.random_seed = ground.random_seed = number(bake.payload, 5, ground.random_seed);
+        Caver::Proto::GroundMeshGeneratorComponent recipe;
+        if (recipe.ParseFromString(bake.payload) && recipe.has_random_seed())
+            zenith.random_seed = ground.random_seed = static_cast<uint32_t>(recipe.random_seed());
         zenith.horiz_noise = number(bake.payload, 6, 0);
         ground.min_depth = number(polygon.payload, 4, -zenith.surface_width / 2);
         ground.max_depth = number(polygon.payload, 5, zenith.surface_width / 2);
         const auto surface = componentAt(object, 113, number(bake.payload, 4, 0));
         const auto front = componentAt(object, 113, number(bake.payload, 3, 0));
+        if (generator == rubymeta::GenZenith &&
+            ((number(bake.payload, 3, 0) && front.payload.empty()) ||
+             (number(bake.payload, 4, 0) && surface.payload.empty()))) {
+            error = QStringLiteral("Resolve the terrain's linked texture mappings before baking.");
+            return {};
+        }
         const auto surfaceTex = fieldValue(surface.payload, 1), frontTex = fieldValue(front.payload, 1);
         if (!surfaceTex.empty()) ground.top_texture = surfaceTex;
         if (!frontTex.empty()) ground.bottom_texture = frontTex;
@@ -892,7 +1148,6 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
         zenith.front_offset_y = number(frontOffset, 2, 0);
 
         const auto name = fieldValue(object, 2);
-        std::vector<boulderx::Node> nodes;
         std::vector<zypher::TerrainNode> zypherNodes;
         rubymeta::RubyMeshMeta meta;
         const bool hasMeta = rubymeta::unpack_rubymesh_meta(fieldValue(polygon.payload, rubymeta::kTagMeta), meta);
@@ -905,7 +1160,8 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
             look.min_collision_radius = meta.top_min_collision;
         }
         meta.generator = generator;
-        meta.editor_source = rubymeta::SourceRubyGG;
+        meta.editor_source = generator == rubymeta::GenZenith
+            ? rubymeta::SourceCaver : rubymeta::SourceRubyGG;
         meta.hat_style = zypher::hat_style_id(look.hat);
         meta.top_style = zypher::top_style_id(look.top);
         meta.top_frequency = look.frequency;
@@ -918,13 +1174,22 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
         meta.baseline_points.clear();
         meta.front_z.clear();
         meta.back_z.clear();
+        if (generator == rubymeta::GenZenith &&
+            std::any_of(vertices.begin(), vertices.end(), [&](const auto& vertex) {
+                return std::abs(vertex.frontDepth - vertices.front().frontDepth) > 0.001f ||
+                       std::abs(vertex.backDepth - vertices.front().backDepth) > 0.001f;
+            })) {
+            error = QStringLiteral("This outline has per-vertex Z. Flatten Z before using Caver, or choose Zypher.");
+            return {};
+        }
         for (const auto& vertex : vertices) {
             const auto point = vertex.position;
             ground.polygon.push_back({point.x(), point.y()});
             meta.baseline_points.push_back(ground.polygon.back());
-            meta.front_z.push_back(vertex.frontDepth);
-            meta.back_z.push_back(vertex.backDepth);
-            nodes.push_back({point.x(), point.y(), vertex.frontDepth, vertex.backDepth});
+            if (generator != rubymeta::GenZenith) {
+                meta.front_z.push_back(vertex.frontDepth);
+                meta.back_z.push_back(vertex.backDepth);
+            }
             zypher::TerrainNode node;
             node.x = point.x();
             node.y = point.y();
@@ -953,38 +1218,22 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
             generated = zypher::generate_terrain_object(zypherNodes, params, name);
             if (generated.empty()) error = QString::fromStdString(zypher::last_decline_reason());
         } else if (generator == rubymeta::GenZenith) {
-#if AEVORA_HAS_RECAVER
-            std::vector<Caver::Vector2> caverPts;
-            caverPts.reserve(vertices.size());
-            for (const auto& v : vertices)
-                caverPts.emplace_back(static_cast<float>(v.position.x()), static_cast<float>(v.position.y()));
-            Caver::Editor::CaverGroundParams cp;
-            cp.meshType = zenith.mesh_type;
-            cp.surfaceWidth = static_cast<float>(zenith.surface_width);
-            cp.randomSeed = static_cast<int>(zenith.random_seed);
-            cp.horizNoise = static_cast<float>(zenith.horiz_noise);
-            cp.hatHeight = static_cast<float>(zenith.hat_height);
-            cp.hatWidthOffset1 = static_cast<float>(zenith.hat_width_offset_1);
-            cp.hatWidthOffset2 = static_cast<float>(zenith.hat_width_offset_2);
-            cp.frontTexture = ground.bottom_texture;
-            cp.frontScale = static_cast<float>(zenith.front_scale);
-            cp.frontOffset = {static_cast<float>(zenith.front_offset_x), static_cast<float>(zenith.front_offset_y)};
-            cp.surfaceTexture = ground.top_texture;
-            cp.surfaceScale = static_cast<float>(zenith.surface_scale);
-            cp.surfaceOffset = {static_cast<float>(zenith.surface_offset_x), static_cast<float>(zenith.surface_offset_y)};
-            std::string caverErr;
-            generated = Caver::Editor::CaverGroundMeshHelper::GenerateSceneObjectBytes(caverPts, cp, name, &caverErr);
-            if (generated.empty()) {
-                error = QString::fromStdString(caverErr);
+            Caver::Proto::Component generator;
+            Caver::Proto::TextureMappingComponent frontSettings, surfaceSettings;
+            Caver::Proto::Scene nativeScene;
+            auto* result = nativeScene.add_object();
+            auto* polygonMessage = result->add_component();
+            auto* meshMessage = result->add_component();
+            if (!generator.MutableExtension(Caver::Proto::GroundMeshGeneratorComponent::extension)
+                    ->ParseFromArray(bake.payload.data(), int(bake.payload.size())) ||
+                !frontSettings.ParseFromArray(front.payload.data(), int(front.payload.size())) ||
+                !surfaceSettings.ParseFromArray(surface.payload.data(), int(surface.payload.size()))) {
+                error = QStringLiteral("Could not read the native terrain recipe.");
                 return {};
             }
-#else
-            generated = boulderx::generate_ground_mesh_object_nodes(nodes, zenith, name, {});
-            if (!boulderx::last_decline_reason().empty()) {
-                error = QString::fromStdString(boulderx::last_decline_reason());
-                return {};
-            }
-#endif
+            if (!buildCaverTerrain(points, generator, frontSettings, surfaceSettings,
+                                   *polygonMessage, *meshMessage, error)) return {};
+            generated = nativeScene.SerializeAsString();
         } else {
             generated = boulder::generate_ground_mesh_object(boulder::serialize_swdm(ground), name, 0);
             if (generated.empty()) error = QString::fromStdString(boulder::last_parse_error());
@@ -1006,9 +1255,13 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
         auto rebuilt = patchComponent(object, 110, polygon.id, [&](const auto& payload) {
             std::string fields = packet(rubymeta::kTagMeta, rubymeta::pack_rubymesh_meta(meta));
             visit(newPolygon.payload, [&](const auto& f, auto wire) {
-                if (f.field_number == 1 || f.field_number == 2) fields.append(wire);
+                if (f.field_number == 1 || f.field_number == 2 ||
+                    (generator == rubymeta::GenZenith && (f.field_number == 4 || f.field_number == 5)))
+                    fields.append(wire);
             });
-            return replaceFields(payload, {1, 2, rubymeta::kTagMeta}, fields);
+            return generator == rubymeta::GenZenith
+                ? replaceFields(payload, {1, 2, 4, 5, rubymeta::kTagMeta}, fields)
+                : replaceFields(payload, {1, 2, rubymeta::kTagMeta}, fields);
         });
         // Ground authoring tools also emit a sibling collision shape parented
         // to the outline. Keep its polygon in sync without changing behavior
@@ -1021,8 +1274,19 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
                     number(field.bytes_val, 4, 0) == polygon.id && !fieldValue(field.bytes_val, 121).empty()) {
                     const auto shape = fieldValue(field.bytes_val, 120);
                     if (!fieldValue(shape, 3).empty()) {
-                        patched += packet(3, replaceFields(field.bytes_val, {120}, packet(120,
-                            replaceFields(shape, {3}, packet(3, collisionPolygon)))));
+                        std::string component = replaceFields(field.bytes_val, {120}, packet(120,
+                            replaceFields(shape, {3}, packet(3, collisionPolygon))));
+                        const auto collision = fieldValue(component, 121);
+                        if (generator == rubymeta::GenZenith &&
+                            number(collision, 6, 0) == number(polygon.payload, 4, 0) &&
+                            number(collision, 7, 0) == number(polygon.payload, 5, 0)) {
+                            proto::Writer depth;
+                            depth.write_float_field(6, number(newPolygon.payload, 4, 0));
+                            depth.write_float_field(7, number(newPolygon.payload, 5, 0));
+                            component = replaceFields(component, {121}, packet(121,
+                                replaceFields(collision, {6, 7}, depth.to_string())));
+                        }
+                        patched += packet(3, component);
                         return;
                     }
                 }
@@ -1052,10 +1316,42 @@ QByteArray previewTerrain(const QByteArray& source, const QList<TerrainVertex>& 
 }
 
 QByteArray regenerateTerrain(const QByteArray& scene, int index, const QList<TerrainVertex>& vertices,
-                             int generator, QString& error) {
+                             int generator, QString& error, const QList<QByteArray>& inherited) {
     try {
         return editObject(scene, index, [&](const auto& object) {
-            return bakeTerrain(object, vertices, generator, error, false).toStdString();
+            const auto effective = effectiveTerrainObject(object, inherited);
+            const auto baked = bakeTerrain(effective, vertices, generator, error, false);
+            if (baked.isEmpty() || inherited.isEmpty()) return baked.toStdString();
+
+            const auto local = serializedComponents(QByteArray::fromStdString(object));
+            const auto original = serializedComponents(QByteArray::fromStdString(effective));
+            const auto changed = serializedComponents(baked);
+            if (changed.size() != original.size()) return std::string();
+            QSet<unsigned int> overrides;
+            for (qsizetype i = local.size(); i < changed.size(); ++i) {
+                if (changed[i] != original[i])
+                    overrides.insert(number(view(changed[i]), 2, 0));
+            }
+            // The engine only inherits a child while its parent is inherited.
+            // Preserve active dependent components when materializing either end.
+            bool expanded = true;
+            while (expanded) {
+                expanded = false;
+                for (qsizetype i = local.size(); i < changed.size(); ++i) {
+                    const unsigned int id = number(view(changed[i]), 2, 0);
+                    const unsigned int parent = number(view(changed[i]), 4, 0);
+                    if (!id || !parent || overrides.contains(id) == overrides.contains(parent)) continue;
+                    overrides.insert(id);
+                    overrides.insert(parent);
+                    expanded = true;
+                }
+            }
+            std::string components;
+            for (qsizetype i = 0; i < changed.size(); ++i) {
+                if (i < local.size() || overrides.contains(number(view(changed[i]), 2, 0)))
+                    components += packet(3, changed[i].toStdString());
+            }
+            return replaceFields(view(baked), {3}, components);
         });
     } catch (const std::exception& e) {
         error = QString::fromUtf8(e.what());

@@ -2,6 +2,13 @@
 // ground_mesh_studio.cpp — Ground Mesh Studio implementation
 // ============================================================================
 
+#if AEVORA_HAS_RECAVER
+#include "ruby/editor/native_scene_tools.h"
+#include "caver/editor/EditorSession.h"
+#include <QSpinBox>
+#include <limits>
+#endif
+
 #include "ground_mesh_studio.h"
 
 #include "tools/boulder.h"
@@ -830,7 +837,12 @@ GroundMeshStudio::GroundMeshStudio(QWidget* parent) : QWidget(parent) {
     // Item data is the enum itself (same as the in-scene mesh bar), so the two
     // selectors speak one language and neither can drift from the other.
     m_generator->addItem("Boulder (Gen 1, v1 sheet)", int(boulderx::GroundGenerator::Boulder));
-    m_generator->addItem("Zenith (Gen 2, engine-faithful)", int(boulderx::GroundGenerator::BoulderX));
+#if AEVORA_HAS_RECAVER
+    m_generator->addItem("Caver", int(boulderx::GroundGenerator::BoulderX));
+    m_generator->setItemData(1, tr("Zenith — native Caver ground mesh"), Qt::ToolTipRole);
+#else
+    m_generator->addItem("Zenith (Gen 2)", int(boulderx::GroundGenerator::BoulderX));
+#endif
     m_generator->addItem("Zypher (Gen 3, styled)", int(boulderx::GroundGenerator::Zypher));
     m_generator->setCurrentIndex(
         combo_index_for_generator(boulderx::ground_generator()));
@@ -886,6 +898,49 @@ GroundMeshStudio::GroundMeshStudio(QWidget* parent) : QWidget(parent) {
     mesh_form->addRow(relief_row);
     mesh_form->addRow(m_relief_status);
     form->addWidget(mesh_box);
+
+#if AEVORA_HAS_RECAVER
+    auto* caverBox = new QGroupBox(tr("Caver Profile"), panel);
+    auto* caverForm = new QFormLayout(caverBox);
+    const native_scene::CaverTerrainSettings defaults;
+    const auto addNumber = [&](const QString& label, double min, double value) {
+        auto* input = new QDoubleSpinBox(caverBox);
+        input->setRange(min, 100000.0);
+        input->setDecimals(2);
+        input->setValue(value);
+        caverForm->addRow(label, input);
+        return input;
+    };
+    m_caver_profile = new QComboBox(caverBox);
+    m_caver_profile->addItems({tr("Plain"), tr("Rounded hat")});
+    m_caver_profile->setCurrentIndex(1);
+    caverForm->addRow(tr("Profile"), m_caver_profile);
+    m_caver_seed = new QSpinBox(caverBox);
+    m_caver_seed->setRange(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+    m_caver_seed->setValue(defaults.seed);
+    caverForm->addRow(tr("Seed"), m_caver_seed);
+    m_caver_width = addNumber(tr("Surface width"), 0.01, defaults.width);
+    m_caver_noise = addNumber(tr("Horizontal noise"), 0, defaults.noise);
+    m_caver_hat_height = addNumber(tr("Hat height"), 0, defaults.hatHeight);
+    m_caver_hat_width = addNumber(tr("Hat width offset"), 0, defaults.hatWidth);
+    m_caver_front_scale = addNumber(tr("Front texture scale"), 0.01, defaults.frontScale);
+    m_caver_surface_scale = addNumber(tr("Surface texture scale"), 0.01, defaults.surfaceScale);
+    const auto syncProfile = [this](int profile) {
+        m_caver_hat_height->setEnabled(profile == 1);
+        m_caver_hat_width->setEnabled(profile == 1);
+    };
+    connect(m_caver_profile, &QComboBox::currentIndexChanged, this, syncProfile);
+    const auto showProfile = [this, caverBox](int slot) {
+        const bool native = generator_for_combo_index(slot) == boulderx::GroundGenerator::BoulderX;
+        caverBox->setVisible(native);
+        m_generator->setToolTip(m_generator->itemData(slot, Qt::ToolTipRole).toString());
+        m_depth_min->setEnabled(!native);
+        m_depth_max->setEnabled(!native);
+    };
+    connect(m_generator, &QComboBox::currentIndexChanged, this, showProfile);
+    form->addWidget(caverBox);
+    showProfile(m_generator->currentIndex());
+#endif
 
     // ── Zypher look (Gen 3) ──────────────────────────────────────────────────
     // The desktop half of the Zypher styles GUI: the SIDE (hat) and TOP (deck)
@@ -1149,7 +1204,8 @@ std::string build_sheet_text(const std::vector<std::pair<float, float>>& points,
                              int mesh_type, uint32_t random_seed,
                              const std::string& top_tex, const std::string& front_tex,
                              double world_z, const std::string& identifier,
-                             bool force_v2, bool* wrote_v2) {
+                             bool force_v2, bool* wrote_v2,
+                             const boulderx::Params* profile = nullptr) {
     const double front = std::max(min_depth, max_depth);
     const double back = std::min(min_depth, max_depth);
     const bool per_node = sheet_has_relief(front_z, back_z);
@@ -1171,6 +1227,7 @@ std::string build_sheet_text(const std::vector<std::pair<float, float>>& points,
     }
 
     boulderx::SwdmDocument doc;
+    if (profile) doc.params = *profile;
     doc.identifier = identifier;
     doc.params.mesh_type = mesh_type;
     doc.params.surface_width = surface_width;
@@ -1292,6 +1349,11 @@ void GroundMeshStudio::undo_canvas() { m_canvas->undo(); }
 // "Add to Scene…": generate a complete ground-mesh object (GroundPolygon +
 // GroundMesh + Generator + CollisionShape + TextureMappings) as binary and hand
 // it to the host to paste into the open scene's RAM. The host owns saving.
+void GroundMeshStudio::set_terrain_session_provider(
+    std::function<Caver::Editor::EditorSession*()> provider) {
+    m_terrain_session = std::move(provider);
+}
+
 void GroundMeshStudio::add_to_scene() {
     const auto points = m_canvas->polygon();
     if (points.size() < 3) {
@@ -1306,6 +1368,47 @@ void GroundMeshStudio::add_to_scene() {
     if (name.isEmpty()) name = "ground_mesh";
 
     const auto gen = boulderx::ground_generator();
+#if AEVORA_HAS_RECAVER
+    if (gen == boulderx::GroundGenerator::BoulderX) {
+        if (sheet_has_relief(m_front_z, m_back_z)) {
+            m_summary->setText(tr("This sheet has per-vertex Z. Flatten Z to bake with Caver, or choose Zypher."));
+            return;
+        }
+        QString error;
+        const auto texture = [](const QLineEdit* edit, const char* fallback) {
+            const QString name = edit->text().trimmed();
+            return name.isEmpty() ? QString::fromLatin1(fallback) : name;
+        };
+        QList<QPointF> outline;
+        outline.reserve(points.size());
+        for (const auto& [x, y] : points) outline.append(QPointF(x, y));
+        native_scene::CaverTerrainSettings settings;
+        settings.roundedHat = m_caver_profile->currentIndex() == 1;
+        settings.seed = m_caver_seed->value();
+        settings.width = m_caver_width->value();
+        settings.noise = m_caver_noise->value();
+        settings.hatHeight = m_caver_hat_height->value();
+        settings.hatWidth = m_caver_hat_width->value();
+        settings.frontScale = m_caver_front_scale->value();
+        settings.surfaceScale = m_caver_surface_scale->value();
+        QByteArray scene;
+        const auto bake = [&] {
+            scene = native_scene::createCaverTerrain(
+                outline, name, m_world_z->value(), texture(m_front_texture, "graveyard_ground"),
+                texture(m_top_texture, "fire_grass"), settings, error);
+        };
+        auto* session = m_terrain_session ? m_terrain_session() : nullptr;
+        if (session) session->WithSceneAssets(bake);
+        else bake();
+        if (scene.isEmpty()) {
+            m_summary->setText(error);
+            return;
+        }
+        emit groundMeshAddToScene(name, scene, m_pos_x->value(), m_pos_y->value(), m_world_z->value());
+        m_summary->setText(tr("Ground mesh object '%1' added to the open scene.").arg(name));
+        return;
+    }
+#endif
     // A v2 sheet (per-node depth) is what the two non-Boulder generators can
     // express; Boulder carries only the single slab depth pair, so a v2 sheet in
     // Boulder mode is refused below with the reason rather than flattened.
@@ -1374,12 +1477,36 @@ void GroundMeshStudio::save_mesh() {
     QString mesh_name = m_name->text().trimmed();
     if (mesh_name.isEmpty()) mesh_name = "ground_mesh";
     bool wrote_v2 = false;
+    double width = 80.0;
+    double minDepth = m_depth_min->value();
+    double maxDepth = m_depth_max->value();
+    int meshType = 1;
+    uint32_t seed = 1291618994u;
+    const boulderx::Params* profile = nullptr;
+#if AEVORA_HAS_RECAVER
+    boulderx::Params caverProfile;
+    if (boulderx::ground_generator() == boulderx::GroundGenerator::BoulderX) {
+        width = m_caver_width->value();
+        meshType = m_caver_profile->currentIndex();
+        seed = static_cast<uint32_t>(m_caver_seed->value());
+        caverProfile.horiz_noise = m_caver_noise->value();
+        caverProfile.hat_height = m_caver_hat_height->value();
+        // Both fields carry the effective offset across older sheet readers.
+        caverProfile.hat_width_offset_1 = m_caver_hat_width->value();
+        caverProfile.hat_width_offset_2 = caverProfile.hat_width_offset_1;
+        caverProfile.texture_scale = m_caver_front_scale->value();
+        caverProfile.z = m_world_z->value();
+        maxDepth = width / 2 + (meshType == 1 ? caverProfile.hat_width_offset_1 : 0);
+        minDepth = -maxDepth;
+        profile = &caverProfile;
+    }
+#endif
     const std::string blob = build_sheet_text(
-        points, m_front_z, m_back_z, m_depth_min->value(), m_depth_max->value(), 80.0, 1,
-        1291618994u, m_top_texture->text().toStdString(),
+        points, m_front_z, m_back_z, minDepth, maxDepth, width, meshType,
+        seed, m_top_texture->text().toStdString(),
         m_front_texture->text().toStdString(), m_world_z->value(),
         mesh_name.toStdString(),
-        boulderx::ground_generator() != boulderx::GroundGenerator::Boulder, &wrote_v2);
+        boulderx::ground_generator() != boulderx::GroundGenerator::Boulder, &wrote_v2, profile);
     if (blob.empty()) {
         m_summary->setText("Ground mesh validation failed (the sheet could not be serialized).");
         return;

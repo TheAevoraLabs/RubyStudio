@@ -1,6 +1,6 @@
 # ReCaver C++ Plugin SDK Reference (Generated)
 
-Total verified C++ plugin symbols: **142**
+Total verified C++ plugin symbols: **146**
 
 ### `OnEntitySpawned` (Caver::Mod::Events)
 ```cpp
@@ -626,6 +626,12 @@ void RegisterLuaApis(lua_State* state)
 ```
 - **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaApi.h:24`
 
+### `RegisterComponentReflectionApis` (Caver::Mod (ModLuaComponents))
+```cpp
+void RegisterComponentReflectionApis(lua_State* L)
+```
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaComponents.h:17`
+
 ### `RegisterFsApi` (Caver::Mod (ModLuaFs))
 ```cpp
 void RegisterFsApi(lua_State* L)
@@ -637,6 +643,24 @@ void RegisterFsApi(lua_State* L)
 void RegisterOverlayStubs(lua_State* L)
 ```
 - **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaFs.h:11`
+
+### `RegisterPlatformAndKeyboardApis` (Caver::Mod (ModLuaPlatform))
+```cpp
+void RegisterPlatformAndKeyboardApis(lua_State*)
+```
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaPlatform.h:15`
+
+### `RegisterSkeletonAndAnimApis` (Caver::Mod (ModLuaSkeleton))
+```cpp
+void RegisterSkeletonAndAnimApis(lua_State*)
+```
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaSkeleton.h:15`
+
+### `RegisterVisualAndCameraApis` (Caver::Mod (ModLuaVisuals))
+```cpp
+void RegisterVisualAndCameraApis(lua_State* L)
+```
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaVisuals.h:13`
 
 ### `GetActiveModId` (Caver::Mod (ModSupport))
 ```cpp

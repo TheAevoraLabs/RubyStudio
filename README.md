@@ -19,10 +19,12 @@ This repository contains **only the RubyNeo editor shell** under the **[AevoraOp
 ## Features
 
 ### Ruby Studio (Desktop — Linux / Windows)
-- **Native ReCaver Viewport (`RecaverViewport`)**: Embeds `Caver::Editor::EditorSession` and `Caver::Editor::EditorViewport` inside a Qt 6 `QOpenGLWidget` with OpenGL 3.3, supporting live 2D/3D simulation, object picking, transform gizmos, and camera controls.
+- **Native ReCaver Viewport (`RecaverViewport`)**: Embeds `Caver::Editor::EditorSession` and `Caver::Editor::EditorViewport` inside a Qt 6 `QOpenGLWidget` with OpenGL 3.3, supporting live 2D/3D simulation, object picking, transform gizmos, and camera controls. Normal clicks tolerate small misses near terrain. **Alt-click** or **Select Under Cursor** in the viewport menu lists overlapping objects and previews the highlighted object.
 - **Folder workspaces**: Open a loose folder and RubyGX restores its scene tabs from `.studio/session.json` at the next launch. Scene assets come from the scene's own workspace and the configured game asset library. **Add Folder as Project** registers an existing folder in place using hidden project metadata.
 - **Scene authoring**: Select and copy object batches between scene tabs, drop GLB or POD models into the viewport, or use the Add Object picker beside Search Everywhere to browse models, prefabs, libraries, and primitives. Right-click a static model in the viewport or outliner to add Jolt collision.
-- **Scene & Component Inspection**: Outliner, property inspector, and native **Scene Components** panel (`recaver_components_panel`) showing authored values, extension tags, and inherited components.
+- **Scene & Component Authoring**: Search the outliner by object, template, or component. The **Components** tab uses ReCaver's protobuf schema for typed properties, references, and FileRift source editing. Create instance overrides, revert to the template, and paste component bundles with their linked dependencies. Scene edits support undo and redo.
+- **Native Ground Mesh Authoring** — Choose **Caver** in Ground Mesh Studio or the viewport terrain tools. The Zenith slot uses the engine's plain and rounded-hat bake, with editable width, seed, horizontal noise, and texture mappings. Edit an authored Caver object's Generator or Texture Mapping component to rebake the mesh in the same undo step. Terrain inspection shows local, inherited, and overridden components in the Recipe tab. Toggle material regions and collision input overlays while editing the outline.
+- **Desktop Workspaces and Runtime Inspection**: The Scene Outliner, Inspector, WorldMesh, Assets, and Runtime docks can move independently. **View → Workspaces → Debug** opens runtime diagnostics and Output together. The Runtime dock follows editor selection or a named live object and displays read-only physics, AI, Lua, animation, camera, and renderer state.
 - **WorldMesh & Terrain Authoring**: Dedicated `WorldMesh` panel and viewport tool (`world_mesh_viewport_tool`), plus terrain, water, portal, lighting, and post-processing toolchains.
 - **FileRift & Lua Tooling**: Integrated FileRift schema analyzer, syntax highlighter, virtual text buffer, and Lua script IDE (`script_ide_widget`).
 - **Asset & Project Management**: Project manager, `.scmap` map editor (`scmap_editor_view`), `.gamedata` editor, GLB/POD model conversion (`model_convert_dialog`), APK session panel, and `libgit2` integration.
@@ -144,3 +146,8 @@ The script configures CMake for `arm64-v8a`, builds `libruby.so` and `ruby_runne
 Developed and maintained by **Quantum Creeper / Aevora Labs** (`TheAevoraLabs`).
 
 Copyright (c) 2026 Aevora Labs (`TheAevoraLabs`) / Quantum Creeper.
+
+
+## FileRift source editing
+
+Scene, library, component, and template source share the engine's FileRift codec with CaverRift. Ruby shows bare source with short component names, themed Lua blocks, and source diagnostics. Preserved bytecode opens folded. Click its gutter arrow to inspect it, or use the Lua gutter arrow to fold source. The FileRift menu includes source formatting, a read-only protobuf view, and Markdown export. Open a CLI source file with a typed name such as `menu.scene.rift` or open a FileRift Markdown export.

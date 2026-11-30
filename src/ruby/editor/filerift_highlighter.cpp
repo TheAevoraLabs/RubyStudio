@@ -5,12 +5,15 @@
 #include "filerift_highlighter.h"
 #include <QColor>
 #include <QFont>
+#include <algorithm>
 
 namespace ruby::filerift {
 
 enum BlockState {
     StateNormal = 0,
-    StateInsideLuaChunk = 1
+    StateInsideLuaChunk = 1,
+    StateBytecode = 2,
+    StateFencedLua = 3
 };
 
 FileRiftHighlighter::FileRiftHighlighter(QTextDocument* parent) : QSyntaxHighlighter(parent) {
@@ -55,10 +58,22 @@ FileRiftHighlighter::FileRiftHighlighter(QTextDocument* parent) : QSyntaxHighlig
     // ─── FileRift Regex Rules ────────────────────────────────────────────────
     // Tags: Object {, Component {, Bounds {
     Rule tag_rule;
-    tag_rule.pattern = QRegularExpression(QStringLiteral(R"(^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(\{))"));
+    tag_rule.pattern = QRegularExpression(QStringLiteral(R"(^\s*([A-Za-z_][A-Za-z0-9_]*)(?=\b.*\{\s*(?:#.*)?$))"));
     tag_rule.format = m_tag_format;
     tag_rule.capture_group = 1;
     m_filerift_rules.push_back(tag_rule);
+
+    Rule component;
+    component.pattern = QRegularExpression(QStringLiteral(R"(^\s*component\s+([A-Za-z_][A-Za-z0-9_]*))"));
+    component.format = m_tag_format;
+    component.capture_group = 1;
+    m_filerift_rules.push_back(component);
+
+    Rule extension;
+    extension.pattern = QRegularExpression(QStringLiteral(R"(^\s*(\[[A-Za-z_][A-Za-z0-9_.]*\]))"));
+    extension.format = m_tag_format;
+    extension.capture_group = 1;
+    m_filerift_rules.push_back(extension);
 
     // Key-Value with colon: Identifier: '...'
     Rule kv_rule;
@@ -217,6 +232,8 @@ void FileRiftHighlighter::set_light_theme(bool light) {
     for (auto& rule : m_filerift_rules) updateColor(rule.format);
     for (auto& rule : m_lua_rules) updateColor(rule.format);
     updateColor(m_chunk_delimiter_format);
+    updateColor(m_lua_comment_format);
+    updateColor(m_lua_string_format);
     rehighlight();
 }
 
@@ -259,76 +276,63 @@ void FileRiftHighlighter::set_is_pure_lua(bool pure_lua) {
 }
 
 void FileRiftHighlighter::highlightBlock(const QString& text) {
+    static const QRegularExpression fence(QStringLiteral(R"(^(`{3,})lua(?:[ \t]+crlf)?(?:[ \t]+no-final-newline)?$)"));
+    static const QRegularExpression legacyStart(QStringLiteral(R"(^[\w.:]+.*\$\s*$)"));
+    const auto trimmed = text.trimmed();
+    const int previous = previousBlockState();
+    const auto opener = fence.match(trimmed);
+    int state = StateNormal;
+    QTextCharFormat header = m_chunk_delimiter_format;
+    header.setBackground(QColor(m_light_theme ? "#e4eef8" : "#1f3044"));
+    header.setForeground(QColor(m_light_theme ? "#235d91" : "#9ac3ff"));
+
     if (m_is_pure_lua) {
         highlight_lua_line(text);
-        setCurrentBlockState(StateNormal);
-
-        // Apply Diagnostics Squiggles
-        int line_num = currentBlock().blockNumber();
-        auto dit = m_line_diagnostics.find(line_num);
-        if (dit != m_line_diagnostics.end()) {
-            for (const auto& d : dit->second) {
-                if (d.start_col >= 0 && d.start_col + d.length <= text.length()) {
-                    QTextCharFormat error_fmt = format(d.start_col);
-                    error_fmt.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-                    error_fmt.setUnderlineColor(d.severity == Diagnostic::Error ? QColor("#e06c75") : QColor("#e5c07b"));
-                    setFormat(d.start_col, d.length, error_fmt);
-                }
-            }
+    } else if (previous >= StateFencedLua) {
+        if (trimmed == QString(previous - StateFencedLua + 3, QLatin1Char('`'))) {
+            setFormat(0, text.length(), header);
+        } else {
+            highlight_lua_line(text, true);
+            state = previous;
         }
-        return;
-    }
-
-    int prev_state = previousBlockState();
-    if (prev_state == -1) prev_state = StateNormal;
-
-    QString trimmed = text.trimmed();
-
-    // Matches any key: $ or key $ or line ending in $
-    static const QRegularExpression chunk_start_re(QStringLiteral(R"(^\s*[\w\.\:]+.*(\$)\s*$)"));
-    static const QRegularExpression chunk_end_re(QStringLiteral(R"(^\s*(\$end)\s*$)"));
-
-    if (prev_state == StateInsideLuaChunk) {
-        auto match_end = chunk_end_re.match(trimmed);
-        if (match_end.hasMatch()) {
-            setFormat(0, text.length(), m_chunk_delimiter_format);
-            setCurrentBlockState(StateNormal);
-            return;
+    } else if (previous == StateInsideLuaChunk) {
+        if (trimmed == QStringLiteral("$end")) {
+            setFormat(0, text.length(), header);
+        } else {
+            highlight_lua_line(text, true);
+            state = StateInsideLuaChunk;
         }
-
-        // Inside Lua chunk -> highlight with Lua grammar
-        highlight_lua_line(text);
-        setCurrentBlockState(StateInsideLuaChunk);
-        return;
-    }
-
-    // Normal FileRift Line
-    auto match_start = chunk_start_re.match(trimmed);
-    if (match_start.hasMatch()) {
+    } else if (previous == StateBytecode) {
+        QTextCharFormat opaque;
+        opaque.setForeground(QColor(m_light_theme ? "#586577" : "#9aaac0"));
+        opaque.setBackground(QColor(m_light_theme ? "#eef1f6" : "#1a2330"));
+        setFormat(0, text.length(), trimmed == QStringLiteral("}") ? header : opaque);
+        state = trimmed == QStringLiteral("}") ? StateNormal : StateBytecode;
+    } else if (opener.hasMatch()) {
+        setFormat(0, text.length(), header);
+        state = StateFencedLua + opener.capturedLength(1) - 3;
+    } else if (trimmed == QStringLiteral("bytecode {")) {
+        setFormat(0, text.length(), header);
+        state = StateBytecode;
+    } else {
         highlight_filerift_line(text, currentBlock().blockNumber());
-        int dollar_idx = text.lastIndexOf('$');
-        if (dollar_idx != -1) {
-            setFormat(dollar_idx, 1, m_chunk_delimiter_format);
+        if (legacyStart.match(trimmed).hasMatch()) {
+            setFormat(text.lastIndexOf('$'), 1, header);
+            state = StateInsideLuaChunk;
         }
-        setCurrentBlockState(StateInsideLuaChunk);
-        return;
     }
+    setCurrentBlockState(state);
 
-    highlight_filerift_line(text, currentBlock().blockNumber());
-    setCurrentBlockState(StateNormal);
-
-    // Apply Diagnostics Squiggles
-    int line_num = currentBlock().blockNumber();
-    auto dit = m_line_diagnostics.find(line_num);
-    if (dit != m_line_diagnostics.end()) {
-        for (const auto& d : dit->second) {
-            if (d.start_col >= 0 && d.start_col + d.length <= text.length()) {
-                QTextCharFormat error_fmt = format(d.start_col);
-                error_fmt.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-                error_fmt.setUnderlineColor(d.severity == Diagnostic::Error ? QColor("#e06c75") : QColor("#e5c07b"));
-                setFormat(d.start_col, d.length, error_fmt);
-            }
-        }
+    const auto diagnostics = m_line_diagnostics.find(currentBlock().blockNumber());
+    if (diagnostics == m_line_diagnostics.end() || text.isEmpty())
+        return;
+    for (const auto& diagnostic : diagnostics->second) {
+        const int start = std::clamp(diagnostic.start_col, 0, static_cast<int>(text.length()) - 1);
+        const int length = std::clamp(diagnostic.length, 1, static_cast<int>(text.length()) - start);
+        QTextCharFormat error = format(start);
+        error.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        error.setUnderlineColor(diagnostic.severity == Diagnostic::Error ? QColor("#e06c75") : QColor("#e5c07b"));
+        setFormat(start, length, error);
     }
 }
 
@@ -346,17 +350,35 @@ void FileRiftHighlighter::highlight_filerift_line(const QString& text, int /* bl
     }
 }
 
-void FileRiftHighlighter::highlight_lua_line(const QString& text) {
+void FileRiftHighlighter::highlight_lua_line(const QString& text, bool fenced) {
+    const QColor background(m_light_theme ? "#eff5fc" : "#182435");
+    if (fenced) {
+        QTextCharFormat region;
+        region.setBackground(background);
+        setFormat(0, text.length(), region);
+    }
+    // Lexical regions take precedence over keyword rules inside them.
+    static const QRegularExpression literals(QStringLiteral(R"re("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|--.*$)re"));
+    auto apply = [&](int start, int length, QTextCharFormat style) {
+        if (fenced)
+            style.setBackground(background);
+        setFormat(start, length, style);
+    };
     for (const auto& rule : m_lua_rules) {
-        auto it = rule.pattern.globalMatch(text);
-        while (it.hasNext()) {
-            auto match = it.next();
-            int start = match.capturedStart(rule.capture_group);
-            int len = match.capturedLength(rule.capture_group);
-            if (start >= 0 && len > 0) {
-                setFormat(start, len, rule.format);
-            }
+        auto matches = rule.pattern.globalMatch(text);
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            const int start = match.capturedStart(rule.capture_group);
+            const int length = match.capturedLength(rule.capture_group);
+            if (start >= 0 && length > 0)
+                apply(start, length, rule.format);
         }
+    }
+    auto matches = literals.globalMatch(text);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        apply(match.capturedStart(), match.capturedLength(),
+              match.capturedView().startsWith(QStringLiteral("--")) ? m_lua_comment_format : m_lua_string_format);
     }
 }
 
