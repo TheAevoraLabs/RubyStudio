@@ -1,0 +1,1633 @@
+# Translation of kateproject.po to Catalan
+# Copyright (C) 2012-2026 This_file_is_part_of_KDE
+# This file is distributed under the license LGPL version 2.1 or
+# version 3 or later versions approved by the membership of KDE e.V.
+#
+# SPDX-FileCopyrightText: 2014, 2018, 2021 Antoni Bella Pérez <antonibella5@yahoo.com>
+# SPDX-FileCopyrightText: 2012-2013, 2015-2016, 2018-2026 Josep M. Ferrer <txemaq@gmail.com>
+msgid ""
+msgstr ""
+"Project-Id-Version: kate\n"
+"Report-Msgid-Bugs-To: https://bugs.kde.org\n"
+"POT-Creation-Date: 2026-11-10 01:01+0000\n"
+"PO-Revision-Date: 2026-11-11 19:05+0100\n"
+"Last-Translator: Josep M. Ferrer <txemaq@gmail.com>\n"
+"Language-Team: Catalan <kde-i18n-ca@kde.org>\n"
+"Language: ca\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Accelerator-Marker: &\n"
+"X-Generator: Lokalize 25.04.0\n"
+
+#: branchcheckoutdialog.cpp:29
+#, kde-format
+msgid "Select branch to checkout. Press 'Esc' to cancel."
+msgstr "Seleccioneu la branca a extreure. Premeu «Esc» per a cancel·lar."
+
+#: branchcheckoutdialog.cpp:62
+#, kde-format
+msgid "Branch %1 checked out"
+msgstr "S'ha extret la branca %1"
+
+#: branchcheckoutdialog.cpp:65
+#, kde-format
+msgid "Failed to checkout to branch %1, Error: %2"
+msgstr "Ha fallat en extreure la branca %1, error: %2"
+
+#: branchcheckoutdialog.cpp:93 branchcheckoutdialog.cpp:105
+#, kde-format
+msgid "Enter new branch name. Press 'Esc' to cancel."
+msgstr "Introduïu el nom de la nova branca. Premeu «Esc» per a cancel·lar."
+
+#: branchcheckoutdialog.cpp:110
+#, kde-format
+msgid "Select branch to checkout from. Press 'Esc' to cancel."
+msgstr "Seleccioneu la branca a extreure. Premeu «Esc» per a cancel·lar."
+
+#: branchcheckoutdialog.cpp:133
+#, kde-format
+msgid "Checked out to new branch: %1"
+msgstr "Extracció a la branca nova: %1"
+
+#: branchcheckoutdialog.cpp:135
+#, kde-format
+msgid "Failed to create new branch. Error \"%1\""
+msgstr "Ha fallat en crear la branca nova. Error «%1»"
+
+#: branchdeletedialog.cpp:124
+#, kde-format
+msgid "Branch"
+msgstr "Branca"
+
+#: branchdeletedialog.cpp:124
+#, kde-format
+msgid "Last Activity"
+msgstr "Darrera activitat"
+
+#: branchdeletedialog.cpp:124
+#, kde-format
+msgid "Last Commit"
+msgstr "Darrera comissió"
+
+#: branchdeletedialog.cpp:137 kateprojecttreeviewcontextmenu.cpp:139
+#, kde-format
+msgid "Delete"
+msgstr "Suprimeix"
+
+#: branchdeletedialog.cpp:142
+#, kde-format
+msgid "Are you sure you want to delete the selected branch?"
+msgid_plural "Are you sure you want to delete the selected branches?"
+msgstr[0] "Esteu segur que voleu suprimir la branca seleccionada?"
+msgstr[1] "Esteu segur que voleu suprimir les branques seleccionades?"
+
+#: branchesdialog.cpp:96
+#, kde-format
+msgid "Select Branch..."
+msgstr "Selecciona la branca..."
+
+#: branchesdialog.cpp:108 gitwidget.cpp:551 kateprojectconfigpage.cpp:32
+#: kateprojectpluginview.cpp:77
+#, kde-format
+msgid "Git"
+msgstr "Git"
+
+#: branchesdialogmodel.cpp:102
+#, kde-format
+msgid "Create New Branch"
+msgstr "Crea una branca nova"
+
+#: branchesdialogmodel.cpp:108
+#, kde-format
+msgid "Create New Branch From..."
+msgstr "Crea una branca nova des de..."
+
+#: comparebranchesview.cpp:131
+#, kde-format
+msgid "Back"
+msgstr "Enrere"
+
+#: currentgitbranchbutton.cpp:122
+#, kde-format
+msgctxt "Tooltip text, describing that '%1' commit is checked out"
+msgid "HEAD at commit %1"
+msgstr "HEAD és a la comissió %1"
+
+#: currentgitbranchbutton.cpp:124
+#, kde-format
+msgctxt "Tooltip text, describing that '%1' tag is checked out"
+msgid "HEAD is at this tag %1"
+msgstr "HEAD és en aquesta etiqueta %1"
+
+#: currentgitbranchbutton.cpp:126
+#, kde-format
+msgctxt "Tooltip text, describing that '%1' branch is checked out"
+msgid "Active branch: %1"
+msgstr "Branca activa: %1"
+
+#: git/gitforgeconfigwidget.cpp:32
+#, kde-format
+msgid "Detect Service"
+msgstr "Detecta el servei"
+
+#: git/gitforgeconfigwidget.cpp:37
+#, kde-format
+msgid ""
+"Map Git remote hosts to their Forgejo, GitHub, or GitLab website. The remote "
+"host is taken from the clone URL; the website URL is used to open repository "
+"links in a browser."
+msgstr ""
+"Mapa el servidor remot de Git al lloc web de Forgejo, GitHub o GitLab. El "
+"servidor remot es pren de l'URL clonat; l'URL del lloc web s'utilitza per "
+"obrir enllaços de repositori en un navegador."
+
+#: git/gitforgeconfigwidget.cpp:45
+#, kde-format
+msgid "Git Remote Host"
+msgstr "Servidor remot de Git"
+
+#: git/gitforgeconfigwidget.cpp:45
+#, kde-format
+msgid "Hosting Service"
+msgstr "Servei d'allotjament"
+
+#: git/gitforgeconfigwidget.cpp:45
+#, kde-format
+msgid "Website URL"
+msgstr "URL del lloc web"
+
+#: git/gitforgeconfigwidget.cpp:46
+#, kde-format
+msgid "Host from the Git clone URL, optionally followed by its SSH port"
+msgstr ""
+"Servidor a partir de l'URL de clonatge de Git, seguit opcionalment pel seu "
+"port SSH"
+
+#: git/gitforgeconfigwidget.cpp:47
+#, kde-format
+msgid "Forgejo, GitHub, or GitLab software running on the server"
+msgstr "Programari Forgejo, GitHub o GitLab executant-se al servidor"
+
+#: git/gitforgeconfigwidget.cpp:48
+#, kde-format
+msgid "HTTP or HTTPS address used to open repository links in a web browser"
+msgstr ""
+"Adreça HTTP o HTTPS utilitzada per obrir enllaços de repositori en un "
+"navegador web"
+
+#: git/gitforgeconfigwidget.cpp:56
+#, kde-format
+msgid "Add Mapping"
+msgstr "Afegeix un mapatge"
+
+#: git/gitforgeconfigwidget.cpp:57
+#, kde-format
+msgid "Remove Selected Mapping"
+msgstr "Elimina el mapatge seleccionat"
+
+#: git/gitforgeconfigwidget.cpp:61
+#, kde-format
+msgid ""
+"Try to identify Forgejo, GitHub, or GitLab from the selected mapping's "
+"website URL"
+msgstr ""
+"Intenta identificar un Forgejo, GitHub o GitLab a partir de l'URL del lloc "
+"web seleccionat"
+
+#: git/gitforgeconfigwidget.cpp:107
+#, kde-format
+msgctxt "Git hosting service, such as Forgejo, GitHub, or GitLab"
+msgid "The hosting service in row %1 is invalid."
+msgstr "El servei d'allotjament a la fila %1 no és vàlid."
+
+#: git/gitforgeconfigwidget.cpp:112
+#, kde-format
+msgid "The Git remote host or website URL in row %1 is invalid."
+msgstr ""
+"L'URL del servidor remot o del lloc web del Git a la fila %1 no és vàlid."
+
+#: git/gitforgeconfigwidget.cpp:139
+#, kde-format
+msgid "git.example.com or git.example.com:2222"
+msgstr "git.exemple.com o git.exemple.com:2222"
+
+#: git/gitforgeconfigwidget.cpp:157
+#, kde-format
+msgid "https://git.example.com"
+msgstr "https://git.example.com"
+
+#: git/gitforgeconfigwidget.cpp:174
+#, kde-format
+msgid "Select a mapping to detect its hosting service."
+msgstr "Seleccioneu un mapatge per detectar el seu servei d'allotjament."
+
+#: git/gitforgeconfigwidget.cpp:181
+#, kde-format
+msgid ""
+"Enter a valid HTTP or HTTPS website URL before detecting the hosting service."
+msgstr ""
+"Introduïu un URL vàlid de lloc web HTTP o HTTPS abans de detectar el servei "
+"d'allotjament."
+
+#: git/gitforgeconfigwidget.cpp:192
+#, kde-format
+msgid "Detecting…"
+msgstr "S'està detectant…"
+
+#: git/gitforgeconfigwidget.cpp:238
+#, kde-format
+msgid "Detected %1."
+msgstr "S'ha detectat %1."
+
+#: git/gitforgeconfigwidget.cpp:240
+#, kde-format
+msgid "The mapping changed; the detection result was ignored."
+msgstr "El mapatge ha canviat; el resultat de la detecció s'ha ignorat."
+
+#: git/gitforgeconfigwidget.cpp:242
+#, kde-format
+msgid "Service could not be detected; select it manually."
+msgstr "No s'ha pogut detectar el servei; seleccioneu-lo manualment."
+
+#: git/gitstatus.cpp:159
+#, kde-format
+msgid " ‣ Modified"
+msgstr " ‣ Modificat"
+
+#: git/gitstatus.cpp:161
+#, kde-format
+msgid " ‣ Untracked"
+msgstr " ‣ Sense seguiment"
+
+#: git/gitstatus.cpp:163
+#, kde-format
+msgid " ‣ Renamed"
+msgstr " ‣ Canviat de nom"
+
+#: git/gitstatus.cpp:166
+#, kde-format
+msgid " ‣ Deleted"
+msgstr " ‣ Suprimit"
+
+#: git/gitstatus.cpp:169
+#, kde-format
+msgid " ‣ Added"
+msgstr " ‣ Afegit"
+
+#: git/gitstatus.cpp:171
+#, kde-format
+msgid " ‣ Copied"
+msgstr " ‣ Copiat"
+
+#: git/gitstatus.cpp:173
+#, kde-format
+msgid " ‣ Ignored"
+msgstr " ‣ Ignorat"
+
+#: git/gitstatus.cpp:181
+#, kde-format
+msgid " ‣ Conflicted"
+msgstr " ‣ Amb conflicte"
+
+#: gitcommitdialog.cpp:70 gitcommitdialog.cpp:121
+#, kde-format
+msgid "Commit Changes"
+msgstr "Comet els canvis"
+
+#: gitcommitdialog.cpp:74 gitcommitdialog.cpp:120 gitwidget.cpp:265
+#: gitwidget.cpp:1096
+#, kde-format
+msgid "Commit"
+msgstr "Comet"
+
+#: gitcommitdialog.cpp:75
+#, kde-format
+msgid "Cancel"
+msgstr "Cancel·la"
+
+#: gitcommitdialog.cpp:77
+#, kde-format
+msgid "Write commit message..."
+msgstr "Escriviu el missatge de comissió..."
+
+#: gitcommitdialog.cpp:84
+#, kde-format
+msgid "Extended commit description..."
+msgstr "Descripció ampliada de la comissió..."
+
+#: gitcommitdialog.cpp:108
+#, kde-format
+msgid "Sign off"
+msgstr "Tanca la sessió"
+
+#: gitcommitdialog.cpp:112 gitcommitdialog.cpp:128
+#, kde-format
+msgid "Amend"
+msgstr "Esmena"
+
+#: gitcommitdialog.cpp:113 gitwidget.cpp:1049
+#, kde-format
+msgid "Amend Last Commit"
+msgstr "Esmena de la darrera comissió"
+
+#: gitcommitdialog.cpp:127
+#, kde-format
+msgid "Amending Commit"
+msgstr "Esmena la comissió"
+
+#: gitcommitdialog.cpp:210
+#, kde-format
+msgctxt "Number of characters"
+msgid "%1 / 52"
+msgstr "%1 / 52"
+
+#: gitcommitdialog.cpp:214
+#, kde-format
+msgctxt "Number of characters"
+msgid "<span style=\"color:%1;\">%2</span> / 52"
+msgstr "<span style=\"color:%1;\">%2</span> / 52"
+
+#: gitstatusmodel.cpp:97
+#, kde-format
+msgid "Staged"
+msgstr "Marcat"
+
+#: gitstatusmodel.cpp:99
+#, kde-format
+msgid "Untracked"
+msgstr "Sense seguiment"
+
+#: gitstatusmodel.cpp:101
+#, kde-format
+msgid "Conflict"
+msgstr "Conflicte"
+
+#: gitstatusmodel.cpp:103
+#, kde-format
+msgid "Modified"
+msgstr "Modificat"
+
+#: gitwidget.cpp:273
+#, kde-format
+msgid "Git Push"
+msgstr "Git push"
+
+#: gitwidget.cpp:286
+#, kde-format
+msgid "Git Pull"
+msgstr "Git pull"
+
+#: gitwidget.cpp:299
+#, kde-format
+msgid "Cancel Operation"
+msgstr "Cancel·la l'operació"
+
+#: gitwidget.cpp:307
+#, kde-format
+msgid " canceled."
+msgstr " s'ha cancel·lat."
+
+#: gitwidget.cpp:315
+#, kde-format
+msgid "Refresh git status"
+msgstr "Actualitza l'estat del «git»"
+
+#: gitwidget.cpp:337 kateprojectview.cpp:61
+#, kde-format
+msgid "Filter…"
+msgstr "Filtre…"
+
+#: gitwidget.cpp:428
+#, kde-format
+msgid "Failed to find .git directory for '%1', things may not work correctly"
+msgstr ""
+"Ha fallat en trobar el directori «.git» per a «%1», potser hi haurà quelcom "
+"que no funcioni correctament"
+
+#: gitwidget.cpp:648
+#, kde-format
+msgid " error: %1"
+msgstr " error: %1"
+
+#: gitwidget.cpp:654
+#, kde-format
+msgid "\"%1\" executed successfully: %2"
+msgstr "«%1» s'ha executat correctament: %2"
+
+#: gitwidget.cpp:674
+#, kde-format
+msgid "Failed to stage file. Error:"
+msgstr "Ha fallat en marcar el fitxer. Error:"
+
+#: gitwidget.cpp:687
+#, kde-format
+msgid "Failed to unstage file. Error:"
+msgstr "Ha fallat en desmarcar el fitxer. Error:"
+
+#: gitwidget.cpp:698
+#, kde-format
+msgid "Failed to discard changes. Error:"
+msgstr "Ha fallat en descartar els canvis. Error:"
+
+#: gitwidget.cpp:709
+#, kde-format
+msgid "Failed to remove. Error:"
+msgstr "Ha fallat en eliminar. Error:"
+
+#: gitwidget.cpp:724
+#, kde-format
+msgid "Failed to open file at HEAD: %1"
+msgstr "Ha fallat en obrir el fitxer a HEAD: %1"
+
+#: gitwidget.cpp:757
+#, kde-format
+msgid "Failed to get Diff of file: %1"
+msgstr "Ha fallat en obtenir el «diff» del fitxer: %1"
+
+#: gitwidget.cpp:826
+#, kde-format
+msgid "Failed to commit: %1"
+msgstr "Ha fallat en cometre: %1"
+
+#: gitwidget.cpp:830
+#, kde-format
+msgid "Changes committed successfully."
+msgstr "Els canvis s'han comès correctament."
+
+#: gitwidget.cpp:840
+#, kde-format
+msgid "Nothing to commit. Please stage your changes first."
+msgstr "No hi ha res a cometre. Primer, marqueu els vostres canvis."
+
+#: gitwidget.cpp:854
+#, kde-format
+msgid "Commit message cannot be empty."
+msgstr "El missatge de comissió no pot estar buit."
+
+#: gitwidget.cpp:985
+#, kde-format
+msgid "No diff for %1...%2"
+msgstr "No hi ha «diff» per a %1...%2"
+
+#: gitwidget.cpp:991
+#, kde-format
+msgid "Failed to compare %1...%2"
+msgstr "Ha fallat en comparar %1...%2"
+
+#: gitwidget.cpp:1006
+#, kde-format
+msgid "Failed to get numstat when diffing %1...%2"
+msgstr "Ha fallat en obtenir el número d'estat en diferenciar %1...%2"
+
+#: gitwidget.cpp:1041
+#, kde-format
+msgid "Refresh"
+msgstr "Actualitza"
+
+#: gitwidget.cpp:1058
+#, kde-format
+msgid "Checkout Branch"
+msgstr "Extreu la branca"
+
+#: gitwidget.cpp:1070
+#, kde-format
+msgid "Delete Branch"
+msgstr "Suprimeix la branca"
+
+#: gitwidget.cpp:1084
+#, kde-format
+msgid "Compare Branch with..."
+msgstr "Compara la branca amb..."
+
+#: gitwidget.cpp:1090
+#, kde-format
+msgid "Show Commit"
+msgstr "Mostra les comissions"
+
+#: gitwidget.cpp:1108
+#, kde-format
+msgid "Show Last Commit"
+msgstr "Mostra la darrera comissió"
+
+#: gitwidget.cpp:1126
+#, kde-format
+msgid "Open Commit..."
+msgstr "Obre una comissió..."
+
+#: gitwidget.cpp:1129 gitwidget.cpp:1163
+#, kde-format
+msgid "Stash"
+msgstr "Modificació temporal"
+
+#: gitwidget.cpp:1133
+#, kde-format
+msgid "Show history"
+msgstr "Mostra l'historial"
+
+#: gitwidget.cpp:1167
+#, kde-format
+msgid "Pop Last Stash"
+msgstr "Aplica («pop») la darrera modificació temporal"
+
+#: gitwidget.cpp:1171
+#, kde-format
+msgid "Pop Stash"
+msgstr "Aplica («Pop») una modificació temporal"
+
+#: gitwidget.cpp:1175
+#, kde-format
+msgid "Apply Last Stash"
+msgstr "Aplica la darrera modificació temporal"
+
+#: gitwidget.cpp:1177
+#, kde-format
+msgid "Stash (Keep Staged)"
+msgstr "Modificació temporal (mantén marcada)"
+
+#: gitwidget.cpp:1181
+#, kde-format
+msgid "Stash (Include Untracked)"
+msgstr "Modificació temporal (inclou les no seguides)"
+
+#: gitwidget.cpp:1185
+#, kde-format
+msgid "Apply Stash"
+msgstr "Aplica la modificació temporal"
+
+#: gitwidget.cpp:1186
+#, kde-format
+msgid "Drop Stash"
+msgstr "Llença la modificació temporal"
+
+#: gitwidget.cpp:1190
+#, kde-format
+msgid "Show Stash"
+msgstr "Mostra una modificació temporal («Stash»)"
+
+#: gitwidget.cpp:1194
+#, kde-format
+msgid "Show Stash Diff"
+msgstr "Mostra el «diff» d'una modificació temporal"
+
+#: gitwidget.cpp:1232
+#, kde-format
+msgid "Stage All"
+msgstr "Marca-ho tot"
+
+#: gitwidget.cpp:1234
+#, kde-format
+msgid "Remove All"
+msgstr "Elimina-ho tot"
+
+#: gitwidget.cpp:1234
+#, kde-format
+msgid "Discard All"
+msgstr "Descarta-ho tot"
+
+# skip-rule: t-sp_pu
+#: gitwidget.cpp:1237
+#, kde-format
+msgid "Open .gitignore"
+msgstr "Obre el .gitignore"
+
+#: gitwidget.cpp:1238 gitwidget.cpp:1287 gitwidget.cpp:1338
+#: kateprojectconfigpage.cpp:137 kateprojectconfigpage.cpp:149
+#, kde-format
+msgid "Show Diff"
+msgstr "Mostra el «diff»"
+
+#: gitwidget.cpp:1255
+#, kde-format
+msgid "Are you sure you want to discard all changes?"
+msgstr "Esteu segur de voler descartar tots els canvis?"
+
+#: gitwidget.cpp:1260
+#, kde-format
+msgid "Are you sure you want to remove these files?"
+msgstr "Esteu segur que voleu eliminar aquests fitxers?"
+
+#: gitwidget.cpp:1278
+#, kde-format
+msgid "Open File"
+msgstr "Obre un fitxer"
+
+#: gitwidget.cpp:1279
+#, kde-format
+msgid "Unstage File"
+msgstr "Desmarca el fitxer"
+
+#: gitwidget.cpp:1279
+#, kde-format
+msgid "Stage File"
+msgstr "Marca el fitxer"
+
+#: gitwidget.cpp:1280
+#, kde-format
+msgid "Remove"
+msgstr "Elimina"
+
+#: gitwidget.cpp:1280
+#, kde-format
+msgid "Discard"
+msgstr "Descarta"
+
+#: gitwidget.cpp:1288
+#, kde-format
+msgid "Show in External Git Diff Tool"
+msgstr "Mostra-ho en l'eina de «git diff» externa"
+
+#: gitwidget.cpp:1289
+#, kde-format
+msgid "Open at HEAD"
+msgstr "Obre a HEAD"
+
+#: gitwidget.cpp:1293
+#, kde-format
+msgid "Show History"
+msgstr "Mostra l'historial"
+
+#: gitwidget.cpp:1309
+#, kde-format
+msgid "Are you sure you want to discard the changes in this file?"
+msgstr "Esteu segur de voler descartar tots els canvis en aquest fitxer?"
+
+#: gitwidget.cpp:1320
+#, kde-format
+msgid "Are you sure you want to remove this file?"
+msgstr "Esteu segur que voleu eliminar aquest fitxer?"
+
+#: gitwidget.cpp:1337
+#, kde-format
+msgid "Unstage All"
+msgstr "Desmarca-ho tot"
+
+#: gitwidget.cpp:1404
+#, kde-format
+msgid "Unstage Selected Files"
+msgstr "Desmarca els fitxers seleccionats"
+
+#: gitwidget.cpp:1404
+#, kde-format
+msgid "Stage Selected Files"
+msgstr "Marca els fitxers seleccionats"
+
+#: gitwidget.cpp:1405
+#, kde-format
+msgid "Discard Selected Files"
+msgstr "Descarta els fitxers seleccionats"
+
+#: gitwidget.cpp:1409
+#, kde-format
+msgid "Remove Selected Files"
+msgstr "Elimina els fitxers seleccionats"
+
+#: gitwidget.cpp:1422
+#, kde-format
+msgid "Are you sure you want to discard the changes?"
+msgstr "Esteu segur de voler descartar els canvis?"
+
+#: gitwidget.cpp:1427
+#, kde-format
+msgid "Are you sure you want to remove these untracked changes?"
+msgstr "Esteu segur que voleu eliminar aquests canvis sense seguir?"
+
+#: kateproject.cpp:236
+#, kde-format
+msgid "(Modified)"
+msgstr "(Modificat)"
+
+#: kateproject.cpp:238
+#, kde-format
+msgid "(Staged)"
+msgstr "(Marcat)"
+
+#: kateproject.cpp:312
+#, kde-format
+msgid "Error"
+msgstr "Error"
+
+#: kateproject.cpp:317
+#, kde-format
+msgid "'%1' is not a valid file name."
+msgstr "«%1» no és un nom vàlid de fitxer."
+
+#: kateproject.cpp:328
+#, kde-format
+msgid "A file named '%1' already exists."
+msgstr "Ja existeix un fitxer anomenat «%1»."
+
+#: kateproject.cpp:350
+#, kde-format
+msgid "Failed to rename '%1' to '%2': %3"
+msgstr "Ha fallat en reanomenar «%1» a «%2»: %3"
+
+#: kateproject.cpp:459
+#, kde-format
+msgid "Malformed JSON file '%1': %2"
+msgstr "Fitxer JSON «%1» amb format incorrecte: %2"
+
+#: kateproject.cpp:527 kateprojectplugin.cpp:906 kateprojectpluginview.cpp:82
+#: kateprojectpluginview.cpp:238 kateprojectviewtree.cpp:384
+#: kateprojectviewtree.cpp:395 kateprojectviewtree.cpp:425
+#: kateprojectviewtree.cpp:432
+#, kde-format
+msgid "Project"
+msgstr "Projecte"
+
+#: kateproject.cpp:838
+#, kde-format
+msgid "<untracked>"
+msgstr "<sense seguiment>"
+
+#: kateprojectcompletion.cpp:46
+#, kde-format
+msgid "Project Completion"
+msgstr "Compleció del projecte"
+
+#: kateprojectconfigpage.cpp:31
+#, kde-format
+msgid "General"
+msgstr "General"
+
+#: kateprojectconfigpage.cpp:38
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Autoload Repositories && Build Trees"
+msgstr "Carrega automàticament els repositoris i construeix els arbres"
+
+#: kateprojectconfigpage.cpp:40
+#, kde-format
+msgid ""
+"Project plugin is able to autoload repository working copies and build trees "
+"when there is no .kateproject file defined yet."
+msgstr ""
+"El connector Projecte és capaç de carregar automàticament les còpies de "
+"treball i construir els arbres quan encara no hi ha cap fitxer «."
+"kateproject» definit."
+
+#: kateprojectconfigpage.cpp:43
+#, kde-format
+msgid "&Git"
+msgstr "&Git"
+
+#: kateprojectconfigpage.cpp:46
+#, kde-format
+msgid "&Subversion"
+msgstr "&Subversion"
+
+#: kateprojectconfigpage.cpp:48
+#, kde-format
+msgid "&Mercurial"
+msgstr "&Mercurial"
+
+#: kateprojectconfigpage.cpp:50
+#, kde-format
+msgid "&Fossil"
+msgstr "&Fossil"
+
+#: kateprojectconfigpage.cpp:52
+#, kde-format
+msgid "&CMake"
+msgstr "&CMake"
+
+#: kateprojectconfigpage.cpp:61
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Directory Listing"
+msgstr "Llistat de directors"
+
+#: kateprojectconfigpage.cpp:63
+#, kde-format
+msgid ""
+"When directory listing is enabled, autoloaded repository projects show all "
+"files instead of only VCS-tracked files."
+msgstr ""
+"Quan el llistat de directoris està activat, els projectes de repositori "
+"carregats automàticament mostren tots els fitxers en lloc de només els "
+"fitxers seguits per VCS."
+
+#: kateprojectconfigpage.cpp:66
+#, kde-format
+msgid "Include files untracked by repository"
+msgstr "Inclou els fitxers no seguits pel repositori"
+
+#: kateprojectconfigpage.cpp:68
+#, kde-format
+msgid ""
+"Show all files in the project directory including files not tracked by the "
+"version control system, such as those excluded via .gitignore."
+msgstr ""
+"Mostra tots els fitxers del directori del projecte, inclosos els fitxers no "
+"seguits pel sistema de control de versions, com els exclosos a través de «."
+"gitignore»."
+
+#: kateprojectconfigpage.cpp:72
+#, kde-format
+msgid "Show hidden files in non-VCS projects"
+msgstr "Mostra els fitxers ocults en projectes no VCS"
+
+#: kateprojectconfigpage.cpp:73
+#, kde-format
+msgid ""
+"Show hidden files (dotfiles) in the project file tree for projects not "
+"loaded using version control."
+msgstr ""
+"Mostra els fitxers ocults (comencen amb un punt) a l'arbre de fitxers del "
+"projecte per a projectes que no es carreguin utilitzant un control de "
+"versions."
+
+#: kateprojectconfigpage.cpp:82
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Session Behavior"
+msgstr "Comportament de la sessió"
+
+#: kateprojectconfigpage.cpp:83
+#, kde-format
+msgid "Session settings for projects"
+msgstr "Configuració de la sessió per als projectes"
+
+#: kateprojectconfigpage.cpp:84
+#, kde-format
+msgid "Restore Open Projects"
+msgstr "Restaura els projectes oberts"
+
+#: kateprojectconfigpage.cpp:91
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Project Index"
+msgstr "Índex del projecte"
+
+#: kateprojectconfigpage.cpp:92
+#, kde-format
+msgid "Project ctags index settings"
+msgstr "Paràmetres de l'índex de les «ctags» del projecte"
+
+#: kateprojectconfigpage.cpp:93 kateprojectinfoviewindex.cpp:208
+#, kde-format
+msgid "Enable indexing"
+msgstr "Activa la indexació"
+
+#: kateprojectconfigpage.cpp:96
+#, kde-format
+msgid "Directory for index files"
+msgstr "Directori per als fitxers d'índex"
+
+#: kateprojectconfigpage.cpp:100
+#, kde-format
+msgid ""
+"The system temporary directory is used if not specified, which may overflow "
+"for very large repositories"
+msgstr ""
+"S'usa el directori temporal del sistema si no s'especifica, que pot "
+"desbordar amb repositoris molt grans"
+
+#: kateprojectconfigpage.cpp:107
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Cross-Project Functionality"
+msgstr "Funcionalitat interprojectes"
+
+#: kateprojectconfigpage.cpp:108
+#, kde-format
+msgid ""
+"Project plugin is able to perform some operations across multiple projects"
+msgstr ""
+"Connector de projecte que pot portar a terme diverses operacions a múltiples "
+"projectes"
+
+#: kateprojectconfigpage.cpp:109
+#, kde-format
+msgid "Cross-Project Completion"
+msgstr "Compleció interprojectes"
+
+#: kateprojectconfigpage.cpp:111
+#, kde-format
+msgid "Cross-Project Goto Symbol"
+msgstr "Ves a símbols interprojectes"
+
+#: kateprojectconfigpage.cpp:118
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Window Title"
+msgstr "Títol de la finestra"
+
+#: kateprojectconfigpage.cpp:119
+#, kde-format
+msgid "Prefix window title with project name"
+msgstr "Prefixa el títol de la finestra amb el nom del projecte"
+
+#: kateprojectconfigpage.cpp:121
+#, kde-format
+msgid "Show the current project's name before the existing window title."
+msgstr ""
+"Mostra el nom del projecte actual abans del títol de la finestra existent."
+
+#: kateprojectconfigpage.cpp:131
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Git"
+msgstr "Git"
+
+#: kateprojectconfigpage.cpp:134
+#, kde-format
+msgid "Single click action in the git status view"
+msgstr "Acció d'un sol clic a la vista de «git status»"
+
+#: kateprojectconfigpage.cpp:136 kateprojectconfigpage.cpp:148
+#, kde-format
+msgid "No Action"
+msgstr "Cap acció"
+
+#: kateprojectconfigpage.cpp:138 kateprojectconfigpage.cpp:150
+#, kde-format
+msgid "Open file"
+msgstr "Obre un fitxer"
+
+#: kateprojectconfigpage.cpp:139 kateprojectconfigpage.cpp:151
+#, kde-format
+msgid "Stage / Unstage"
+msgstr "Marca / Desmarca"
+
+#: kateprojectconfigpage.cpp:146
+#, kde-format
+msgid "Double click action in the git status view"
+msgstr "Acció de doble clic a la vista de «git status»"
+
+#: kateprojectconfigpage.cpp:162
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Git Hosting"
+msgstr "Allotjament de Git"
+
+#: kateprojectconfigpage.cpp:200 kateprojectpluginview.cpp:76
+#, kde-format
+msgid "Projects"
+msgstr "Projectes"
+
+#: kateprojectconfigpage.cpp:205
+#, kde-format
+msgctxt "Groupbox title"
+msgid "Projects Properties"
+msgstr "Propietats del projecte"
+
+#: kateprojectinfoview.cpp:84
+#, kde-format
+msgctxt "@title:tab"
+msgid "Terminal"
+msgstr "Terminal"
+
+#: kateprojectinfoview.cpp:93
+#, kde-format
+msgctxt "@title:tab"
+msgid "Terminal (Project)"
+msgstr "Terminal (projecte)"
+
+#: kateprojectinfoview.cpp:102
+#, kde-format
+msgctxt "@title:tab"
+msgid "Terminal (Base)"
+msgstr "Terminal (base)"
+
+#: kateprojectinfoview.cpp:111
+#, kde-format
+msgctxt "@title:tab"
+msgid "Terminal (Build)"
+msgstr "Terminal (construcció)"
+
+#: kateprojectinfoview.cpp:118
+#, kde-format
+msgid "Code Index"
+msgstr "Índex del codi"
+
+#: kateprojectinfoview.cpp:123
+#, kde-format
+msgid "Code Analysis"
+msgstr "Anàlisi del codi"
+
+#: kateprojectinfoview.cpp:128
+#, kde-format
+msgid "Notes"
+msgstr "Notes"
+
+#: kateprojectinfoviewcodeanalysis.cpp:34
+#, kde-format
+msgid "Start Analysis..."
+msgstr "Inicia l'anàlisi..."
+
+#: kateprojectinfoviewcodeanalysis.cpp:42
+#, kde-format
+msgctxt "'%1' refers to project name, e.g,. Code Analysis - MyProject"
+msgid "Code Analysis - %1"
+msgstr "Anàlisi del codi - %1"
+
+#: kateprojectinfoviewcodeanalysis.cpp:96
+#, kde-format
+msgid ""
+"'%1' is not installed on your system, %2.<br/><br/>%3. The tool will be run "
+"on all project files which match this list of file extensions:<br/><b>%4</b>"
+msgstr ""
+"«%1» no està instal·lat en aquest sistema, %2.<br/><br/>%3. Aquesta eina "
+"s'executarà a tots els fitxers de projectes que coincideixin amb aquesta "
+"llista d'extensions de fitxer:<br/><b>%4</b>"
+
+#: kateprojectinfoviewcodeanalysis.cpp:106
+#, kde-format
+msgid ""
+"Using %1 installed at: %2.<br/><br/>%3. The tool will be run on all project "
+"files which match this list of file extensions:<br/><b>%4</b>"
+msgstr ""
+"S'utilitza %1 instal·lat en: %2.<br/><br/>%3. L'eina s'executarà a tots els "
+"fitxers de projectes que coincideixin amb aquesta llista d'extensions de "
+"fitxer:<br/><b>%4</b>"
+
+#: kateprojectinfoviewcodeanalysis.cpp:148
+#: kateprojectinfoviewcodeanalysis.cpp:208
+#: kateprojectinfoviewcodeanalysis.cpp:212
+#, kde-format
+msgid "CodeAnalysis"
+msgstr "Anàlisi del codi"
+
+#: kateprojectinfoviewcodeanalysis.cpp:203
+#, kde-format
+msgctxt ""
+"Message to the user that analysis finished. %1 is the name of the program "
+"that did the analysis, %2 is a number. e.g., [clang-tidy]Analysis on 5 files "
+"finished"
+msgid "[%1]Analysis on %2 file finished."
+msgid_plural "[%1]Analysis on %2 files finished."
+msgstr[0] "[%1]Ha finalitzat l'anàlisi de %2 fitxer."
+msgstr[1] "[%1]Ha finalitzat l'anàlisi de %2 fitxers."
+
+#: kateprojectinfoviewcodeanalysis.cpp:211
+#, kde-format
+msgid "Analysis failed with exit code %1, Error: %2"
+msgstr "L'anàlisi ha fallat el codi de sortida %1. Error: %2"
+
+#: kateprojectinfoviewindex.cpp:36
+#, kde-format
+msgid "Name"
+msgstr "Nom"
+
+#: kateprojectinfoviewindex.cpp:36
+#, kde-format
+msgid "Kind"
+msgstr "Classe"
+
+#: kateprojectinfoviewindex.cpp:36
+#, kde-format
+msgid "File"
+msgstr "Fitxer"
+
+#: kateprojectinfoviewindex.cpp:36
+#, kde-format
+msgid "Line"
+msgstr "Línia"
+
+#: kateprojectinfoviewindex.cpp:37
+#, kde-format
+msgid "Search"
+msgstr "Cerca"
+
+#: kateprojectinfoviewindex.cpp:197
+#, kde-format
+msgid "The index could not be created. Please install 'ctags'."
+msgstr "No s'ha pogut crear l'índex. Si us plau, instal·leu «ctags»."
+
+#: kateprojectinfoviewindex.cpp:207
+#, kde-format
+msgid "Indexing is not enabled"
+msgstr "La indexació no està activa"
+
+#: kateprojectplugin.cpp:312
+#, kde-format
+msgid "Confirm project closing: %1"
+msgstr "Confirma el tancament del projecte: %1"
+
+#: kateprojectplugin.cpp:313
+#, kde-format
+msgid "Do you want to close the project %1 and the related %2 open documents?"
+msgstr "Voleu tancar el projecte %1 i els %2 documents oberts relacionats?"
+
+#: kateprojectplugin.cpp:759
+#, kde-format
+msgid "Full path to current project excluding the file name."
+msgstr "Camí complet del projecte actual excloent el nom del fitxer."
+
+#: kateprojectplugin.cpp:776
+#, kde-format
+msgid ""
+"Full path to current project excluding the file name, with native path "
+"separator (backslash on Windows)."
+msgstr ""
+"Camí complet del projecte actual excloent el nom del fitxer, amb el "
+"separador de camí natiu (barra inversa al Windows)."
+
+#: kateprojectplugin.cpp:793
+#, kde-format
+msgid "File path relative to the project directory"
+msgstr "Camí relatiu de fitxers al directori del projecte"
+
+#: kateprojectpluginview.cpp:66
+#, kde-format
+msgid "Project Manager"
+msgstr "Gestor de projectes"
+
+#: kateprojectpluginview.cpp:87
+#, kde-format
+msgid "Current Project"
+msgstr "Projecte actual"
+
+#: kateprojectpluginview.cpp:89
+#, kde-format
+msgid "Open projects list"
+msgstr "Obre la llista de projectes"
+
+#: kateprojectpluginview.cpp:97
+#, kde-format
+msgid "Reload project"
+msgstr "Torna a carregar el projecte"
+
+#: kateprojectpluginview.cpp:100
+#, kde-format
+msgid "Close project"
+msgstr "Tanca el projecte"
+
+#: kateprojectpluginview.cpp:176
+#, kde-format
+msgid "Open &Folder..."
+msgstr "Obre una &carpeta..."
+
+# skip-rule: kct-todo
+#: kateprojectpluginview.cpp:182
+#, kde-format
+msgid "Project TODOs"
+msgstr "TODO del projecte"
+
+#: kateprojectpluginview.cpp:187
+#, kde-format
+msgid "Activate Previous Project"
+msgstr "Activa el projecte anterior"
+
+#: kateprojectpluginview.cpp:193
+#, kde-format
+msgid "Activate Next Project"
+msgstr "Activa el projecte següent"
+
+#: kateprojectpluginview.cpp:199
+#, kde-format
+msgid "Lookup"
+msgstr "Cerca"
+
+#: kateprojectpluginview.cpp:204
+#, kde-format
+msgid "Close Project"
+msgstr "Tanca el projecte"
+
+#: kateprojectpluginview.cpp:209
+#, kde-format
+msgid "Close All Projects"
+msgstr "Tanca tots els projectes"
+
+#: kateprojectpluginview.cpp:214
+#, kde-format
+msgid "Close Orphaned Projects"
+msgstr "Tanca els projectes orfes"
+
+#: kateprojectpluginview.cpp:219
+#, kde-format
+msgid "Reload Project"
+msgstr "Torna a carregar el projecte"
+
+#: kateprojectpluginview.cpp:224
+#, kde-format
+msgid "Reload All Projects"
+msgstr "Torna a carregar tots els projectes"
+
+#: kateprojectpluginview.cpp:235
+#, kde-format
+msgid "Checkout Git Branch"
+msgstr "Extreu la branca del Git"
+
+#: kateprojectpluginview.cpp:241 kateprojectpluginview.cpp:890
+#, kde-format
+msgid "Lookup: %1"
+msgstr "Cerca: %1"
+
+#: kateprojectpluginview.cpp:242 kateprojectpluginview.cpp:891
+#, kde-format
+msgid "Goto: %1"
+msgstr "Ves a: %1"
+
+#: kateprojectpluginview.cpp:244 kateprojecttreeviewcontextmenu.cpp:189
+#, kde-format
+msgid "Git Hosting"
+msgstr "Allotjament de Git"
+
+#: kateprojectpluginview.cpp:248 kateprojectpluginview.cpp:905
+#: kateprojectpluginview.cpp:935
+#, kde-format
+msgid "Open on Git Hosting Service"
+msgstr "Obre en el servei d'allotjament de Git"
+
+#: kateprojectpluginview.cpp:249 kateprojectpluginview.cpp:901
+#, kde-format
+msgid "Copy Git Hosting Link"
+msgstr "Copia l'enllaç de allotjament de Git"
+
+#: kateprojectpluginview.cpp:336
+#, kde-format
+msgid "Projects Index"
+msgstr "Índex dels projectes"
+
+#: kateprojectpluginview.cpp:900 kateprojecttreeviewcontextmenu.cpp:190
+#, kde-format
+msgid "Detecting Git hosting service…"
+msgstr "S'està detectant el servei d'allotjament de Git…"
+
+#: kateprojectpluginview.cpp:932 kateprojecttreeviewcontextmenu.cpp:203
+#, kde-format
+msgid "Open on %1"
+msgstr "Obre a %1"
+
+#: kateprojectpluginview.cpp:933 kateprojecttreeviewcontextmenu.cpp:206
+#, kde-format
+msgid "Copy %1 Link"
+msgstr "Copia l'enllaç a %1"
+
+#: kateprojectpluginview.cpp:998
+#, kde-format
+msgid "Choose a directory"
+msgstr "Seleccioneu un directori"
+
+#: kateprojecttreeviewcontextmenu.cpp:54
+#, kde-format
+msgid "Enter name:"
+msgstr "Introduïu un nom:"
+
+#: kateprojecttreeviewcontextmenu.cpp:119
+#, kde-format
+msgid "Copy Location"
+msgstr "Copia la ubicació"
+
+#: kateprojecttreeviewcontextmenu.cpp:126
+#, kde-format
+msgid "New File…"
+msgstr "Fitxer nou…"
+
+#: kateprojecttreeviewcontextmenu.cpp:127
+#, kde-format
+msgid "New Folder…"
+msgstr "Carpeta nova…"
+
+#: kateprojecttreeviewcontextmenu.cpp:134
+#, kde-format
+msgid "&Rename"
+msgstr "&Reanomena"
+
+#: kateprojecttreeviewcontextmenu.cpp:145
+#, kde-format
+msgid "Properties"
+msgstr "Propietats"
+
+#: kateprojecttreeviewcontextmenu.cpp:149
+#, kde-format
+msgid "Open With"
+msgstr "Obre amb"
+
+#: kateprojecttreeviewcontextmenu.cpp:157
+#, kde-format
+msgid "Open Internal Terminal Here"
+msgstr "Obre aquí un terminal intern"
+
+#: kateprojecttreeviewcontextmenu.cpp:169
+#, kde-format
+msgid "Open External Terminal Here"
+msgstr "Obre aquí un terminal extern"
+
+#: kateprojecttreeviewcontextmenu.cpp:175
+#, kde-format
+msgid "&Open Containing Folder"
+msgstr "&Obre la carpeta contenidora"
+
+#: kateprojecttreeviewcontextmenu.cpp:184
+#, kde-format
+msgid "Show Git History"
+msgstr "Mostra l'historial del Git"
+
+#: kateprojecttreeviewcontextmenu.cpp:280
+#, kde-format
+msgid "New File"
+msgstr "Fitxer nou"
+
+#: kateprojecttreeviewcontextmenu.cpp:285
+#, kde-format
+msgid "New Folder"
+msgstr "Carpeta nova"
+
+#: kateprojectviewtree.cpp:384
+#, kde-format
+msgid "The file already exists"
+msgstr "El fitxer ja existeix"
+
+#: kateprojectviewtree.cpp:395
+#, kde-format
+msgid "Failed to create file: %1, Error: %2"
+msgstr "Ha fallat en crear el fitxer: %1, Error: %2"
+
+#: kateprojectviewtree.cpp:425
+#, kde-format
+msgid "The directory already exists"
+msgstr "El directori ja existeix"
+
+#: kateprojectviewtree.cpp:432
+#, kde-format
+msgid "Failed to create dir: %1"
+msgstr "Ha fallat en crear el directori: %1"
+
+#: kateprojectworker.cpp:215
+#, kde-format
+msgid "Unable to find directory: %1"
+msgstr "No s'ha pogut trobar el directori: %1"
+
+#: kateprojectworker.cpp:318
+#, kde-format
+msgid "Invalid regex pattern in exclude_patterns %1"
+msgstr "Patró no vàlid de «regexp» a «exclude_patterns» %1"
+
+#: kateprojectworker.cpp:804
+#, kde-format
+msgid ""
+"Unable to load %1 based project because either %1 is not installed or it "
+"wasn't found in PATH environment variable. Please install %1 or "
+"alternatively disable the option 'Autoload Repositories && Build Trees' in "
+"project settings."
+msgstr ""
+"No s'ha pogut carregar %1 en funció del projecte perquè %1 no està "
+"instal·lat o no s'ha trobat en la variable d'entorn PATH. Instal·leu %1 o de "
+"manera alternativa desactiveu l'opció «Carrega automàticament els "
+"repositoris i construeix els arbres» a la configuració del projecte."
+
+#: project_commands.cpp:35
+#, kde-format
+msgid "Execute a command in the active project's terminal."
+msgstr "Executa una ordre al terminal del projecte actiu."
+
+#: project_commands.cpp:47
+#, kde-format
+msgid "No cmd provided"
+msgstr "No s'ha proporcionat cap ordre"
+
+#: project_commands.cpp:60
+#, kde-format
+msgid "Project Command"
+msgstr "Ordre del projecte"
+
+#: stashdialog.cpp:40
+#, kde-format
+msgid "Stash message (optional). Enter to confirm, Esc to leave."
+msgstr ""
+"Missatge de modificació temporal (opcional). Premeu «Retorn» per a "
+"confirmar, «Esc» per a sortir."
+
+#: stashdialog.cpp:48
+#, kde-format
+msgid "Type to filter, Enter to pop stash, Esc to leave."
+msgstr ""
+"Escriviu per a filtrar, premeu «Retorn» per a aplicar una modificació "
+"temporal, «Esc» per a sortir."
+
+#: stashdialog.cpp:142 stashdialog.cpp:204
+#, kde-format
+msgid "Failed to run git: %1"
+msgstr "Ha fallat en executar el «git»: %1"
+
+#: stashdialog.cpp:168
+#, kde-format
+msgid "Failed to stash changes %1"
+msgstr "Ha fallat en fer dels canvis %1 una modificació temporal"
+
+#: stashdialog.cpp:170
+#, kde-format
+msgid "Changes stashed successfully."
+msgstr "Els canvis s'han fet modificació temporal correctament."
+
+#: stashdialog.cpp:189
+#, kde-format
+msgid "Loading..."
+msgstr "S'està carregant..."
+
+#: stashdialog.cpp:198
+#, kde-format
+msgid "Failed to get stash list. Error: "
+msgstr "Ha fallat en obtenir la llista de modificacions temporals. Error: "
+
+#: stashdialog.cpp:224
+#, kde-format
+msgid "Failed to apply stash. Error: "
+msgstr "Ha fallat en aplicar les modificacions temporals. Error: "
+
+#: stashdialog.cpp:226
+#, kde-format
+msgid "Failed to drop stash. Error: "
+msgstr "Ha fallat en llençar les modificacions temporals. Error: "
+
+#: stashdialog.cpp:228
+#, kde-format
+msgid "Failed to pop stash. Error: "
+msgstr "Ha fallat en aplicar («pop») les modificacions temporals. Error: "
+
+#: stashdialog.cpp:232
+#, kde-format
+msgid "Stash applied successfully."
+msgstr "Les modificacions temporals s'han aplicat correctament."
+
+#: stashdialog.cpp:234
+#, kde-format
+msgid "Stash dropped successfully."
+msgstr "Les modificacions temporals s'han llençat correctament."
+
+#: stashdialog.cpp:236
+#, kde-format
+msgid "Stash popped successfully."
+msgstr "Les modificacions temporals s'han aplicat correctament."
+
+#: stashdialog.cpp:266
+#, kde-format
+msgid "Show stash failed. Error: "
+msgstr "Ha fallat en mostrar la modificació temporal. Error: "
+
+#: stashdialog.cpp:269
+#, kde-format
+msgid "Diff - stash"
+msgstr "Diff - modificació temporal"
+
+#: tools/clazy.h:25
+#, kde-format
+msgid "Clazy (Qt/C++)"
+msgstr "Clazy (Qt/C++)"
+
+#: tools/clazy.h:30
+#, kde-format
+msgid "Clazy is a static analysis tool for Qt/C++ code"
+msgstr "Clazy és una eina d'anàlisi estàtica per a codi en Qt/C++"
+
+#: tools/clazy.h:71
+#, kde-format
+msgid "Please install 'clazy'"
+msgstr "Instal·leu el «clazy»"
+
+#: tools/clazycurrent.h:24
+#, kde-format
+msgid "Clazy - Current File"
+msgstr "Clazy - Fitxer actual"
+
+#: tools/clazycurrent.h:29
+#, kde-format
+msgid "clang-tidy is a clang-based C++ “linter” tool"
+msgstr "«clang-tidy» és una eina «linter» de C++ basada en «clang»"
+
+#: tools/clippy.h:27
+#, kde-format
+msgid "Clippy (Rust)"
+msgstr "Clippy (Rust)"
+
+#: tools/clippy.h:32
+#, kde-format
+msgid "Clippy is a static analysis tool for Rust code"
+msgstr "Clippy és una eina d'anàlisi estàtica per a codi en Rust"
+
+#: tools/clippy.h:95
+#, kde-format
+msgid "Please install 'cargo'"
+msgstr "Instal·leu el «cargo»"
+
+#: tools/cppcheck.h:26
+#, kde-format
+msgid "Cppcheck (C++)"
+msgstr "Cppcheck (C++)"
+
+#: tools/cppcheck.h:31
+#, kde-format
+msgid "Cppcheck is a static analysis tool for C/C++ code"
+msgstr "Cppcheck és una eina d'anàlisi estàtica per a codi en C/C++"
+
+#: tools/cppcheck.h:64
+#, kde-format
+msgid "Please install 'cppcheck'"
+msgstr "Instal·leu el «cppcheck»"
+
+#: tools/eslint.h:23
+#, kde-format
+msgid "ESLint"
+msgstr "ESLint"
+
+#: tools/eslint.h:28
+#, kde-format
+msgid ""
+"ESLint is a static analysis tool & style guide enforcer for JavaScript/"
+"Typescript code"
+msgstr ""
+"ESLint és una eina d'anàlisi estàtica i aplicador de guia d'estil de codi en "
+"JavaScript/Typescript"
+
+#: tools/eslint.h:67
+#, kde-format
+msgid "Please install 'eslint'"
+msgstr "Instal·leu el «eslint»"
+
+#: tools/flake8.h:26
+#, kde-format
+msgid "Flake8 (Python)"
+msgstr "Flake8 (Python)"
+
+#: tools/flake8.h:31
+#, kde-format
+msgid "Flake8: Your Tool For Style Guide Enforcement for Python"
+msgstr "Flake8: l'eina d'aplicació de guia d'estil per al Python"
+
+#: tools/flake8.h:77
+#, kde-format
+msgid "Please install 'flake8'"
+msgstr "Instal·leu el «flake8»"
+
+#: tools/ruff.h:28
+#, kde-format
+msgid "Ruff (Python)"
+msgstr "Ruff (Python)"
+
+#: tools/ruff.h:33
+#, kde-format
+msgid "An extremely fast Python linter"
+msgstr "Un «linter» extremadament ràpid del Python"
+
+#: tools/ruff.h:64
+#, kde-format
+msgid ""
+"Ruff is not installed. Please use your package manager to install it. See "
+"https://docs.astral.sh/ruff/installation/"
+msgstr ""
+"Ruff no està instal·lat. Feu servir el gestor de paquets per instal·lar-lo. "
+"Vegeu https://docs.astral.sh/ruff/installation/"
+
+#: tools/shellcheck.h:24
+#, kde-format
+msgid "ShellCheck (sh/bash)"
+msgstr "ShellCheck (sh/bash)"
+
+#: tools/shellcheck.h:29
+#, kde-format
+msgid "ShellCheck is a static analysis and linting tool for sh/bash scripts"
+msgstr ""
+"ShellCheck és una eina d'anàlisi estàtica i «linting» per a scripts en sh/"
+"bash"
+
+#: tools/shellcheck.h:73
+#, kde-format
+msgid "Please install ShellCheck (see https://www.shellcheck.net)"
+msgstr "Instal·leu el ShellCheck (vegeu https://www.shellcheck.net)"
+
+#: tools/tidy.h:24
+#, kde-format
+msgid "Html Tidy"
+msgstr "Html Tidy"
+
+#: tools/tidy.h:29
+#, kde-format
+msgid "Runs html tidy on current file"
+msgstr "Executa l'«html tidy» en el fitxer actual"
+
+#: tools/tidy.h:64
+#, kde-format
+msgid ""
+"Html tidy is not installed. Please use your package manager to install it. "
+"See https://www.html-tidy.org/"
+msgstr ""
+"L'Html tidy no està instal·lat. Feu servir el gestor de paquets per "
+"instal·lar-lo. Vegeu https://www.html-tidy.org/"
+
+#. i18n: ectx: Menu (projects)
+#: ui.rc:9
+#, kde-format
+msgid "&Projects"
+msgstr "&Projectes"
+
+#. i18n: ectx: ToolBar (projectplugin)
+#: ui.rc:30
+#, kde-format
+msgid "Project Plugin"
+msgstr "Connector de projecte"
+
+#~ msgid "Failed to get the git status"
+#~ msgstr "Ha fallat en obtenir l'estat del «git»"
+
+#~ msgid "Show Stash Content"
+#~ msgstr "Mostra el contingut de la modificació temporal"
+
+#~ msgid "Delete File"
+#~ msgstr "Suprimeix el fitxer"
+
+#~ msgid "Do you want to delete the file '%1'?"
+#~ msgstr "Voleu suprimir el fitxer «%1»?"

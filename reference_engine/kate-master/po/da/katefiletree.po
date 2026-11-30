@@ -1,0 +1,489 @@
+# Copyright (C) YEAR This_file_is_part_of_KDE
+# This file is distributed under the same license as the PACKAGE package.
+#
+# Martin Schlander <mschlander@opensuse.org>, 2014, 2015, 2017.
+# SPDX-FileCopyrightText: 2026 Peter Noesgaard Andreasen <noesgaard@gmail.com>
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: https://bugs.kde.org\n"
+"POT-Creation-Date: 2026-10-11 00:55+0000\n"
+"PO-Revision-Date: 2026-09-30 14:33+0200\n"
+"Last-Translator: Peter Noesgaard Andreasen <noesgaard@gmail.com>\n"
+"Language-Team: Danish <kde-i18n-doc@kde.org>\n"
+"Language: da\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Lokalize 26.08.1\n"
+
+#: katefiletree.cpp:315
+#, kde-format
+msgid "Open..."
+msgstr "Åbn..."
+
+#: katefiletree.cpp:319
+#, kde-format
+msgid "Open File"
+msgstr "Åbn fil"
+
+#: katefiletree.cpp:326
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Reloa&d"
+msgstr "Genin&dlæs"
+
+#: katefiletree.cpp:328
+#, kde-format
+msgid "Reload selected document(s) from disk."
+msgstr "Genindlæs de valgte dokumenter fra disk."
+
+#: katefiletree.cpp:330
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Close"
+msgstr "Luk"
+
+#: katefiletree.cpp:332
+#, kde-format
+msgid "Close the current document."
+msgstr "Luk nuværende dokument."
+
+#: katefiletree.cpp:334
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Expand Recursively"
+msgstr "Fold ud rekursivt"
+
+#: katefiletree.cpp:336
+#, kde-format
+msgid "Expand the file list sub tree recursively."
+msgstr "Fold undertræet med fillisten ud rekursivt."
+
+#: katefiletree.cpp:338
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Collapse Recursively"
+msgstr "Fold sammen rekursivt"
+
+#: katefiletree.cpp:340
+#, kde-format
+msgid "Collapse the file list sub tree recursively."
+msgstr "Fold undertræet med fillisten sammen rekursivt."
+
+#: katefiletree.cpp:342
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Close Other"
+msgstr "Luk andre"
+
+#: katefiletree.cpp:344
+#, kde-format
+msgid "Close other documents in this folder."
+msgstr "Luk andre dokumenter i denne mappe."
+
+#: katefiletree.cpp:347
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Open Containing Folder"
+msgstr "Åbn indeholdende mappe"
+
+#: katefiletree.cpp:349
+#, kde-format
+msgid "Open the folder this file is located in."
+msgstr "Åbn mappen som indeholder denne fil."
+
+#: katefiletree.cpp:351
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Copy Location"
+msgstr "Kopiér placering"
+
+#: katefiletree.cpp:353
+#, kde-format
+msgid "Copy path and filename to the clipboard."
+msgstr "Kopiér filens sti og navn til udklipsholderen."
+
+#: katefiletree.cpp:355
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Rename..."
+msgstr "Omdøb..."
+
+#: katefiletree.cpp:357
+#, kde-format
+msgid "Rename the selected file."
+msgstr "Omdøb den valgte fil."
+
+#: katefiletree.cpp:360
+#, kde-format
+msgid "Print selected document."
+msgstr "Udskriv det valgte dokument."
+
+#: katefiletree.cpp:363
+#, kde-format
+msgid "Show print preview of current document"
+msgstr "Vis udskrift af det aktuelle dokument"
+
+#: katefiletree.cpp:365
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Delete"
+msgstr "Slet"
+
+#: katefiletree.cpp:367
+#, kde-format
+msgid "Close and delete selected file from storage."
+msgstr "Luk og slet markeret fil fra lagerenheden."
+
+#: katefiletree.cpp:375
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Tree Mode"
+msgstr "Trætilstand"
+
+#: katefiletree.cpp:376
+#, kde-format
+msgid "Set view style to Tree Mode"
+msgstr "Sæt visningstilstanden til trætilstand"
+
+#: katefiletree.cpp:382
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "List Mode"
+msgstr "Listetilstand"
+
+#: katefiletree.cpp:383
+#, kde-format
+msgid "Set view style to List Mode"
+msgstr "Sæt visningstilstanden til listetilstand"
+
+#: katefiletree.cpp:390
+#, kde-format
+msgctxt "@action:inmenu sorting option"
+msgid "Document Name"
+msgstr "Dokumentnavn"
+
+#: katefiletree.cpp:391
+#, kde-format
+msgid "Sort by Document Name"
+msgstr "Sortér efter dokumentnavn"
+
+#: katefiletree.cpp:396
+#, kde-format
+msgctxt "@action:inmenu sorting option"
+msgid "Document Path"
+msgstr "Dokumentets sti"
+
+#: katefiletree.cpp:396
+#, kde-format
+msgid "Sort by Document Path"
+msgstr "Sortér efter dokumentsti"
+
+#: katefiletree.cpp:400
+#, kde-format
+msgctxt "@action:inmenu sorting option"
+msgid "Opening Order"
+msgstr "Åbningsrækkefølge"
+
+#: katefiletree.cpp:401
+#, kde-format
+msgid "Sort by Opening Order"
+msgstr "Sortér efter åbningsrækkefølge"
+
+#: katefiletree.cpp:404 katefiletreeconfigpage.cpp:72
+#, kde-format
+msgid "Custom Sorting"
+msgstr "Brugerdefineret sortering"
+
+#: katefiletree.cpp:421
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Clear History"
+msgstr "Ryd historik"
+
+#: katefiletree.cpp:423
+#, kde-format
+msgid "Clear edit/view history."
+msgstr "Ryd redigér/vis historik."
+
+#: katefiletree.cpp:428
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Open With"
+msgstr "Åbn med"
+
+#: katefiletree.cpp:445
+#, kde-format
+msgid "Show Git History"
+msgstr "Vis Git-historik"
+
+#: katefiletree.cpp:457
+#, kde-format
+msgid "Unpin Document"
+msgstr "Frigør dokument"
+
+#: katefiletree.cpp:459
+#, kde-format
+msgid "Pin Document"
+msgstr "Fastgør dokument"
+
+#: katefiletree.cpp:507
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "View Mode"
+msgstr "Visningstilstand"
+
+#: katefiletree.cpp:511
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Sort By"
+msgstr "Sortér efter"
+
+#: katefiletreeconfigpage.cpp:43
+#, kde-format
+msgid "Background Shading"
+msgstr "Baggrundsindfarvning"
+
+#: katefiletreeconfigpage.cpp:50
+#, kde-format
+msgid "&Viewed documents' shade:"
+msgstr "&Viste dokumenters indfarvning:"
+
+#: katefiletreeconfigpage.cpp:56
+#, kde-format
+msgid "&Modified documents' shade:"
+msgstr "Æ&ndrede dokumenters indfarvning:"
+
+#: katefiletreeconfigpage.cpp:64
+#, kde-format
+msgid "&Sort by:"
+msgstr "&Sortér efter:"
+
+#: katefiletreeconfigpage.cpp:69
+#, kde-format
+msgid "Opening Order"
+msgstr "Åbningsrækkefølge"
+
+#: katefiletreeconfigpage.cpp:70
+#, kde-format
+msgid "Document Name"
+msgstr "Dokumentnavn"
+
+#: katefiletreeconfigpage.cpp:71
+#, kde-format
+msgid "Url"
+msgstr "URL"
+
+#: katefiletreeconfigpage.cpp:77
+#, kde-format
+msgid "&View Mode:"
+msgstr "&Visningstilstand:"
+
+#: katefiletreeconfigpage.cpp:82
+#, kde-format
+msgid "Tree View"
+msgstr "Trævisning"
+
+#: katefiletreeconfigpage.cpp:83
+#, kde-format
+msgid "List View"
+msgstr "Listevisning"
+
+#: katefiletreeconfigpage.cpp:88
+#, kde-format
+msgid "&Show Full Path"
+msgstr "&Vis fuld sti"
+
+#: katefiletreeconfigpage.cpp:93
+#, kde-format
+msgid "Show &Toolbar"
+msgstr "Vis &værktøjslinje"
+
+#: katefiletreeconfigpage.cpp:96
+#, kde-format
+msgid "Show Close Button On Hovering"
+msgstr "Vis lukkeknap når musen holdes over"
+
+#: katefiletreeconfigpage.cpp:99
+#, kde-format
+msgid "Middle Click To Close Documents"
+msgstr "Midterklik for at lukke dokumenterne"
+
+#: katefiletreeconfigpage.cpp:105
+#, kde-format
+msgid ""
+"When background shading is enabled, documents that have been viewed or "
+"edited within the current session will have a shaded background. The most "
+"recent documents have the strongest shade."
+msgstr ""
+"Når baggrundsindfarvning er aktiveret, vil dokumenter der er blevet vist "
+"eller redigeret i den nuværende session have en indfarvet baggrund. De "
+"nyligst anvendte dokumenter har den kraftigste nuance."
+
+#: katefiletreeconfigpage.cpp:108
+#, kde-format
+msgid "Set the color for shading viewed documents."
+msgstr "Vælg farve for baggrunds-indfarvning for viste dokumenter."
+
+#: katefiletreeconfigpage.cpp:110
+#, kde-format
+msgid ""
+"Set the color for modified documents. This color is blended into the color "
+"for viewed files. The most recently edited documents get most of this color."
+msgstr ""
+"Vælg farven for baggrunds-indfarvningen for ændrede dokumenter. Denne farve "
+"blandes med farven for viste filer. De dokumenter der er redigeret nyligst "
+"får den kraftigste nuance af denne farve."
+
+#: katefiletreeconfigpage.cpp:115
+#, kde-format
+msgid ""
+"When enabled, in tree mode, top level folders will show up with their full "
+"path rather than just the last folder name."
+msgstr ""
+"Når dette er aktiveret i trætilstand, vil mapper på øverste niveau vises med "
+"deres fulde sti, i stedet for at kun navnet på sidste mappe vises."
+
+#: katefiletreeconfigpage.cpp:118
+#, kde-format
+msgid ""
+"When enabled, a toolbar with actions like “Save” are displayed above the "
+"list of documents."
+msgstr ""
+"Ved aktivering vises en værktøjslinje med handlinger som »Gem« oven over "
+"listen med dokumenter."
+
+#: katefiletreeconfigpage.cpp:154 katefiletreeplugin.cpp:130
+#: katefiletreeplugin.cpp:137
+#, kde-format
+msgid "Documents"
+msgstr "Dokumenter"
+
+#: katefiletreeconfigpage.cpp:159
+#, kde-format
+msgid "Configure Documents"
+msgstr "Indstil dokumenter"
+
+#: katefiletreemodel.cpp:498
+#, kde-format
+msgctxt ""
+"Open here is a description, i.e. 'list of widgets that are open' not a verb"
+msgid "Open Widgets"
+msgstr "Åbn kontrolelementer"
+
+#: katefiletreemodel.cpp:649
+#, kde-format
+msgctxt "%1 is the full path"
+msgid ""
+"<p><b>%1</b></p><p>The document has been modified by another application.</p>"
+msgstr ""
+"<p><b>%1</b></p><p>Dokumentet er blevet ændret af et andet program.</p>"
+
+#: katefiletreeplugin.cpp:173
+#, kde-format
+msgid "Filter…"
+msgstr "Filter..."
+
+#: katefiletreeplugin.cpp:245
+#, kde-format
+msgid "Previous Document"
+msgstr "Forrige dokument"
+
+#: katefiletreeplugin.cpp:251
+#, kde-format
+msgid "Next Document"
+msgstr "Næste dokument"
+
+#: katefiletreeplugin.cpp:257
+#, kde-format
+msgid "&Show Active Document"
+msgstr "Vi&s aktive dokumenter"
+
+#: katefiletreeplugin.cpp:263
+#, kde-format
+msgid "Save"
+msgstr "Gem"
+
+#: katefiletreeplugin.cpp:264
+#, kde-format
+msgid "Save the current document"
+msgstr "Gem det aktive dokument"
+
+#: katefiletreeplugin.cpp:269
+#, kde-format
+msgid "Save As"
+msgstr "Gem som"
+
+#: katefiletreeplugin.cpp:270
+#, kde-format
+msgid "Save the current document under a new name"
+msgstr "Gem det aktive dokument med et nyt navn"
+
+#. i18n: ectx: Menu (go)
+#: ui.rc:7
+#, kde-format
+msgid "&Go"
+msgstr "&Gå"
+
+#~ msgid "Do you really want to delete file \"%1\" from storage?"
+#~ msgstr "Vil du virkelig slette filen \"%1\" fra lagerenheden?"
+
+#~ msgid "Delete file?"
+#~ msgstr "Slet fil?"
+
+#~ msgid "File \"%1\" could not be deleted."
+#~ msgstr "Filen \"%1\" kunne ikke slettes."
+
+#~ msgid "Rename file"
+#~ msgstr "Omdøb fil"
+
+#~ msgid "New file name"
+#~ msgstr "Nyt filnavn"
+
+#~ msgid "File \"%1\" could not be moved to \"%2\""
+#~ msgstr "Filen \"%1\" kunne ikke flyttes til \"%2\""
+
+#~ msgctxt "NAME OF TRANSLATORS"
+#~ msgid "Your names"
+#~ msgstr "Martin Schlander"
+
+#~ msgctxt "EMAIL OF TRANSLATORS"
+#~ msgid "Your emails"
+#~ msgstr "mschlander@opensuse.org"
+
+#, fuzzy
+#~| msgctxt "@action:inmenu"
+#~| msgid "Close Other"
+#~ msgid "Close Widget"
+#~ msgstr "Luk andre"
+
+#~ msgid "Kate File Tree"
+#~ msgstr "Kates filtræ"
+
+#, fuzzy
+#~| msgctxt "@action:inmenu"
+#~| msgid "Copy Filename"
+#~ msgctxt "@action:inmenu"
+#~ msgid "Copy File Path"
+#~ msgstr "Kopiér filnavn"
+
+#~ msgid "&View"
+#~ msgstr "&Vis"
+
+#~ msgid "Save Current Document"
+#~ msgstr "Gem det aktive dokument"
+
+#~ msgid "Save Current Document As"
+#~ msgstr "Gem det aktive dokument som"
+
+#~ msgid "Application '%1' not found."
+#~ msgstr "Programmet \"%1\" blev ikke fundet."
+
+#~ msgid "Application not found"
+#~ msgstr "Program ikke fundet"
+
+#~ msgctxt "@action:inmenu"
+#~ msgid "Delete Document"
+#~ msgstr "Slet dokument"

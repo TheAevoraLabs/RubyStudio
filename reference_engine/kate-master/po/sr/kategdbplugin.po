@@ -1,0 +1,766 @@
+# Translation of kategdbplugin.po into Serbian.
+# Chusslove Illich <caslav.ilic@gmx.net>, 2010, 2011, 2012, 2013, 2014.
+# Dalibor Djuric <daliborddjuric@gmail.com>, 2011.
+# Nemanja Hiršl <nemhirsl@gmail.com>, 2026.
+msgid ""
+msgstr ""
+"Project-Id-Version: kategdbplugin\n"
+"Report-Msgid-Bugs-To: https://bugs.kde.org\n"
+"POT-Creation-Date: 2026-11-26 01:09+0000\n"
+"PO-Revision-Date: 2026-11-16 09:41+0100\n"
+"Last-Translator: Nemanja Hiršl <nemhirsl@gmail.com>\n"
+"Language-Team: Serbian <kde-i18n-sr@kde.org>\n"
+"Language: sr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n"
+"%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Accelerator-Marker: &\n"
+"X-Text-Markup: kde4\n"
+"X-Environment: kde\n"
+
+#: backend.cpp:48 dapbackend.cpp:175
+#, kde-format
+msgid ""
+"A debugging session is on course. Please, use re-run or stop the current "
+"session."
+msgstr ""
+"Сесија исправљања је у току. Покрените је поново или зауставите текућу "
+"сесију."
+
+#: breakpointview.cpp:363
+#, kde-format
+msgid "Line Breakpoints"
+msgstr "Преломне тачке на редовима"
+
+#: breakpointview.cpp:365
+#, kde-format
+msgid "Function Breakpoints"
+msgstr "Преломне тачке на функцијама"
+
+#: breakpointview.cpp:367
+#, kde-format
+msgid "Exception Breakpoints"
+msgstr "Преломне тачке на изузецима"
+
+#: breakpointview.cpp:426
+#, kde-format
+msgid "verified"
+msgstr "потврђена"
+
+#: breakpointview.cpp:426 breakpointview.cpp:431
+#, kde-format
+msgid "pending"
+msgstr "на чекању"
+
+#: breakpointview.cpp:989
+#, kde-format
+msgid "Add Function Breakpoint…"
+msgstr "Додај преломну тачку на функцији…"
+
+#: breakpointview.cpp:993
+#, kde-format
+msgid "Clear All Function Breakpoints"
+msgstr "Очисти све преломне тачке на функцијама"
+
+#: breakpointview.cpp:1000
+#, kde-format
+msgid "Remove Breakpoint"
+msgstr "Уклони преломну тачку"
+
+#: breakpointview.cpp:1525
+#, kde-format
+msgid "Breakpoint"
+msgstr "Преломна тачка"
+
+#: breakpointview.cpp:1588
+#, kde-format
+msgid "line %1 already has a breakpoint"
+msgstr "ред %1 већ има преломну тачку"
+
+#: breakpointview.cpp:1596
+#, kde-format
+msgid "No breakpoints set"
+msgstr "Нема постављених преломних тачака"
+
+#: breakpointview.cpp:1655
+#, kde-format
+msgid "Add Function Breakpoint"
+msgstr "Додавање преломне тачке на функцији"
+
+#: breakpointview.cpp:1656
+#, kde-format
+msgid "Function name:"
+msgstr "Име функције:"
+
+#: configview.cpp:92
+#, kde-format
+msgid "Add new target"
+msgstr "Додај нови циљ"
+
+#: configview.cpp:96
+#, kde-format
+msgid "Copy target"
+msgstr "Копирај циљ"
+
+#: configview.cpp:100
+#, kde-format
+msgid "Delete target"
+msgstr "Обриши циљ"
+
+#: configview.cpp:104
+#, kde-format
+msgid "Reload launch.json targets"
+msgstr "Поново учитај циљеве из launch.json"
+
+# >> executable file
+#: configview.cpp:109
+#, kde-format
+msgid "Executable:"
+msgstr "Извршни:"
+
+#: configview.cpp:129
+#, kde-format
+msgid "Working Directory:"
+msgstr "Радна фасцикла:"
+
+#: configview.cpp:137
+#, kde-format
+msgid "Process Id:"
+msgstr "ИД процеса:"
+
+#: configview.cpp:142
+#, kde-format
+msgctxt "Program argument list"
+msgid "Arguments:"
+msgstr "Аргументи:"
+
+#: configview.cpp:145
+#, kde-format
+msgctxt "Checkbox to for keeping focus on the command line"
+msgid "Keep focus"
+msgstr "Држи фокус"
+
+#: configview.cpp:146
+#, kde-format
+msgid "Keep the focus on the command line"
+msgstr "Држи фокус на командној линији"
+
+#: configview.cpp:148
+#, kde-format
+msgid "Redirect IO"
+msgstr "Преусмери У/И"
+
+#: configview.cpp:149
+#, kde-format
+msgid "Redirect the debugged programs IO to a separate tab"
+msgstr "Преусмери У/И исправљаног програма у засебан језичак"
+
+#: configview.cpp:397
+#, kde-format
+msgctxt "Error message"
+msgid "No executable target set"
+msgstr "Није задат извршни циљ"
+
+#: configview.cpp:407
+#, kde-format
+msgctxt "Error message"
+msgid "Invalid process id"
+msgstr "Лош ИД процеса"
+
+#: configview.cpp:529 configview.cpp:542
+#, kde-format
+msgid "Target %1"
+msgstr "Циљ %1"
+
+# >> executable file
+#: configview.cpp:765
+#, kde-format
+msgid "Select Executable"
+msgstr "Избор извршног фајла"
+
+#: configview.cpp:778
+#, kde-format
+msgid "Select Working Directory"
+msgstr "Избор радне фасцикле"
+
+#: dap/client.cpp:208
+#, kde-format
+msgid "the incompatible server did not honor the specification"
+msgstr "несагласан сервер се није придржавао спецификације"
+
+#: dapbackend.cpp:187
+#, kde-format
+msgid "DAP backend '%1' failed"
+msgstr "ДАП позадина „%1“ није успела"
+
+#: dapbackend.cpp:238
+#, kde-format
+msgid "program terminated"
+msgstr "програм окончан"
+
+#: dapbackend.cpp:243
+#, kde-format
+msgid "Failed to terminate. Forcing shutdown..."
+msgstr "Не могу да окончам. Присилно гасим..."
+
+#: dapbackend.cpp:254
+#, kde-format
+msgid "requesting disconnection"
+msgstr "захтевам прекид везе"
+
+#: dapbackend.cpp:269
+#, kde-format
+msgid "requesting shutdown"
+msgstr "захтевам гашење"
+
+#: dapbackend.cpp:294
+#, kde-format
+msgid "DAP backend: %1"
+msgstr "ДАП позадина: %1"
+
+#: dapbackend.cpp:303
+#, kde-format
+msgid "stopped (%1)."
+msgstr "заустављено (%1)."
+
+#: dapbackend.cpp:311
+#, kde-format
+msgid "Active thread: %1 (all threads stopped)."
+msgstr "Активна нит: %1 (све нити заустављене)."
+
+#: dapbackend.cpp:313
+#, kde-format
+msgid "Active thread: %1."
+msgstr "Активна нит: %1."
+
+#: dapbackend.cpp:318
+#, kde-format
+msgid "Breakpoint(s) reached:"
+msgstr "Досегнуте преломне тачке:"
+
+#: dapbackend.cpp:344
+#, kde-format
+msgid "(continued) thread %1"
+msgstr "(настављена) нит %1"
+
+#: dapbackend.cpp:346
+#, kde-format
+msgid "all threads continued"
+msgstr "све нити настављене"
+
+#: dapbackend.cpp:353
+#, kde-format
+msgid "(running)"
+msgstr "(извршава се)"
+
+#: dapbackend.cpp:404
+#, kde-format
+msgid "*** connection with server closed ***"
+msgstr "*** веза са сервером затворена ***"
+
+#: dapbackend.cpp:411
+#, kde-format
+msgid "program exited with code %1"
+msgstr "програм је завршио са кодом %1"
+
+#: dapbackend.cpp:433
+#, kde-format
+msgid "*** waiting for user actions ***"
+msgstr "*** чекам радње корисника ***"
+
+#: dapbackend.cpp:438
+#, kde-format
+msgid "error on response: %1"
+msgstr "грешка у одговору: %1"
+
+#: dapbackend.cpp:454
+#, kde-format
+msgid "important"
+msgstr "важно"
+
+#: dapbackend.cpp:457
+#, kde-format
+msgid "telemetry"
+msgstr "телеметрија"
+
+#: dapbackend.cpp:476
+#, kde-format
+msgid "debugging process [%1] %2"
+msgstr "исправљам процес [%1] %2"
+
+#: dapbackend.cpp:478
+#, kde-format
+msgid "debugging process %1"
+msgstr "исправљам процес %1"
+
+#: dapbackend.cpp:481
+#, kde-format
+msgid "Start method: %1"
+msgstr "Начин покретања: %1"
+
+# >> @item:inlistbox
+#: dapbackend.cpp:496
+#, kde-format
+msgid "thread %1"
+msgstr "нит %1"
+
+#: dapbackend.cpp:577
+#, kde-format
+msgid "breakpoint set"
+msgstr "преломна тачка постављена"
+
+#: dapbackend.cpp:611
+#, kde-format
+msgid "(%1) breakpoint"
+msgstr "(%1) преломна тачка"
+
+#: dapbackend.cpp:629
+#, kde-format
+msgid "<not evaluated>"
+msgstr "<није израчунато>"
+
+#: dapbackend.cpp:651
+#, kde-format
+msgid "server capabilities"
+msgstr "могућности сервера"
+
+#: dapbackend.cpp:653
+#, kde-format
+msgid "supported"
+msgstr "подржано"
+
+#: dapbackend.cpp:653
+#, kde-format
+msgid "unsupported"
+msgstr "неподржано"
+
+#: dapbackend.cpp:656
+#, kde-format
+msgid "conditional breakpoints"
+msgstr "условне преломне тачке"
+
+#: dapbackend.cpp:657
+#, kde-format
+msgid "function breakpoints"
+msgstr "преломне тачке на функцијама"
+
+#: dapbackend.cpp:658
+#, kde-format
+msgid "hit conditional breakpoints"
+msgstr "преломне тачке са условом броја погодака"
+
+#: dapbackend.cpp:659
+#, kde-format
+msgid "log points"
+msgstr "тачке бележења"
+
+#: dapbackend.cpp:659
+#, kde-format
+msgid "modules request"
+msgstr "захтев за модулима"
+
+#: dapbackend.cpp:660
+#, kde-format
+msgid "goto targets request"
+msgstr "захтев за циљевима скока"
+
+#: dapbackend.cpp:661
+#, kde-format
+msgid "terminate request"
+msgstr "захтев за окончање"
+
+#: dapbackend.cpp:662
+#, kde-format
+msgid "terminate debuggee"
+msgstr "окончавање исправљаног програма"
+
+#: dapbackend.cpp:665
+#, kde-format
+msgid "exception breakpoint filters"
+msgstr "филтери преломних тачака на изузецима"
+
+#: dapbackend.cpp:812
+#, kde-format
+msgid "syntax error: expression not found"
+msgstr "синтаксна грешка: израз није нађен"
+
+#: dapbackend.cpp:831 dapbackend.cpp:867 dapbackend.cpp:907 dapbackend.cpp:942
+#: dapbackend.cpp:979 dapbackend.cpp:1016 dapbackend.cpp:1053
+#: dapbackend.cpp:1144 dapbackend.cpp:1198
+#, kde-format
+msgid "syntax error: %1"
+msgstr "синтаксна грешка: %1"
+
+#: dapbackend.cpp:839 dapbackend.cpp:875 dapbackend.cpp:1151
+#: dapbackend.cpp:1206
+#, kde-format
+msgid "invalid line: %1"
+msgstr "лош ред: %1"
+
+#: dapbackend.cpp:847 dapbackend.cpp:852 dapbackend.cpp:883 dapbackend.cpp:888
+#: dapbackend.cpp:1176 dapbackend.cpp:1181 dapbackend.cpp:1214
+#: dapbackend.cpp:1219
+#, kde-format
+msgid "file not specified: %1"
+msgstr "фајл није задат: %1"
+
+#: dapbackend.cpp:919 dapbackend.cpp:954 dapbackend.cpp:991 dapbackend.cpp:1028
+#: dapbackend.cpp:1065
+#, kde-format
+msgid "invalid thread id: %1"
+msgstr "лош ИД нити: %1"
+
+#: dapbackend.cpp:925 dapbackend.cpp:960 dapbackend.cpp:997 dapbackend.cpp:1034
+#: dapbackend.cpp:1071
+#, kde-format
+msgid "thread id not specified: %1"
+msgstr "ИД нити није задат: %1"
+
+#: dapbackend.cpp:1082
+#, kde-format
+msgid "Available commands:"
+msgstr "Доступне наредбе:"
+
+#: dapbackend.cpp:1161
+#, kde-format
+msgid "conditional breakpoints are not supported by the server"
+msgstr "сервер не подржава условне преломне тачке"
+
+#: dapbackend.cpp:1169
+#, kde-format
+msgid "hit conditional breakpoints are not supported by the server"
+msgstr "сервер не подржава преломне тачке са условом броја погодака"
+
+#: dapbackend.cpp:1231
+#, kde-format
+msgid "Current thread: "
+msgstr "Текућа нит: "
+
+#: dapbackend.cpp:1236 dapbackend.cpp:1243 dapbackend.cpp:1264
+#, kde-format
+msgid "none"
+msgstr "нема"
+
+#: dapbackend.cpp:1239
+#, kde-format
+msgid "Current frame: "
+msgstr "Текући оквир: "
+
+#: dapbackend.cpp:1246
+#, kde-format
+msgid "Session state: "
+msgstr "Стање сесије: "
+
+#: dapbackend.cpp:1249
+#, kde-format
+msgid "initializing"
+msgstr "припрема се"
+
+#: dapbackend.cpp:1252
+#, kde-format
+msgid "running"
+msgstr "извршава се"
+
+#: dapbackend.cpp:1255
+#, kde-format
+msgid "stopped"
+msgstr "заустављена"
+
+#: dapbackend.cpp:1258
+#, kde-format
+msgid "terminated"
+msgstr "окончана"
+
+#: dapbackend.cpp:1261
+#, kde-format
+msgid "disconnected"
+msgstr "без везе"
+
+#: dapbackend.cpp:1319
+#, kde-format
+msgid "command not found"
+msgstr "наредба није нађена"
+
+#: dapbackend.cpp:1354
+#, kde-format
+msgid "missing thread id"
+msgstr "недостаје ИД нити"
+
+#: dapbackend.cpp:1507
+#, kde-format
+msgid "Current frame [%3]: %1:%2 (%4)"
+msgstr "Текући оквир [%3]: %1:%2 (%4)"
+
+# >> @title:menu
+#: debugconfigpage.cpp:57 debugconfigpage.cpp:62
+#, kde-format
+msgid "Debugger"
+msgstr "Исправљач"
+
+#: launch_json_reader.cpp:41
+#, kde-format
+msgctxt "%1 refers to filepath"
+msgid "Failed to parse .vscode/launch.json at %1. "
+msgstr "Не могу да рашчланим .vscodelaunch.json/ у %1. "
+
+#: launch_json_reader.cpp:52
+#, kde-format
+msgctxt "at line no:column no"
+msgid " at %1:%2"
+msgstr " на %1:%2"
+
+#: localsview.cpp:40
+#, kde-format
+msgid "type"
+msgstr "тип"
+
+#: localsview.cpp:49
+#, kde-format
+msgid "indexed items"
+msgstr "индексиране ставке"
+
+#: localsview.cpp:52
+#, kde-format
+msgid "named items"
+msgstr "именоване ставке"
+
+#: localsview.cpp:68 localsview.cpp:69
+#, kde-format
+msgid "Loading..."
+msgstr "Учитавам..."
+
+# >> @title:column
+#: localsview.cpp:118
+#, kde-format
+msgid "Symbol"
+msgstr "симбол"
+
+#: localsview.cpp:119
+#, kde-format
+msgid "Type"
+msgstr "тип"
+
+# >> @title:column
+#: localsview.cpp:120
+#, kde-format
+msgid "Value"
+msgstr "вредност"
+
+# >> @title:column
+#: localsview.cpp:326
+#, kde-format
+msgid "Copy Symbol"
+msgstr "Копирај симбол"
+
+#: localsview.cpp:341
+#, kde-format
+msgid "Copy Value"
+msgstr "Копирај вредност"
+
+#: plugin_kategdb.cpp:112
+#, kde-format
+msgid "Kate Debug"
+msgstr "Кејтин исправљач"
+
+#: plugin_kategdb.cpp:116
+#, kde-format
+msgid "Debug View"
+msgstr "Исправљачки приказ"
+
+# >> @title:menu
+#: plugin_kategdb.cpp:116 plugin_kategdb.cpp:347
+#, kde-format
+msgid "Debug"
+msgstr "Исправљање"
+
+#: plugin_kategdb.cpp:119 plugin_kategdb.cpp:122
+#, kde-format
+msgid "Locals and Stack"
+msgstr "Локалне и стек"
+
+#: plugin_kategdb.cpp:128
+#, kde-format
+msgid "Breakpoints"
+msgstr "Преломне тачке"
+
+#: plugin_kategdb.cpp:215
+#, kde-kuit-format
+msgctxt "@info"
+msgid "<title>Could not open file:</title><nl/>%1"
+msgstr "<title>Не могу да отворим фајл:</title><nl/>%1"
+
+#: plugin_kategdb.cpp:229
+#, kde-format
+msgid "Targets"
+msgstr "Циљеви"
+
+#: plugin_kategdb.cpp:234
+#, kde-format
+msgid "Start Debugging"
+msgstr "Покрени исправљање"
+
+#: plugin_kategdb.cpp:244
+#, kde-format
+msgid "Kill / Stop Debugging"
+msgstr "Укини/заустави исправљање"
+
+#: plugin_kategdb.cpp:251
+#, kde-format
+msgid "Continue"
+msgstr "Настави"
+
+#: plugin_kategdb.cpp:257
+#, kde-format
+msgid "Toggle Breakpoint / Break"
+msgstr "Преломна тачка или прелом"
+
+#: plugin_kategdb.cpp:264
+#, kde-format
+msgid "Clear All Breakpoints"
+msgstr "Очисти све преломне тачке"
+
+#: plugin_kategdb.cpp:269
+#, kde-format
+msgid "Step In"
+msgstr "Укорачи"
+
+#: plugin_kategdb.cpp:276
+#, kde-format
+msgid "Step Over"
+msgstr "Прекорачи"
+
+#: plugin_kategdb.cpp:283
+#, kde-format
+msgid "Step Out"
+msgstr "Искорачи"
+
+#: plugin_kategdb.cpp:290 plugin_kategdb.cpp:354
+#, kde-format
+msgid "Run To Cursor"
+msgstr "Изврши до курсора"
+
+#: plugin_kategdb.cpp:297
+#, kde-format
+msgid "Restart Debugging"
+msgstr "Поново покрени исправљање"
+
+#: plugin_kategdb.cpp:304
+#, kde-format
+msgid "Clear Output"
+msgstr "Очисти излаз"
+
+#: plugin_kategdb.cpp:312
+#, kde-format
+msgid "Hot Reload"
+msgstr "Вруће поново учитај"
+
+#: plugin_kategdb.cpp:319
+#, kde-format
+msgid "Hot Restart"
+msgstr "Вруће поново покрени"
+
+#: plugin_kategdb.cpp:328
+#, kde-format
+msgid "Enable Hot Reload on Save"
+msgstr "Укључи вруће поновно учитавање при уписивању"
+
+#: plugin_kategdb.cpp:337 plugin_kategdb.cpp:356
+#, kde-format
+msgctxt "Move Program Counter (next execution)"
+msgid "Move PC"
+msgstr "Помери ⁠ПЦ"
+
+#: plugin_kategdb.cpp:342
+#, kde-format
+msgid "Print Value"
+msgstr "Испиши вредност"
+
+#: plugin_kategdb.cpp:407
+#, kde-format
+msgid "Error: %1"
+msgstr "Грешка: %1"
+
+#: plugin_kategdb.cpp:438
+#, kde-format
+msgid "Insert breakpoint"
+msgstr "Уметни преломну тачку"
+
+#: plugin_kategdb.cpp:444
+#, kde-format
+msgid "Toggle breakpoint"
+msgstr "Укључи/искључи преломну тачку"
+
+#: plugin_kategdb.cpp:559
+#, kde-format
+msgid "Execution point"
+msgstr "Извршна тачка"
+
+#: plugin_kategdb.cpp:668
+#, kde-format
+msgctxt "Tab label"
+msgid "Debug Output"
+msgstr "Исправљачки излаз"
+
+#: plugin_kategdb.cpp:669
+#, kde-format
+msgctxt "Tab label"
+msgid "Settings"
+msgstr "Поставке"
+
+#: plugin_kategdb.cpp:704
+#, kde-format
+msgid "IO"
+msgstr "У/И"
+
+#: stackframe_model.cpp:95
+#, kde-format
+msgctxt "Column label (frame number)"
+msgid "Nr"
+msgstr "бр."
+
+#: stackframe_model.cpp:97
+#, kde-format
+msgctxt "Column label"
+msgid "Function"
+msgstr "функција"
+
+#: stackframe_model.cpp:99
+#, kde-format
+msgctxt "Column label"
+msgid "Location"
+msgstr "локација"
+
+# >> @item:inlistbox
+#: stackview.cpp:96 stackview.cpp:128
+#, kde-format
+msgid "Thread %1"
+msgstr "нит %1"
+
+#: stackview.cpp:167
+#, kde-format
+msgid "Copy Stack Trace"
+msgstr "Копирај траг стека"
+
+#: stackview.cpp:186
+#, kde-format
+msgid "Open Location"
+msgstr "Отвори локацију"
+
+#: stackview.cpp:193
+#, kde-format
+msgid "Copy Location"
+msgstr "Копирај локацију"
+
+#. i18n: ectx: Menu (debug)
+#: ui.rc:6
+#, kde-format
+msgid "&Debug"
+msgstr "&Исправљање"
+
+#. i18n: ectx: ToolBar (gdbplugin)
+#: ui.rc:33
+#, kde-format
+msgid "Debug Plugin"
+msgstr "Прикључак за исправљање"

@@ -1,0 +1,380 @@
+# Translation of katesnippetsplugin.po into Serbian.
+# Chusslove Illich <caslav.ilic@gmx.net>, 2012, 2014, 2015, 2016, 2017.
+# Nemanja Hiršl <nemhirsl@gmail.com>, 2026.
+msgid ""
+msgstr ""
+"Project-Id-Version: katesnippetsplugin\n"
+"Report-Msgid-Bugs-To: https://bugs.kde.org\n"
+"POT-Creation-Date: 2026-07-04 00:47+0000\n"
+"PO-Revision-Date: 2026-11-16 09:41+0100\n"
+"Last-Translator: Nemanja Hiršl <nemhirsl@gmail.com>\n"
+"Language-Team: Serbian <kde-i18n-sr@kde.org>\n"
+"Language: sr@ijekavianlatin\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n"
+"%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Accelerator-Marker: &\n"
+"X-Text-Markup: kde4\n"
+"X-Environment: kde\n"
+
+#, kde-format
+msgctxt "NAME OF TRANSLATORS"
+msgid "Your names"
+msgstr "Časlav Ilić,Nemanja Hiršl"
+
+#, kde-format
+msgctxt "EMAIL OF TRANSLATORS"
+msgid "Your emails"
+msgstr "caslav.ilic@gmx.net,nemhirsl@gmail.com"
+
+# >> @title:window
+#: editrepository.cpp:80 editrepository.cpp:125
+#, kde-format
+msgid "Edit Snippet Repository %1"
+msgstr "Uređivanje riznice isječaka %1"
+
+# >> @title:window
+#: editrepository.cpp:82
+#, kde-format
+msgid "Create New Snippet Repository"
+msgstr "Stvaranje nove riznice isječaka"
+
+#: editrepository.cpp:141
+#, kde-format
+msgid "<i>leave empty for general purpose snippets</i>"
+msgstr "<i>ostavite prazno za isječke opšte namjene</i>"
+
+#. i18n: ectx: property (text), widget (QLabel, repoNameLabel)
+#. i18n: ectx: property (text), widget (QLabel, snippetName)
+#: editrepository.ui:29 editsnippet.ui:37
+#, kde-format
+msgid "Name:"
+msgstr "Ime:"
+
+#. i18n: ectx: property (text), widget (QLabel, repoNamespaceLabel)
+#: editrepository.ui:36
+#, kde-format
+msgid "Namespace:"
+msgstr "Imenski prostor:"
+
+#. i18n: ectx: property (text), widget (QLabel, repoLicenseLabel)
+#: editrepository.ui:43
+#, kde-format
+msgid "&License:"
+msgstr "&Licenca:"
+
+#. i18n: ectx: property (text), widget (QLabel, repoAuthorsLabel)
+#: editrepository.ui:56
+#, kde-format
+msgid "&Authors:"
+msgstr "&Autori:"
+
+#. i18n: ectx: property (text), widget (QLabel, repoFileTypesLabel)
+#: editrepository.ui:69
+#, kde-format
+msgid "&File types:"
+msgstr "&Tipovi fajlova:"
+
+#. i18n: ectx: property (placeholderText), widget (QLineEdit, repoNameEdit)
+#: editrepository.ui:96
+#, kde-format
+msgid "A short name for the repository"
+msgstr "Kratko ime za riznicu"
+
+#. i18n: ectx: property (placeholderText), widget (QLineEdit, repoNamespaceEdit)
+#: editrepository.ui:103
+#, kde-format
+msgid "Prefix to show in code completion"
+msgstr "Prefiks u prikazu dopune koda"
+
+#: editsnippet.cpp:73
+#, kde-format
+msgid ""
+"Text to insert into the document (see the <a href=\"help:/kate/kate-"
+"application-plugin-snippets.html#snippet-input-template\">handbook</a> for "
+"special fields)."
+msgstr ""
+"Tekst za umetanje u dokument (posebna polja vidite u <a href=\"help:/kate/"
+"kate-application-plugin-snippets.html#snippet-input-template\">priručniku</"
+"a>)."
+
+#: editsnippet.cpp:79
+#, kde-format
+msgid ""
+"JavaScript code to evaluate (see the <a href=\"help:/kate/kate-application-"
+"plugin-snippets.html#snippet-input-script\">handbook</a> for details)."
+msgstr ""
+"JavaScript kod za izračunavanje (detalje vidite u <a href=\"help:/kate/kate-"
+"application-plugin-snippets.html#snippet-input-script\">priručniku</a>)."
+
+#: editsnippet.cpp:86
+#, kde-format
+msgid "Text template"
+msgstr "tekstualni šablon"
+
+#: editsnippet.cpp:87
+#, kde-format
+msgid "Script"
+msgstr "skripta"
+
+#: editsnippet.cpp:99
+#, kde-format
+msgid ""
+"JavaScript functions shared between all snippets in this repository (see the "
+"<a href=\"help:/kate/kate-application-plugin-snippets.html#snippet-input-"
+"library\">handbook</a>)."
+msgstr ""
+"JavaScript funkcije zajedničke svim isječcima u ovoj riznici (vidite <a href="
+"\"help:/kate/kate-application-plugin-snippets.html#snippet-input-library"
+"\">priručnik</a>)."
+
+#: editsnippet.cpp:103
+#, kde-format
+msgid ""
+"Optional description to show in tooltips. You may use basic HTML formatting."
+msgstr ""
+"Neobavezan opis za prikaz u oblačićima. Možete koristiti osnovno HTML "
+"formatiranje."
+
+# >> @title:window
+# rewrite-msgid: /in /in repository/
+#: editsnippet.cpp:125 editsnippet.cpp:218
+#, kde-format
+msgid "Edit Snippet %1 in %2"
+msgstr "Uređivanje isječka %1 iz riznice %2"
+
+# >> @title:window
+#: editsnippet.cpp:138
+#, kde-format
+msgid "Create New Snippet in Repository %1"
+msgstr "Stvaranje novog isječka u riznici %1"
+
+#: editsnippet.cpp:188
+#, kde-format
+msgid "Snippet names with spaces may not work well in completions"
+msgstr "Imena isječaka sa razmacima možda neće dobro raditi u dopuni"
+
+#: editsnippet.cpp:230
+#, kde-format
+msgid ""
+"The snippet contains unsaved changes. Do you want to discard all changes?"
+msgstr "Isječak sadrži nesačuvane izmjene. Želite li da odbacite sve izmjene?"
+
+#: editsnippet.cpp:231
+#, kde-format
+msgid "Warning - Unsaved Changes"
+msgstr "Upozorenje — nesačuvane izmjene"
+
+#: editsnippet.cpp:233
+#, kde-format
+msgid "Continue editing"
+msgstr "Nastavi uređivanje"
+
+#. i18n: ectx: property (placeholderText), widget (QLineEdit, snippetNameEdit)
+#: editsnippet.ui:44
+#, kde-format
+msgid "Name to be shown in the completion list (required)"
+msgstr "Ime koje se vidi u spisku dopuna (obavezno)"
+
+#. i18n: ectx: property (text), widget (QLabel, modeComboBoxLabel)
+#: editsnippet.ui:55
+#, kde-format
+msgid "Snippet Mode:"
+msgstr "Režim isječka:"
+
+#. i18n: ectx: property (text), widget (QLabel, snippetShortcutLabel)
+#: editsnippet.ui:78
+#, kde-format
+msgid "Keyboard shortcut:"
+msgstr "Prečica sa tastature:"
+
+#. i18n: ectx: attribute (title), widget (QWidget, snippetTab)
+#: editsnippet.ui:100
+#, kde-format
+msgid "&Snippet"
+msgstr "&Isječak"
+
+#. i18n: ectx: attribute (title), widget (QWidget, scriptTab)
+#: editsnippet.ui:117
+#, kde-format
+msgid "S&cript Library"
+msgstr "Biblioteka &skripti"
+
+#. i18n: ectx: attribute (title), widget (QWidget, descriptionTab)
+#: editsnippet.ui:131
+#, kde-format
+msgid "Description"
+msgstr "Opis"
+
+#. i18n: ectx: property (text), widget (QPushButton, dotest_button)
+#: editsnippet.ui:151
+#, kde-format
+msgid "Test this snippet"
+msgstr "Isprobaj ovaj isječak"
+
+#: katesnippetglobal.cpp:101
+#, kde-format
+msgctxt "Autogenerated repository name for a programming language"
+msgid "%1 snippets"
+msgstr "%1‑isječci"
+
+#: katesnippets.cpp:42 katesnippets.cpp:50 snippetcompletionmodel.cpp:43
+#: snippetview.cpp:76 snippetview.cpp:202
+#, kde-format
+msgid "Snippets"
+msgstr "Isječci"
+
+#: katesnippets.cpp:61
+#, kde-format
+msgid "Create Snippet"
+msgstr "Napravi isječak"
+
+#: snippet.cpp:22
+#, kde-format
+msgid "<empty snippet>"
+msgstr "(prazan isječak)"
+
+#: snippet.cpp:91
+#, kde-format
+msgid "insert snippet %1"
+msgstr "umetni isječak %1"
+
+#: snippet.cpp:108
+#, kde-format
+msgid ""
+"Kate needs to be compiled against KTExtEditor version 6.15.0 or higher, to "
+"use this type of snippet."
+msgstr ""
+"Kate mora biti kompilovana prema biblioteci KTextEditor izdanja 6.15.0 ili "
+"novijeg da bi koristila ovu vrstu isječaka."
+
+#: snippetrepository.cpp:45
+#, kde-format
+msgid "<empty repository>"
+msgstr "(prazna riznica)"
+
+#: snippetrepository.cpp:232
+#, kde-format
+msgid ""
+"You have edited a snippet repository file not located in your personal "
+"directory; as such, a copy of the original file has been created within your "
+"personal data directory."
+msgstr ""
+"Uredili ste fajl riznice isječaka izvan svoje korisničke fascikle. Zato je "
+"kopija izvornog fajla napravljena u vašoj fascikli korisničkih podataka."
+
+#: snippetrepository.cpp:238
+#, kde-format
+msgid "Output file '%1' could not be opened for writing"
+msgstr "Izlazni fajl ‘%1’ ne može da se otvori za pisanje."
+
+#: snippetrepository.cpp:273
+#, kde-format
+msgid "Cannot open snippet repository %1."
+msgstr "Ne mogu da otvorim riznicu isječaka %1."
+
+#: snippetrepository.cpp:280
+#, kde-format
+msgid ""
+"<qt>The error <b>%4</b><br /> has been detected in the file %1 at %2/%3</qt>"
+msgstr ""
+"<qt>Otkrivena je greška <b>%4</b><br />u fajlu <tt>%1</tt> kod %2:%3</qt>"
+
+#: snippetrepository.cpp:291
+#, kde-format
+msgid "Invalid XML snippet file: %1"
+msgstr "Loš XML fajl isječaka: %1"
+
+#: snippetrepository.cpp:360
+#, kde-format
+msgid ""
+"Repository is disabled, the contained snippets will not be shown during code-"
+"completion."
+msgstr ""
+"Riznica je isključena, sadržani isječci neće biti nuđeni tokom dopune koda."
+
+#: snippetrepository.cpp:363
+#, kde-format
+msgid "Applies to all filetypes"
+msgstr "Važi za sve tipove fajlova"
+
+#: snippetrepository.cpp:365
+#, kde-format
+msgid "Applies to the following filetypes: %1"
+msgstr "Važi za sljedeće tipove fajlova: %1"
+
+#: snippetview.cpp:93
+#, kde-format
+msgid "Add Repository"
+msgstr "Dodaj riznicu"
+
+#: snippetview.cpp:96
+#, kde-format
+msgid "Edit Repository"
+msgstr "Uredi riznicu"
+
+#: snippetview.cpp:99
+#, kde-format
+msgid "Remove Repository"
+msgstr "Ukloni riznicu"
+
+#: snippetview.cpp:109
+#, kde-format
+msgid "Add Snippet"
+msgstr "Dodaj isječak"
+
+#: snippetview.cpp:112
+#, kde-format
+msgid "Edit Snippet"
+msgstr "Uredi isječak"
+
+#: snippetview.cpp:115
+#, kde-format
+msgid "Remove Snippet"
+msgstr "Ukloni isječak"
+
+#: snippetview.cpp:121
+#, kde-format
+msgid "Get New Snippets"
+msgstr "Dobavi nove isječke"
+
+#: snippetview.cpp:210
+#, kde-format
+msgid "Snippet: %1"
+msgstr "Isječak: %1"
+
+#: snippetview.cpp:218
+#, kde-format
+msgid "Repository: %1"
+msgstr "Riznica: %1"
+
+#: snippetview.cpp:283
+#, kde-format
+msgid "Do you really want to delete the snippet \"%1\"?"
+msgstr "Želite li zaista da obrišete isječak „%1“?"
+
+#: snippetview.cpp:327
+#, kde-format
+msgid ""
+"Do you really want to delete the repository \"%1\" with all its snippets?"
+msgstr "Želite li zaista da obrišete riznicu „%1“ sa svim njenim isječcima?"
+
+#. i18n: ectx: property (toolTip), widget (KLineEdit, filterText)
+#: snippetview.ui:35
+#, kde-format
+msgid "Define filter here"
+msgstr "Ovdje definišete filter."
+
+#. i18n: ectx: property (placeholderText), widget (KLineEdit, filterText)
+#: snippetview.ui:38
+#, kde-format
+msgid "Filter..."
+msgstr "Filter..."
+
+#. i18n: ectx: Menu (tools)
+#: ui.rc:6
+#, kde-format
+msgid "&Tools"
+msgstr "&Alatke"
