@@ -87,6 +87,8 @@ Item {
 
     property var savedCameraState: null
     property bool viewportLoading: true
+    property string loadingMessage: qsTr("Opening scene…")
+    property bool exitAfterSave: false
     property string lastLoadedPath: ""
     readonly property bool inAnyMeshEdit: (typeof viewportItem !== "undefined" && viewportItem)
                                           ? (viewportItem.meshEditActive || viewportItem.waterEditActive)
@@ -94,14 +96,13 @@ Item {
 
     Timer {
         id: loadingDismissTimer
-        interval: 320
+        interval: 0
         onTriggered: root.viewportLoading = false
     }
 
     function startLoading(status) {
         root.viewportLoading = true
-        if (status) loadingOverlay.statusText = status
-        loadingDismissTimer.restart()
+        if (status) root.loadingMessage = status
     }
 
     function requestExit() {
@@ -141,7 +142,15 @@ Item {
         root.openScriptRequested(root.scenePath)
     }
 
+    readonly property bool viewportSurfaceReady: Qt.platform.os !== "android" || width > height
+    onViewportSurfaceReadyChanged: {
+        if (viewportSurfaceReady)
+            loadCurrentPath()
+    }
+
     function loadCurrentPath() {
+        if (!viewportSurfaceReady)
+            return
         if (scenePath.length > 0 && scenePath !== lastLoadedPath) {
             lastLoadedPath = scenePath
             root.startLoading(qsTr("Loading 3D Geometry..."))
@@ -166,7 +175,7 @@ Item {
         root.viewportLoading = true
         if (typeof screenOrientation !== "undefined" && screenOrientation)
             screenOrientation.lockLandscape()
-        if (typeof androidContext !== "undefined" && androidContext)
+        else if (typeof androidContext !== "undefined" && androidContext)
             androidContext.lockLandscape()
         loadCurrentPath()
     }
@@ -183,7 +192,7 @@ Item {
     StackView.onActivated: {
         if (typeof screenOrientation !== "undefined" && screenOrientation)
             screenOrientation.lockLandscape()
-        if (typeof androidContext !== "undefined" && androidContext)
+        else if (typeof androidContext !== "undefined" && androidContext)
             androidContext.lockLandscape()
         loadCurrentPath()
     }
@@ -210,10 +219,13 @@ Item {
     RubyQuickViewport {
         id: viewportItem
         anchors.fill: parent
+        visible: root.viewportSurfaceReady
         holdToSelect: (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.holdToSelect : false
 
-        onSceneLoaded: loadingDismissTimer.restart()
-        onModelLoaded: loadingDismissTimer.restart()
+        onSceneLoaded: root.viewportLoading = false
+        onModelLoaded: root.viewportLoading = false
+        onIsSceneLoadingChanged: if (!isSceneLoading) root.viewportLoading = false
+        onObjectPlaced: (name) => root.showToast(qsTr("Placed %1").arg(name), false)
 
         // ── Touch selection (desktop single-click parity) ───────────────────
         // Selection and framing are resolved in C++ straight from the raw touch
@@ -261,9 +273,18 @@ Item {
             }
         }
 
-        onSceneSaved: (path) => root.showToast(qsTr("Saved %1").arg(root.sceneName), false)
+        onSceneSaved: (path) => {
+            if (root.exitAfterSave) {
+                root.exitAfterSave = false
+                unsavedExitDialog.close()
+                root.doExit()
+            } else {
+                root.showToast(qsTr("Saved %1").arg(root.sceneName), false)
+            }
+        }
         onSimulationStateChanged: updateExclusionTimer.restart()
         onLastErrorChanged: {
+            root.exitAfterSave = false
             if (viewportItem.lastError.length > 0)
                 root.showToast(viewportItem.lastError, true)
         }
@@ -395,7 +416,7 @@ Item {
                     Repeater {
                         model: [
                             { id: "boulder", label: qsTr("Boulder") },
-                            { id: "boulderx", label: qsTr("Zenith") },
+                            { id: "boulderx", label: qsTr("Caver") },
                             { id: "zypher",  label: qsTr("Zypher") }
                         ]
                         Rectangle {
@@ -416,8 +437,12 @@ Item {
                                 color: root.genMode === modelData.id
                                        ? Theme.accentInk : Theme.textSecondary
                             }
+                            ToolTip.visible: generatorButton.containsMouse && modelData.id === "boulderx"
+                            ToolTip.text: qsTr("Zenith · Native Caver terrain")
                             MouseArea {
+                                id: generatorButton
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 onClicked: root.setGenerator(modelData.id)
                             }
                         }
@@ -1057,8 +1082,8 @@ Item {
     }
 
     function refreshZypherTuning() {
-        if (typeof viewportItem.getZypherLook !== "function") return
-        var s = viewportItem.getZypherLook()
+        if (typeof rubySettings === "undefined" || !rubySettings) return
+        var s = rubySettings.getZypherLook()
         if (!s) return
         root.zypFreq = s.frequency
         root.zypDepth = s.depth
@@ -1121,7 +1146,8 @@ Item {
                 var nv = Math.max(0.5, Math.min(30.0, root.zypFreq + delta))
                 if (Math.abs(nv - root.zypFreq) < 1e-6) return
                 root.zypFreq = nv
-                viewportItem.setZypherLook("", "", nv, -1, -1)
+                rubySettings.setZypherLook("", "", nv, -1, -1)
+                viewportItem.refreshMeshEditPreview()
             }
         }
 
@@ -1135,7 +1161,8 @@ Item {
                 var nv = Math.max(0.0, Math.min(120.0, root.zypDepth + delta))
                 if (Math.abs(nv - root.zypDepth) < 1e-6) return
                 root.zypDepth = nv
-                viewportItem.setZypherLook("", "", -1, nv, -1)
+                rubySettings.setZypherLook("", "", -1, nv, -1)
+                viewportItem.refreshMeshEditPreview()
             }
         }
 
@@ -1149,7 +1176,8 @@ Item {
                 var nv = Math.max(0.0, Math.min(120.0, root.zypMinColl + delta))
                 if (Math.abs(nv - root.zypMinColl) < 1e-6) return
                 root.zypMinColl = nv
-                viewportItem.setZypherLook("", "", -1, -1, nv)
+                rubySettings.setZypherLook("", "", -1, -1, nv)
+                viewportItem.refreshMeshEditPreview()
             }
         }
     }
@@ -1939,7 +1967,7 @@ Item {
         // Active axis accent color
         readonly property color activeAxisColor: {
             if (!hasSelectedObject) return Theme.accentInk
-            if (isPlanarMesh) return Theme.colorMesh
+            if (isPlanarMesh) return Theme.colorScene
             if (activeRotAxis === 0) return "#E4675F" // Pitch X (Red)
             if (activeRotAxis === 1) return "#4ED08A" // Yaw Y (Green)
             return "#64C3FF"                          // Roll Z (Blue)
@@ -2107,8 +2135,8 @@ Item {
                 width: parent.width
                 height: Theme.dp(20)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.colorMesh, 0.15)
-                border.color: Theme.alpha(Theme.colorMesh, 0.40)
+                color: Theme.alpha(Theme.colorScene, 0.15)
+                border.color: Theme.alpha(Theme.colorScene, 0.40)
                 border.width: 1
 
                 Row {
@@ -2118,13 +2146,13 @@ Item {
                         width: Theme.dp(6)
                         height: Theme.dp(6)
                         radius: width * 0.5
-                        color: Theme.colorMesh
+                        color: Theme.colorScene
                     }
                     Text {
                         text: qsTr("Roll · Z (Planar)")
                         font.pixelSize: Theme.dp(9)
                         font.weight: Font.DemiBold
-                        color: Theme.colorMesh
+                        color: Theme.colorScene
                     }
                 }
             }
@@ -2701,8 +2729,23 @@ Item {
             allowModeToggle: false
             showModeHint: false
 
-            onPanRequested: (vx, vy) => viewportItem.panCamera(vx, vy)
-            onDollyRequested: (fwd, strafe) => viewportItem.dollyCamera(fwd, strafe)
+            function updateMovement() {
+                if (!viewportItem.isPlaying)
+                    return
+                viewportItem.setGameControl(1, pressed && vecX < -0.2)
+                viewportItem.setGameControl(2, pressed && vecX > 0.2)
+            }
+
+            onVecXChanged: updateMovement()
+            onPressedChanged: updateMovement()
+            onPanRequested: (vx, vy) => {
+                if (!viewportItem.isSimulating)
+                    viewportItem.panCamera(vx, vy)
+            }
+            onDollyRequested: (fwd, strafe) => {
+                if (!viewportItem.isSimulating)
+                    viewportItem.dollyCamera(fwd, strafe)
+            }
         }
 
         // Center Floating Gizmo Mode & Simulation Pill (Small, icons only)
@@ -2849,8 +2892,19 @@ Item {
             allowModeToggle: false
             showModeHint: false
 
+            visible: !viewportItem.isSimulating
             onPanRequested: (vx, vy) => viewportItem.panCamera(vx, vy)
             onDollyRequested: (fwd, strafe) => viewportItem.dollyCamera(fwd, strafe)
+        }
+
+        Button {
+            anchors.fill: flyPad
+            visible: viewportItem.isSimulating
+            enabled: viewportItem.isPlaying
+            text: qsTr("Jump")
+            onPressed: viewportItem.setGameControl(3, true)
+            onReleased: viewportItem.setGameControl(3, false)
+            onCanceled: viewportItem.setGameControl(3, false)
         }
     }
 
@@ -2912,6 +2966,7 @@ Item {
         Behavior on x { NumberAnimation { duration: Theme.durSlow; easing.type: Easing.OutCubic } }
 
         onMaximizeRequested: (value) => root.inspectorMaximized = value
+        onAddObjectRequested: placeObjectDialog.openDialog()
 
         onOpenWaterStudioRequested: {
             root.inspectorOpen = false
@@ -2942,11 +2997,33 @@ Item {
         z: 40
         onIsOpenChanged: updateExclusionTimer.restart()
 
-        Column {
+        Flickable {
             anchors.fill: parent
             anchors.leftMargin: Theme.dp(Theme.paddingScreen)
             anchors.rightMargin: Theme.dp(Theme.paddingScreen)
-            spacing: Theme.dp(Theme.spacingSm)
+            contentWidth: width
+            contentHeight: viewportActions.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: ScrollBar {}
+
+            Column {
+                id: viewportActions
+                width: parent.width
+                spacing: Theme.dp(Theme.spacingSm)
+
+            MenuRow {
+                width: parent.width
+                visible: !root.isModel && typeof rubyFileModel !== "undefined" && rubyFileModel && rubyFileModel.playInGameAvailable
+                iconName: "play"
+                text: qsTr("Play Scene in Game")
+                onClicked: {
+                    viewportMenu.close()
+                    if (typeof rubyFileModel !== "undefined" && rubyFileModel) {
+                        rubyFileModel.startSceneInGame(root.scenePath)
+                    }
+                }
+            }
 
             FieldLabel { text: qsTr("Camera") }
 
@@ -3064,28 +3141,6 @@ Item {
 
             MenuRow {
                 width: parent.width
-                visible: !root.isModel && typeof rubyFileModel !== "undefined" && rubyFileModel && rubyFileModel.playInGameAvailable
-                iconName: "play"
-                text: qsTr("Play Scene in Game")
-                onClicked: {
-                    viewportMenu.close()
-                    if (viewportItem.meshEditActive) {
-                        viewportItem.applyMeshEdit()
-                    }
-                    if (viewportItem.waterEditActive) {
-                        viewportItem.applyWaterMeshEdit()
-                    }
-                    if (viewportItem.dirty) {
-                        viewportItem.saveScene()
-                    }
-                    if (typeof rubyFileModel !== "undefined" && rubyFileModel) {
-                        rubyFileModel.startSceneInGame(root.scenePath)
-                    }
-                }
-            }
-
-            MenuRow {
-                width: parent.width
                 visible: !root.isModel
                 iconName: "braces"
                 text: qsTr("Extract Embedded Lua Script")
@@ -3130,6 +3185,7 @@ Item {
                     font.pixelSize: Theme.dp(Theme.fontSm)
                     color: Theme.accentInk
                 }
+            }
             }
         }
     }
@@ -3369,9 +3425,7 @@ Item {
                     text: qsTr("Save & Exit")
                     highlighted: true
                     onClicked: {
-                        viewportItem.saveScene()
-                        unsavedExitDialog.close()
-                        root.doExit()
+                        root.exitAfterSave = viewportItem.saveScene()
                     }
                 }
             }
@@ -3382,14 +3436,6 @@ Item {
     PlaceObjectDialog {
         id: placeObjectDialog
         viewportItem: viewportItem
-        onObjectImported: (name, type) => {
-            if (typeof screenOrientation !== "undefined" && screenOrientation)
-                screenOrientation.vibrateTouch(25)
-            if (viewportItem.selectedObject >= 0) {
-                viewportItem.focusObject(viewportItem.selectedObject)
-            }
-            root.showToast(qsTr("Placed %1 (%2)").arg(name).arg(type), false)
-        }
     }
 
     // ── Smooth loading screen for transitions & initial render ─────────────
@@ -3399,7 +3445,9 @@ Item {
         z: 95
         loading: root.viewportLoading || viewportItem.isSceneLoading
         sceneName: root.sceneName
-        statusText: viewportItem.isSceneLoading && viewportItem.loadingStatus.length > 0 ? viewportItem.loadingStatus : qsTr("Preparing 3D Viewport...")
+        statusText: !root.viewportSurfaceReady ? qsTr("Switching to landscape…")
+            : viewportItem.isSceneLoading && viewportItem.loadingStatus.length > 0
+                ? viewportItem.loadingStatus : root.loadingMessage
     }
 
     // ── Landscape gate — non-blocking so scenes always open freely ───────

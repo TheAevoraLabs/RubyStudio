@@ -424,6 +424,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         ${caver_lua}
     )
 
+    option(RUBY_ANDROID_VULKAN "Enable the shared Caver Vulkan renderer for Ruby Touch" ON)
+
     set(CAVER_ANDROID_FLAGS
         -O2
         -fstack-protector-strong
@@ -517,11 +519,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         "${caver_pvr}/OGLES/PVRTTextureAPI.cpp"
     )
 
+    if(NOT RUBY_ANDROID_VULKAN)
+        list(APPEND caver_pvr_sources "${caver_thirdparty}/etc1/etc1.cpp")
+    endif()
     add_library(caver_vendor_objs OBJECT
         ${caver_lua_sources}
         ${caver_protobuf_sources}
         ${caver_pvr_sources}
-        "${caver_thirdparty}/etc1/etc1.cpp"
     )
     set_target_properties(caver_vendor_objs PROPERTIES
         AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
@@ -554,6 +558,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         $<TARGET_OBJECTS:caver_vendor_objs>
         $<TARGET_OBJECTS:caver_asm_objs>
     )
+
+    if(RUBY_ANDROID_VULKAN)
+        include("${recaver_source}/android/cmake/CaverAndroidVulkan.cmake")
+        caver_add_android_vulkan(caver_android_objs ruby "${recaver_source}")
+        target_compile_definitions(ruby PRIVATE CAVER_VULKAN=1 CAVER_VULKAN_MOBILE=1)
+        target_include_directories(ruby PRIVATE "${caver_thirdparty}/vulkan-headers/include")
+    endif()
 
     set_property(TARGET ruby PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android")
 

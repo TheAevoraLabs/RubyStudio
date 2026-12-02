@@ -228,7 +228,7 @@ check_staged_deps() {
                 # Android platform/NDK libraries provided by the OS, never bundled.
                 libc.so|libm.so|libdl.so|liblog.so|libz.so|libandroid.so|\
                 libEGL.so|libGLESv1_CM.so|libGLESv2.so|libGLESv3.so|\
-                libOpenSLES.so|libmediandk.so|libjnigraphics.so)
+                libOpenSLES.so|libmediandk.so|libjnigraphics.so|libvulkan.so)
                     continue ;;
             esac
             echo "  [!] ${base} requires missing ${dep}" >&2
@@ -385,12 +385,7 @@ for ABI in "${ABIS[@]}"; do
     fi
     cp "${LIBRUBY_SO}" "${PACKAGE_DIR}/lib/${ABI}/libruby_${ABI}.so"
 
-    # 1b. In-Engine Swordigo Runner and prebuilt native libraries
-    LIBRUBY_RUNNER_SO="$(find "${BUILD_ROOT}/${ABI}" -name "libruby_runner.so" | head -n 1)"
-    if [ -n "${LIBRUBY_RUNNER_SO}" ] && [ -f "${LIBRUBY_RUNNER_SO}" ]; then
-        cp "${LIBRUBY_RUNNER_SO}" "${PACKAGE_DIR}/lib/${ABI}/libruby_runner.so"
-        echo "[✓] Copied libruby_runner.so for ${ABI}"
-    fi
+    # 1b. Bundled ReCaver runtime and native libraries.
     if [ -d "${ANDROID_SRC_DIR}/libs/${ABI}" ]; then
         for extra_so in "${ANDROID_SRC_DIR}/libs/${ABI}"/*.so; do
             [ -f "${extra_so}" ] || continue

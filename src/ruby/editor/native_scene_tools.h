@@ -16,6 +16,7 @@ QByteArray serializedObject(const QByteArray& scene, int index);
 QByteArray editObjectIdentity(const QByteArray& scene, int index, const QString* newName,
                               const bool* hidden);
 QList<QByteArray> serializedComponents(const QByteArray& object);
+QByteArray makePrimitive(const QString& kind, const QString& name);
 QByteArray appendObject(const QByteArray& scene, const QByteArray& singleObjectScene,
                         const QString& name, float x, float y, float z);
 QByteArray serializedObjectLibrary(const QByteArray& scene);

@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QThread>
+#include <memory>
 #include <algorithm>
 #include <cmath>
 
@@ -178,44 +179,80 @@ bool RubyToolsBridge::generateGroundMesh(const QString& rbmPath) {
 }
 
 bool RubyToolsBridge::batchConvertTextures(const QString& folderPath, const QString& targetFormat) {
-    QDir dir(folderPath);
-    if (!dir.exists()) {
-        m_lastStatus = QStringLiteral("Directory not found: ") + folderPath;
+    if (m_batchRunning)
+        return false;
+    const bool toPng = targetFormat.compare(QStringLiteral("png"), Qt::CaseInsensitive) == 0;
+    if (!toPng && targetFormat.compare(QStringLiteral("pvr"), Qt::CaseInsensitive) != 0)
+        return false;
+
+    const QString folder = folderPath.trimmed();
+    const QDir dir(folder);
+    if (folder.isEmpty() || !dir.exists()) {
+        m_lastStatus = tr("Choose an existing texture folder.");
         emit statusChanged();
         return false;
     }
 
-    QString fmt = targetFormat.toLower();
-    int count = 0;
-
-    if (fmt == QStringLiteral("png")) {
-        // Convert all .pvr to .png
-        QFileInfoList list = dir.entryInfoList({QStringLiteral("*.pvr"), QStringLiteral("*.tex")}, QDir::Files);
+    struct BatchResult {
+        int converted = 0;
+        int failed = 0;
+        QString firstError;
+    };
+    auto result = std::make_shared<BatchResult>();
+    auto* worker = QThread::create([dir, toPng, result] {
+        const auto entries = dir.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name);
         RubyTextureBridge bridge;
-        for (const auto& fi : list) {
-            if (bridge.loadTexture(fi.absoluteFilePath())) {
-                QString outPng = fi.dir().filePath(fi.completeBaseName() + QStringLiteral(".png"));
-                if (bridge.exportPng(outPng)) {
-                    count++;
+        for (const auto& file : entries) {
+            const QString lower = file.fileName().toLower();
+            QString outputName;
+            if (toPng) {
+                if (!(lower.endsWith(".pvr") || lower.endsWith(".tex") || lower.endsWith(".tex.png")))
+                    continue;
+                outputName = file.fileName() + QStringLiteral(".png");
+            } else {
+                if (!(lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) ||
+                    lower.endsWith(".tex.png") || lower.endsWith(".tex.png.png"))
+                    continue;
+                QString base = file.completeBaseName();
+                if (lower.endsWith(".pvr.png")) {
+                    outputName = base;
+                } else {
+                    outputName = base + QStringLiteral(".pvr");
+                    if (QFileInfo::exists(dir.filePath(outputName + QStringLiteral(".png"))))
+                        continue;
                 }
             }
-        }
-    } else if (fmt == QStringLiteral("pvr")) {
-        // Convert all .png to .pvr
-        QFileInfoList list = dir.entryInfoList({QStringLiteral("*.png"), QStringLiteral("*.jpg")}, QDir::Files);
-        RubyTextureBridge bridge;
-        for (const auto& fi : list) {
-            if (bridge.loadTexture(fi.absoluteFilePath())) {
-                QString outPvr = fi.dir().filePath(fi.completeBaseName() + QStringLiteral(".pvr"));
-                if (bridge.exportPvr(bridge.width(), bridge.height(), outPvr)) {
-                    count++;
-                }
+
+            const QString path = dir.filePath(outputName);
+            const bool loaded = bridge.loadTexture(file.absoluteFilePath()) &&
+                                bridge.isPvr() == toPng;
+            const bool written = loaded && !QFileInfo(path).isSymLink() &&
+                (toPng ? bridge.exportPng(path) : bridge.exportPvr(0, 0, path));
+            if (written) {
+                ++result->converted;
+            } else {
+                ++result->failed;
+                if (result->firstError.isEmpty())
+                    result->firstError = loaded ? outputName : file.fileName();
             }
         }
-    }
-
-    m_lastStatus = QStringLiteral("Batch converted %1 textures to .%2").arg(count).arg(fmt.toUpper());
+    });
+    connect(worker, &QThread::finished, this, [this, result] {
+        m_batchRunning = false;
+        m_lastStatus = result->converted == 0 && result->failed == 0
+            ? tr("No matching textures in this folder.")
+            : tr("Converted %1 textures.").arg(result->converted);
+        if (result->failed)
+            m_lastStatus += tr(" %1 failed. First failure: %2.").arg(result->failed).arg(result->firstError);
+        emit batchRunningChanged();
+        emit statusChanged();
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    m_batchRunning = true;
+    m_lastStatus = tr("Converting textures…");
+    emit batchRunningChanged();
     emit statusChanged();
+    worker->start();
     return true;
 }
 

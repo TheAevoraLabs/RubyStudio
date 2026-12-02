@@ -48,6 +48,9 @@ ApplicationWindow {
 
     // ── Global Android Back Button Handling ────────────────────────────────
     function switchTab(index) {
+        if (index === 1) filesLoader.active = true
+        else if (index === 2) toolsLoader.active = true
+        else if (index === 3) settingsLoader.active = true
         bottomBar.currentIndex = index
         tabLayout.currentIndex = index
     }
@@ -152,37 +155,41 @@ ApplicationWindow {
                 }
                 onOpenToolsRequested: (toolName) => {
                     window.switchTab(2)
-                    if (toolName && toolName.length > 0) {
-                        toolsView.activeTool = toolName
-                    }
+                    if (toolName && toolName.length > 0 && toolsLoader.item)
+                        toolsLoader.item.activeTool = toolName
                 }
                 onOpenSettingsRequested: window.switchTab(3)
                 onNewFileWizardRequested: {
                     window.switchTab(1)
-                    filesView.openNewFileWizard()
+                    if (filesLoader.item) filesLoader.item.openNewFileWizard()
                 }
             }
 
-            FilesView {
-                id: filesView
-                onFileOpened: (path, fileType) => {
-                    window.openFileByType(path, fileType)
-                }
-                onModelConvertRequested: (path) => {
-                    window.switchTab(2)
-                    toolsView.activeTool = "converter"
-                }
-            }
-
-            ToolsView {
-                id: toolsView
-                onOpenMeshStudioRequested: {
-                    mainStack.push(groundMeshStudioComponent)
+            Loader {
+                id: filesLoader
+                active: false
+                function handleBack() { return item && item.handleBack() }
+                sourceComponent: FilesView {
+                    onFileOpened: (path, fileType) => window.openFileByType(path, fileType)
+                    onModelConvertRequested: (path) => {
+                        window.switchTab(2)
+                        if (toolsLoader.item) toolsLoader.item.activeTool = "converter"
+                    }
                 }
             }
 
-            SettingsView {
-                id: settingsView
+            Loader {
+                id: toolsLoader
+                active: false
+                sourceComponent: ToolsView {
+                    onOpenMeshStudioRequested: mainStack.push(groundMeshStudioComponent)
+                }
+            }
+
+            Loader {
+                id: settingsLoader
+                active: false
+                sourceComponent: SettingsView {}
             }
         }
 
@@ -207,7 +214,7 @@ ApplicationWindow {
         }
         var t = (fileType || "").toLowerCase()
         if (t === "scene") {
-            mainStack.push(sceneViewComponent, { scenePath: path, isModel: false })
+            mainStack.push(sceneViewComponent, { scenePath: path, isModel: false }, StackView.Immediate)
         } else if (t === "scl" || t === "code") {
             if (typeof androidContext !== "undefined" && androidContext && androidContext.supported) {
                 androidContext.openCodeEditor(path)
@@ -219,7 +226,7 @@ ApplicationWindow {
         } else if (t === "audio") {
             mainStack.push(audioViewComponent, { filePath: path })
         } else if (t === "model") {
-            mainStack.push(sceneViewComponent, { scenePath: path, isModel: true })
+            mainStack.push(sceneViewComponent, { scenePath: path, isModel: true }, StackView.Immediate)
         } else {
             if (typeof androidContext !== "undefined" && androidContext && androidContext.supported) {
                 androidContext.openCodeEditor(path)
@@ -256,7 +263,7 @@ ApplicationWindow {
     Component {
         id: sceneViewComponent
         SceneViewportView {
-            onBackRequested: mainStack.pop()
+            onBackRequested: mainStack.pop(StackView.Immediate)
             onOpenScriptRequested: (path) => {
                 if (typeof androidContext !== "undefined" && androidContext && androidContext.supported) {
                     androidContext.openCodeEditor(path)
@@ -289,7 +296,7 @@ ApplicationWindow {
                 if (fromVisual) {
                     mainStack.pop()
                 } else {
-                    mainStack.push(sceneViewComponent, { scenePath: path, isModel: false })
+                    mainStack.push(sceneViewComponent, { scenePath: path, isModel: false }, StackView.Immediate)
                 }
             }
         }

@@ -3,9 +3,15 @@
 // ============================================================================
 
 #include <QGuiApplication>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#ifdef CAVER_VULKAN
+#include <QVulkanFunctions>
+#include <QVulkanInstance>
+#endif
 #include <string>
 
 #include "ruby_file_model.h"
@@ -41,6 +47,22 @@ int main(int argc, char* argv[]) {
     qmlRegisterType<ruby::android::RubyHighlighterBridge>("Ruby", 1, 0, "RubyHighlighterBridge");
     qmlRegisterType<ruby::android::RubyAudioBridge>("Ruby", 1, 0, "RubyAudioBridge");
 
+    auto graphicsApi = QSGRendererInterface::OpenGL;
+#ifdef CAVER_VULKAN
+    if (qgetenv("RUBY_VIEWPORT_BACKEND") != "gles") {
+        QVulkanInstance probe;
+        uint32_t deviceCount = 0;
+        if (probe.create() &&
+            probe.functions()->vkEnumeratePhysicalDevices(probe.vkInstance(), &deviceCount, nullptr) == VK_SUCCESS &&
+            deviceCount > 0)
+            graphicsApi = QSGRendererInterface::Vulkan;
+        else
+            qWarning("Ruby Touch: Vulkan unavailable, selecting OpenGL.");
+    }
+#endif
+    QQuickWindow::setGraphicsApi(graphicsApi);
+    qInfo("Ruby Touch Qt Quick graphics API: %s",
+          graphicsApi == QSGRendererInterface::Vulkan ? "Vulkan" : "OpenGL");
     QQmlApplicationEngine engine;
 
     // Instantiate bridges

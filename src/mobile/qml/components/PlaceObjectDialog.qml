@@ -29,7 +29,6 @@ Popup {
     property var availableLibraries: []
     property var libraryTemplates: []
 
-    signal objectImported(string name, string type)
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -134,7 +133,7 @@ Popup {
                 spacing: Theme.dp(2)
 
                 Text {
-                    text: currentTab === 0 ? qsTr("Place 3D Model (.POD)") :
+                    text: currentTab === 0 ? qsTr("Place 3D Model") :
                           (currentTab === 1 ? qsTr("Place Prefab — %1").arg(root.selectedLibraryName) :
                           (currentTab === 2 ? qsTr("Browse Archetype Libraries") : qsTr("Place Primitive / Logic")))
                     font.pixelSize: Theme.dp(Theme.fontMd)
@@ -407,11 +406,8 @@ Popup {
                         hoverEnabled: true
                         onClicked: {
                             if (root.viewportItem && modelData && modelData.name) {
-                                var idx = root.viewportItem.importModelObject(modelData.name)
-                                if (idx >= 0) {
-                                    root.objectImported(modelData.name, "Model")
+                                if (root.viewportItem.importModelObject(modelData.fileName))
                                     root.close()
-                                }
                             }
                         }
                     }
@@ -422,7 +418,7 @@ Popup {
                     anchors.centerIn: parent
                     visible: root.filteredModels.length === 0
                     text: root.availableModels.length === 0 ?
-                          qsTr("No .POD models found in assets or storage.") :
+                          qsTr("No POD or GLB models found in this resource folder.") :
                           qsTr("No models match '%1'").arg(root.filterText)
                     font.pixelSize: Theme.dp(Theme.fontSm)
                     color: Theme.textMuted
@@ -493,11 +489,8 @@ Popup {
                         hoverEnabled: true
                         onClicked: {
                             if (root.viewportItem && modelData && modelData.name) {
-                                var idx = root.viewportItem.importTemplateObject(root.selectedLibrary, modelData.name)
-                                if (idx >= 0) {
-                                    root.objectImported(modelData.name, modelData.kind || "")
+                                if (root.viewportItem.importTemplateObject(root.selectedLibrary, modelData.name))
                                     root.close()
-                                }
                             }
                         }
                     }
@@ -658,11 +651,8 @@ Popup {
                         hoverEnabled: true
                         onClicked: {
                             if (root.viewportItem) {
-                                var idx = root.viewportItem.importPrimitiveObject(modelData.kind)
-                                if (idx >= 0) {
-                                    root.objectImported(modelData.name, "Primitive")
+                                if (root.viewportItem.importPrimitiveObject(modelData.kind))
                                     root.close()
-                                }
                             }
                         }
                     }

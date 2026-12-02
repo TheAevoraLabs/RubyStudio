@@ -1,5 +1,5 @@
 #include "scene_orientation.h"
-#include "tools/filerift.h"
+#include "ruby/editor/filerift_document.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -350,17 +350,10 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeLoadFile(
 
     const QByteArray raw = file.readAll();
     file.close();
-    if (raw.isEmpty()) {
-        if (outIsFilerift && env->GetArrayLength(outIsFilerift) > 0) {
-            jboolean false_val = JNI_FALSE;
-            env->SetBooleanArrayRegion(outIsFilerift, 0, 1, &false_val);
-        }
-        return env->NewStringUTF("");
-    }
-
     std::string bytes(raw.constData(), static_cast<size_t>(raw.size()));
-    std::string detected_type = filerift::detect_filetype(file_path, bytes);
-    const bool is_supported = filerift::is_supported_filetype(detected_type);
+    const auto suffix = filerift::normalize_filetype(QFileInfo(file).suffix().toStdString());
+    const bool is_supported = ruby::filerift::SupportsDocument(suffix);
+    const auto detected_type = is_supported ? suffix : ruby::filerift::DetectDocumentType(file_path, bytes);
 
     // Sniff text vs binary by content, not by a short list of prefixes. A
     // decoded asset that starts with a preserved '# comment' used to look
@@ -373,7 +366,7 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeLoadFile(
 
     if (is_supported) {
         if (is_already_text) {
-            result_text = std::move(bytes);
+            result_text = ruby::filerift::EditorSource(bytes, detected_type);
             is_filerift = true;
         } else {
             // Binary protobuf -> decode via FileRift. Without a decoded view
@@ -381,8 +374,8 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeLoadFile(
             // text editor used to replace every NUL with U+FFFD, and the next
             // save wrote that mojibake back over the asset.
             std::string decode_error;
-            std::string decoded = filerift::decode_protobuf(bytes, detected_type, &decode_error);
-            if (decoded.empty()) {
+            std::string decoded = ruby::filerift::DecodeDocument(bytes, detected_type, &decode_error);
+            if (!decode_error.empty()) {
                 return throw_editor_error(env,
                     "Cannot decode " + QFileInfo(QString::fromStdString(file_path)).fileName().toStdString() +
                     " as " + detected_type + ": " +
@@ -448,20 +441,16 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeSaveFile(
         env->ExceptionClear();
     }
 
-    std::string detected_type = filerift::detect_filetype(file_path, content);
-    if (detected_type.empty()) {
-        size_t dot = file_path.find_last_of('.');
-        if (dot != std::string::npos) {
-            detected_type = filerift::normalize_filetype(file_path.substr(dot + 1));
-        }
-    }
-
-    const bool supported = filerift::is_supported_filetype(detected_type);
+    const auto detected_type = filerift::normalize_filetype(
+        QFileInfo(QString::fromStdString(file_path)).suffix().toStdString());
+    const bool supported = ruby::filerift::SupportsDocument(detected_type);
     std::string bytes_to_write;
     RUBY_SAVE_LOG("nativeSaveFile: path=%s transcode=%d supported=%d content=%zu",
                   file_path.c_str(), (int)transcodeFilerift, (int)supported, content.size());
 
-    if (transcodeFilerift && supported) {
+    if (transcodeFilerift && !supported)
+        return env->NewStringUTF("Unsupported FileRift target format");
+    if (transcodeFilerift) {
         // `content` is Sora's text buffer. If it is not text at all, the
         // editor was showing something it could not represent; encoding it
         // would produce a file worse than the original.
@@ -469,9 +458,9 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeSaveFile(
             return env->NewStringUTF("Editor buffer is not text; refusing to encode it over a binary asset");
         }
         try {
-            bytes_to_write = filerift::recode_markup(content, detected_type);
+            bytes_to_write = ruby::filerift::EncodeDocument(content, detected_type);
             RUBY_SAVE_LOG("nativeSaveFile: recode -> %zu bytes", bytes_to_write.size());
-            if (bytes_to_write.empty()) {
+            if (bytes_to_write.empty() && !ruby::filerift::IsNativeDocument(content, detected_type)) {
                 return env->NewStringUTF("FileRift compilation produced empty output");
             }
         } catch (const std::exception& e) {
@@ -489,7 +478,7 @@ Java_in_aevora_ruby_CodeEditorActivity_nativeSaveFile(
             bool binary_on_disk = false;
             if (existing.open(QIODevice::ReadOnly)) {
                 const QByteArray head = existing.read(4096);
-                binary_on_disk = !filerift::looks_like_markup_text(
+                binary_on_disk = head.isEmpty() || !filerift::looks_like_markup_text(
                     std::string(head.constData(), static_cast<size_t>(head.size())));
             }
             if (binary_on_disk) {

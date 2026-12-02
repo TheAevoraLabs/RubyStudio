@@ -357,7 +357,7 @@ Item {
                     leadingIcon: "cube"
                     choiceOptions: [
                         { value: "boulder", label: qsTr("Boulder") },
-                        { value: "boulderx", label: qsTr("Zenith (2011)") },
+                        { value: "boulderx", label: qsTr("Caver") },
                         { value: "zypher", label: qsTr("Zypher (Gen 3)") }
                     ]
                     choiceValue: (typeof rubySettings !== "undefined" && rubySettings)

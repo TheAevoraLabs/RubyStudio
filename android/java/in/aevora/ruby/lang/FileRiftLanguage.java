@@ -34,6 +34,7 @@ public class FileRiftLanguage extends EmptyLanguage {
 
     private static final Set<String> KEYWORDS = new HashSet<>(Arrays.asList(
         "Object", "Component", "Template", "Package", "import", "export",
+        "object", "component", "template", "package", "bytecode",
         "struct", "table", "null", "true", "false",
         "LocalAabb", "Position", "Depth", "Rotation", "Scaling", "Hidden",
         "OnLoad", "ClassName", "Identifier", "TemplateName", "Points", "Flags",
@@ -84,6 +85,7 @@ public class FileRiftLanguage extends EmptyLanguage {
             int col = 0;
             int i = 0;
             boolean inLuaBlock = false;
+            int luaFenceLength = 0;
 
             while (i < len) {
                 if (delegate.isCancelled()) return null;
@@ -107,6 +109,32 @@ public class FileRiftLanguage extends EmptyLanguage {
 
                 int tokenStartCol = col;
 
+                // Caver FileRift emits fenced Lua. The fence length can grow
+                // when the embedded code contains backticks of its own.
+                if (c == '`') {
+                    int end = i;
+                    while (end < len && text.charAt(end) == '`') end++;
+                    int count = end - i;
+                    if (count >= 3 && text.substring(i - col, i).trim().isEmpty()) {
+                        int newline = text.indexOf("\n", end);
+                        if (newline < 0) newline = len;
+                        String suffix = text.substring(end, newline).trim();
+                        boolean opens = !inLuaBlock && (suffix.equals("lua") || suffix.startsWith("lua "));
+                        boolean closes = inLuaBlock && count == luaFenceLength && suffix.isEmpty();
+                        if (opens || closes) {
+                            inLuaBlock = opens;
+                            luaFenceLength = opens ? count : 0;
+                            col += newline - i;
+                            i = newline;
+                            builder.add(line, SpanFactory.obtainNoExt(tokenStartCol,
+                                TextStyle.makeStyle(EditorColorScheme.ANNOTATION, 0, true, false, false)));
+                            builder.add(line, SpanFactory.obtainNoExt(col,
+                                TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)));
+                            continue;
+                        }
+                    }
+                }
+
                 // 1. Comments: '#' or '//' (or '--' when inside Lua block)
                 if (c == '#' || (c == '/' && i + 1 < len && text.charAt(i + 1) == '/') ||
                     (inLuaBlock && c == '-' && i + 1 < len && text.charAt(i + 1) == '-')) {
@@ -123,7 +151,7 @@ public class FileRiftLanguage extends EmptyLanguage {
                 }
 
                 // 2. Directives: $lua and $end
-                if (c == '$') {
+                if (c == '$' && luaFenceLength == 0) {
                     int startI = i;
                     i++;
                     col++;
@@ -204,7 +232,7 @@ public class FileRiftLanguage extends EmptyLanguage {
                 }
 
                 // 5. Braces and Brackets (Track for code folding)
-                if (c == '{') {
+                if (c == '{' && !inLuaBlock) {
                     braceStack.push(new BlockPos(line, tokenStartCol));
                     builder.add(line, SpanFactory.obtainNoExt(tokenStartCol,
                         TextStyle.makeStyle(EditorColorScheme.OPERATOR)));
@@ -214,7 +242,7 @@ public class FileRiftLanguage extends EmptyLanguage {
                         TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)));
                     continue;
                 }
-                if (c == '}') {
+                if (c == '}' && !inLuaBlock) {
                     if (!braceStack.isEmpty()) {
                         BlockPos start = braceStack.pop();
                         if (line > start.line) {

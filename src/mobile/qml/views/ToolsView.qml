@@ -923,7 +923,7 @@ Item {
 
                     Text {
                         width: parent.width
-                        text: qsTr("Converts every texture in a folder between .PVR and .PNG.")
+                        text: qsTr("Convert textures in a folder. PNG exports keep the original extension, so grass.pvr becomes grass.pvr.png and converts back to grass.pvr.")
                         font.pixelSize: Theme.dp(Theme.fontSm)
                         color: Theme.textSecondary
                         wrapMode: Text.WordWrap
@@ -963,6 +963,7 @@ Item {
                             width: (parent.width - Theme.dp(Theme.spacingSm)) / 2
                             text: qsTr("PVR → PNG")
                             iconName: "image"
+                            enabled: !toolsBridge.batchRunning
                             onClicked: toolsBridge.batchConvertTextures(batchFolderPath.text, "png")
                         }
 
@@ -970,6 +971,7 @@ Item {
                             width: (parent.width - Theme.dp(Theme.spacingSm)) / 2
                             text: qsTr("PNG → PVR")
                             iconName: "archive"
+                            enabled: !toolsBridge.batchRunning
                             onClicked: toolsBridge.batchConvertTextures(batchFolderPath.text, "pvr")
                         }
                     }

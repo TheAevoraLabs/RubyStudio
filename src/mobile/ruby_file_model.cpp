@@ -16,7 +16,8 @@
 #include "platform/zip_archive.h"
 #include "platform/scl_parser.h"
 #include "platform/pvr_loader.h"
-#include "tools/filerift.h"
+#include "ruby/editor/filerift_document.h"
+#include <QSaveFile>
 #include "ruby_quick_viewport.h"
 #include "ruby/core/project/ruby_project.h"
 #include <algorithm>
@@ -581,25 +582,19 @@ QString RubyFileModel::createFileFromTemplate(const QString& name, const QString
 
     if (compileBinary && (key == QStringLiteral("scene") || key == QStringLiteral("scl"))) {
         try {
-            QString clean_markup = content;
-            const QString prefix = QStringLiteral("## FileRift decoded Swordigo file type: ") + key;
-            if (clean_markup.startsWith(prefix)) {
-                clean_markup = clean_markup.mid(clean_markup.indexOf(QLatin1Char('\n')) + 1).trimmed();
-            }
-            std::string binary_bytes = ::filerift::recode_markup(
-                clean_markup.toStdString(), key.toStdString());
-
-            QFile out_file(fullPath);
-            if (out_file.open(QIODevice::WriteOnly)) {
-                out_file.write(binary_bytes.data(), static_cast<qint64>(binary_bytes.size()));
-                out_file.close();
+            const auto binary = ruby::filerift::EncodeDocument(content.toStdString(), key.toStdString());
+            QSaveFile out_file(fullPath);
+            if (out_file.open(QIODevice::WriteOnly) &&
+                out_file.write(binary.data(), static_cast<qint64>(binary.size())) ==
+                    static_cast<qint64>(binary.size()) && out_file.commit()) {
                 m_allItems.clear();
                 reload();
                 return fullPath;
             }
-        } catch (...) {
-            // fallback to writing text
+        } catch (const std::exception& error) {
+            qWarning() << "Cannot create FileRift asset:" << error.what();
         }
+        return {};
     }
 
     QFile out_file(fullPath);
@@ -953,17 +948,19 @@ bool RubyFileModel::startSceneInGame(const QString& scenePath) {
         return false;
     }
 
-    // Flush any pending mesh edits or unwritten scene changes
+    // The render thread owns edits and writes. Launch after its save signal.
     RubyQuickViewport* vp = RubyQuickViewport::activeInstance();
-    if (vp) {
-        if (vp->meshEditActive()) {
-            qDebug() << "[RubyFileModel] Active viewport has active mesh edit; applying edit before scene launch";
+    if (vp && QFileInfo(vp->filePath()) == fi && (vp->meshEditActive() || vp->isDirty())) {
+        if (vp->meshEditActive())
             vp->applyMeshEdit();
-        }
-        if (vp->isDirty()) {
-            qDebug() << "[RubyFileModel] Active viewport is dirty; saving scene before scene launch:" << vp->filePath();
-            vp->saveScene();
-        }
+        const auto restart = [this, scenePath, vp](const QString&) {
+            if (!vp->meshEditActive() && !vp->isDirty())
+                startSceneInGame(scenePath);
+        };
+        if (!vp->saveScene())
+            return false;
+        connect(vp, &RubyQuickViewport::sceneSaved, this, restart, Qt::SingleShotConnection);
+        return true;
     }
 
     // Refresh file info to log accurate on-disk size and mtime

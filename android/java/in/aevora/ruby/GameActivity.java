@@ -1,11 +1,8 @@
 package in.aevora.ruby;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.Color;
@@ -23,7 +20,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,12 +29,6 @@ import com.L.SwordigoRuntime.GameView;
 import com.touchfoo.swordigo.Native;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.lang.reflect.Method;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 public class GameActivity extends Activity {
     private static final String TAG = "RubyGameActivity";
@@ -49,86 +39,9 @@ public class GameActivity extends Activity {
         return currentActivity;
     }
 
-    public static native void setCrashLogPath(String path);
-
     private GameView glSurfaceView;
-    private String targetApkPath;
-    private String[] targetApkPaths;
-    private static AssetManager gameAssetManager;
-
-    public static String getAbi() {
-        if (Build.SUPPORTED_ABIS.length > 0) {
-            String primary = Build.SUPPORTED_ABIS[0];
-            if ("arm64-v8a".equals(primary) || primary.contains("arm64")) return "arm64-v8a";
-        }
-        return "armeabi-v7a";
-    }
-
-    public File getExtractedPath() {
-        File dir = new File(getFilesDir(), "Extracted/lib/" + getAbi());
-        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
-            Log.w(TAG, "extract dir creation failed");
-        }
-        return dir;
-    }
-
-    private static String[] collectApkPaths(ApplicationInfo info) {
-        if (info.splitSourceDirs == null || info.splitSourceDirs.length == 0)
-            return new String[]{info.sourceDir};
-        String[] paths = new String[info.splitSourceDirs.length + 1];
-        paths[0] = info.sourceDir;
-        System.arraycopy(info.splitSourceDirs, 0, paths, 1, info.splitSourceDirs.length);
-        return paths;
-    }
-
-    @SuppressLint("SetWorldReadable")
-    private void extractLibFromZip(String[] apkPaths, String zipEntryPath, File destFile) throws IOException {
-        if (destFile.exists() && destFile.length() > 0) {
-            destFile.setReadable(true, false);
-            destFile.setExecutable(true, false);
-            return;
-        }
-        for (String apkPath : apkPaths) {
-            try (ZipFile zipFile = new ZipFile(apkPath)) {
-                ZipEntry entry = zipFile.getEntry(zipEntryPath);
-                if (entry == null) continue;
-                try (InputStream in = zipFile.getInputStream(entry);
-                     FileOutputStream out = new FileOutputStream(destFile)) {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-                }
-                destFile.setReadable(true, false);
-                destFile.setExecutable(true, false);
-                return;
-            }
-        }
-        throw new java.io.FileNotFoundException("missing " + zipEntryPath + " in split APKs");
-    }
-
-    @SuppressLint("SetWorldReadable")
-    private void extractAssetToFile(String assetPath, File destFile) throws IOException {
-        File parent = destFile.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory()) {
-            Log.w(TAG, "Failed to create directory for " + destFile.getAbsolutePath());
-        }
-        if (destFile.exists() && destFile.length() > 0) {
-            destFile.setReadable(true, false);
-            destFile.setExecutable(true, false);
-            return;
-        }
-        try (InputStream in = getAssets().open(assetPath);
-             FileOutputStream out = new FileOutputStream(destFile)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        }
-        destFile.setReadable(true, false);
-        destFile.setExecutable(true, false);
-    }
 
     @Override
-    @SuppressLint("UnsafeDynamicallyLoadedCode")
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -144,55 +57,27 @@ public class GameActivity extends Activity {
 
         currentActivity = this;
 
-        String abi = getAbi();
-        File libDir = getExtractedPath();
-        File openAlFile = new File(libDir, "libopenal-soft.so");
-        File swordigoFile = new File(libDir, "libswordigo.so");
-
         try {
-            ApplicationInfo info = getPackageManager().getApplicationInfo("com.touchfoo.swordigo", 0);
-            targetApkPath = info.sourceDir;
-            targetApkPaths = collectApkPaths(info);
-            extractLibFromZip(targetApkPaths, "lib/" + abi + "/libopenal-soft.so", openAlFile);
-            extractLibFromZip(targetApkPaths, "lib/" + abi + "/libswordigo.so", swordigoFile);
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.e(TAG, "Vanilla Swordigo (com.touchfoo.swordigo) is not installed", e);
-            Toast.makeText(this, "Vanilla Swordigo (com.touchfoo.swordigo) is not installed on this device.", Toast.LENGTH_LONG).show();
-            finish();
-            return;
-        } catch (Exception e) {
-            Log.e(TAG, "Failed extracting Swordigo libraries", e);
-            Toast.makeText(this, "Failed extracting game engine: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            finish();
-            return;
-        }
-
-        try {
-            Log.i(TAG, "libopenal-soft.so status: exists=" + openAlFile.exists() + ", len=" + openAlFile.length() + ", path=" + openAlFile.getAbsolutePath());
-            System.load(openAlFile.getAbsolutePath());
-            Log.i(TAG, "libopenal-soft.so loaded successfully");
-            System.load(swordigoFile.getAbsolutePath());
-            Log.i(TAG, "libswordigo.so loaded successfully");
-            System.loadLibrary("ruby_runner");
-            Log.i(TAG, "ruby_runner loaded successfully");
-
-            File crashLogFile = new File(getFilesDir(), "crash.log");
-            setCrashLogPath(crashLogFile.getAbsolutePath());
-
+            System.loadLibrary("swordigo");
+            Native.mainActivity = this;
+            File files = new File(getFilesDir(), "recaver-preview");
+            if (!files.isDirectory() && !files.mkdirs())
+                throw new IllegalStateException("Could not create the preview save directory");
+            Native.setFilesDir(files.getAbsolutePath());
+            Native.setCacheDir(getCacheDir().getAbsolutePath());
             Native.setRubyMode(true);
-            Native.setRubyResourceDir(resourceDir != null ? resourceDir : "");
-            Native.setRubyBootScene(bootScene != null ? bootScene : "");
-            Port.setResourceDir(resourceDir);
-        } catch (Throwable t) {
-            Log.e(TAG, "Failed loading game libraries", t);
-            Toast.makeText(this, "Error initializing engine: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Native.setRubyResourceDir(resourceDir == null ? "" : resourceDir);
+            Native.setRubyBootScene(bootScene == null ? "" : bootScene);
+            Native.setVulkanEnabled(false);
+            Native.setAssetManager(vanillaAssets());
+            Native.handleApplicationLaunch();
+            Log.i(TAG, "Bundled ReCaver initialized for " + (bootScene == null ? "menu" : bootScene));
+        } catch (Throwable error) {
+            Log.e(TAG, "Failed to start bundled ReCaver", error);
+            Toast.makeText(this, "Could not start ReCaver: " + error.getMessage(), Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-
-        // CRITICAL: Setup native environment (AssetManager, filesDir, handleApplicationLaunch)
-        // BEFORE starting GLSurfaceView renderer so onSurfaceCreated sees an initialized AssetManager.
-        setupNativeEnvironment(targetApkPath);
 
         FrameLayout gameRoot = new FrameLayout(this);
         gameRoot.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -338,49 +223,36 @@ public class GameActivity extends Activity {
         enableImmersiveMode();
     }
 
-    private void setupNativeEnvironment(String apkPath) {
+    private AssetManager vanillaAssets() {
         try {
-            Native.mainActivity = this;
-            Native.setFilesDir(getApplicationContext().getFilesDir().toString());
-            Native.setCacheDir(getApplicationContext().getCacheDir().toString());
-            AssetManager am = buildAssetManager(apkPath);
-            if (am == null) {
-                Log.e(TAG, "Failed building AssetManager for apk: " + apkPath);
-                finish();
-                return;
-            }
-            Native.setAssetManager(am);
-            Native.handleApplicationLaunch();
-        } catch (Throwable t) {
-            Log.e(TAG, "setupNativeEnvironment failed", t);
-        }
-    }
-
-    private static AssetManager buildAssetManager(String apkPath) {
-        try {
-            AssetManager am = AssetManager.class.getDeclaredConstructor().newInstance();
-            Method addAssetPath = AssetManager.class.getMethod("addAssetPath", String.class);
-            Object result = addAssetPath.invoke(am, apkPath);
-            boolean ok = (result instanceof Integer) && ((Integer) result) != 0;
-            return ok ? am : null;
-        } catch (Exception e) {
-            return null;
+            return createPackageContext("com.touchfoo.swordigo", 0).getAssets();
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // The selected resource folder can supply the entire game.
+            return getAssets();
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        Port.onGamePause();
-        if (glSurfaceView != null) glSurfaceView.onPause();
+        if (glSurfaceView != null) {
+            glSurfaceView.queueEvent(() -> {
+                Native.applicationDidBecomeInactive();
+                Native.applicationDidEnterBackground();
+            });
+            glSurfaceView.onPause();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        Port.onGameResume();
         if (glSurfaceView != null) {
             glSurfaceView.onResume();
+            glSurfaceView.queueEvent(() -> {
+                Native.applicationDidEnterForeground();
+                Native.applicationDidBecomeActive();
+            });
             enableImmersiveMode();
         }
     }
@@ -394,7 +266,6 @@ public class GameActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        Port.onGameStop();
         if (currentActivity == this) {
             currentActivity = null;
         }

@@ -8,7 +8,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
     endif()
 
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(RECAVER_SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    pkg_check_modules(RECAVER_SDL3 REQUIRED IMPORTED_TARGET sdl3)
     find_package(OpenGL REQUIRED COMPONENTS EGL)
     find_package(OpenAL REQUIRED)
     find_package(Threads REQUIRED)
@@ -17,7 +17,12 @@ function(ruby_add_recaver_editor studio_target engine_root)
     set(thirdparty "${engine_root}/thirdparty")
     set(compat "${engine_root}/linux/compat")
     set(protobuf "${thirdparty}/protobuf/src")
-    set(lua "${thirdparty}/lua/src")
+    set(luajit_inc "${thirdparty}/luajit/src")
+    set(luajit_compat "${thirdparty}/luajit_compat")
+    set(luajit_lib "${engine_root}/linux/build/luajit-desktop/src/libluajit.a")
+    if(NOT EXISTS "${luajit_lib}")
+        message(FATAL_ERROR "ReCaver LuaJIT archive not found at ${luajit_lib}. Run tools/build.py in ${engine_root} first.")
+    endif()
     set(pvr "${thirdparty}/pvrtools")
 
     # Keep generated messages first, as in the standalone Linux link.
@@ -48,9 +53,6 @@ function(ruby_add_recaver_editor studio_target engine_root)
     list(FILTER engine_sources EXCLUDE REGEX "/render/vulkan/")
     list(FILTER engine_sources EXCLUDE REGEX "/physics/World3DSession\\.cpp$")
     file(GLOB_RECURSE jolt_sources CONFIGURE_DEPENDS "${thirdparty}/jolt/Jolt/*.cpp")
-    file(GLOB lua_sources CONFIGURE_DEPENDS "${lua}/*.c")
-    list(FILTER lua_sources EXCLUDE REGEX "/(lua|luac|print)\\.c$")
-    set_source_files_properties(${lua_sources} PROPERTIES LANGUAGE CXX)
     file(GLOB protobuf_sources CONFIGURE_DEPENDS
         "${protobuf}/google/protobuf/*.cc"
         "${protobuf}/google/protobuf/io/*.cc"
@@ -78,7 +80,6 @@ function(ruby_add_recaver_editor studio_target engine_root)
         ${proto_sources}
         ${engine_sources}
         "${compat}/android/asset_manager.cpp"
-        ${lua_sources}
         ${protobuf_sources}
         "${thirdparty}/etc1/etc1.cpp"
         "${pvr}/PVRTModelPOD.cpp"
@@ -101,7 +102,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${imgui}/imgui_tables.cpp"
         "${imgui}/imgui_widgets.cpp"
         "${imgui}/backends/imgui_impl_opengl3.cpp"
-        "${imgui}/backends/imgui_impl_sdl2.cpp"
+        "${imgui}/backends/imgui_impl_sdl3.cpp"
         "${imguizmo}/ImGuizmo.cpp"
         "${implot}/implot.cpp"
         "${implot}/implot_items.cpp"
@@ -116,6 +117,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         CAVER_DESKTOP=1
         CAVER_DESKTOP_EXPERIMENTAL=1
         CAVER_EXPT=1
+        CAVER_HAS_LUAJIT=1
         CAVER_MOD_SUPPORT=1
         RUBY_CAVER=1
     )
@@ -137,7 +139,8 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${filerift_dir}"
         "${thirdparty}"
         "${thirdparty}/desktop"
-        "${lua}"
+        "${luajit_compat}"
+        "${luajit_inc}"
         "${pvr}"
         "${pvr}/OGLES"
         "${imgui}"
@@ -145,7 +148,8 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${implot}"
     )
     target_link_libraries(recaver_editor PUBLIC
-        PkgConfig::RECAVER_SDL2
+        PkgConfig::RECAVER_SDL3
+        "${luajit_lib}"
         OpenGL::GL
         OpenGL::EGL
         OpenAL::OpenAL

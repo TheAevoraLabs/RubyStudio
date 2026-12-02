@@ -44,6 +44,7 @@ Rectangle {
     property bool isModel: false
 
     signal openWaterStudioRequested()
+    signal addObjectRequested()
 
     /// Key of the transform field the keypad is currently editing, or "".
     property string routedKey: ""
@@ -133,9 +134,9 @@ Rectangle {
 
         nameField.text = obj.name
         templateField.text = obj.template
-        posXField.text = Number(obj.posX).toFixed(2)
-        posYField.text = Number(obj.posY).toFixed(2)
-        posZField.text = Number(obj.posZ).toFixed(2)
+        posXField.text = Number(obj.x).toFixed(2)
+        posYField.text = Number(obj.y).toFixed(2)
+        posZField.text = Number(obj.z).toFixed(2)
         // The host hands rotation over in degrees (see getSelectedObjectData).
         rotXField.text = Number(obj.rotX).toFixed(1)
         rotYField.text = Number(obj.rotY).toFixed(1)
@@ -143,9 +144,9 @@ Rectangle {
         if (typeof planarRotField !== "undefined" && planarRotField) {
             planarRotField.text = Number(obj.rotZ).toFixed(1)
         }
-        scaleXField.text = Number(obj.scaleX).toFixed(2)
-        scaleYField.text = Number(obj.scaleY).toFixed(2)
-        scaleZField.text = Number(obj.scaleZ).toFixed(2)
+        scaleXField.text = Number(obj.scale).toFixed(2)
+        scaleYField.text = Number(obj.scale).toFixed(2)
+        scaleZField.text = Number(obj.scale).toFixed(2)
 
         root.isGroundMesh = !!obj.isGroundMesh
         root.isWater = !!obj.isWater || (root.host && root.host.isSelectedWater && root.host.isSelectedWater())
@@ -162,7 +163,8 @@ Rectangle {
         var top = (typeof topTexField !== "undefined" && topTexField) ? topTexField.text.trim() : ""
         var ground = (typeof groundTexField !== "undefined" && groundTexField) ? groundTexField.text.trim() : ""
         var scale = (typeof texScaleField !== "undefined" && texScaleField) ? (parseFloat(texScaleField.text) || -1.0) : -1.0
-        root.host.setGroundMeshTextures(top, ground, scale)
+        if (typeof root.host.setGroundMeshTextures === "function")
+            root.host.setGroundMeshTextures(top, ground, scale)
     }
 
     function applyFromFields() {
@@ -180,9 +182,7 @@ Rectangle {
             parseFloat(rotXField.text) || 0,
             ry,
             rz,
-            parseFloat(scaleXField.text) || 1,
-            parseFloat(scaleYField.text) || 1,
-            parseFloat(scaleZField.text) || 1)
+            parseFloat(scaleXField.text) || 1)
     }
 
     /// Owns a whole axis triplet: reads them back from the host when the
@@ -224,7 +224,7 @@ Rectangle {
             keypad.target = null
             if (!root.editing) root.syncFromHost()
         }
-        function onObjectTransformChanged() { if (!root.editing) root.syncFromHost() }
+        function onSelectedTransformChanged() { if (!root.editing) root.syncFromHost() }
     }
 
     // ── Header ─────────────────────────────────────────────────────────────
@@ -335,7 +335,7 @@ Rectangle {
             width: parent.width
             text: qsTr("Add Object")
             iconName: "plus"
-            onClicked: if (root.host) root.host.addObject()
+            onClicked: root.addObjectRequested()
         }
     }
 
@@ -374,7 +374,7 @@ Rectangle {
                 ThemedField {
                     id: templateField
                     placeholderText: qsTr("Template")
-                    onEditingFinished: if (root.host) root.host.setObjectTemplate(text)
+                    readOnly: true
                 }
             }
 

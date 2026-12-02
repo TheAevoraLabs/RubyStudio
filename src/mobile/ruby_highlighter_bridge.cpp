@@ -3,7 +3,7 @@
 #include <QSaveFile>
 #include <QFileInfo>
 #include <QTextStream>
-#include "tools/filerift.h"
+#include "ruby/editor/filerift_document.h"
 
 namespace ruby::android {
 
@@ -124,7 +124,8 @@ bool RubyCodeBridge::loadFile(const QString& path) {
     m_path = path;
     QFileInfo fi(path);
     QString ext = fi.suffix().toLower();
-    const bool is_scl_or_scene = (ext == QStringLiteral("scene") || ext == QStringLiteral("scl"));
+    const std::string schema_type = ext.toStdString();
+    const bool is_asset = ruby::filerift::SupportsDocument(schema_type);
 
     // Text vs binary is decided by content, not by a prefix list: a decoded
     // file that starts with a preserved '# comment' is still markup, and a
@@ -132,18 +133,17 @@ bool RubyCodeBridge::loadFile(const QString& path) {
     const std::string raw(bytes.constData(), static_cast<size_t>(bytes.size()));
     const bool is_already_text = ::filerift::looks_like_markup_text(raw);
 
-    if (is_scl_or_scene) {
-        const std::string schema_type = (ext == QStringLiteral("scene")) ? "scene" : "scl";
+    if (is_asset) {
         if (is_already_text) {
-            m_content = QString::fromUtf8(bytes);
+            m_content = QString::fromStdString(ruby::filerift::EditorSource(raw, schema_type));
             m_isFileriftTranscoded = true;
         } else {
             // Never fall back to showing raw protobuf: the editor would render
             // replacement characters and the next save would write that over
             // the asset.
             std::string decode_error;
-            std::string decoded_text = ::filerift::decode_protobuf(raw, schema_type, &decode_error);
-            if (decoded_text.empty()) {
+            std::string decoded_text = ruby::filerift::DecodeDocument(raw, schema_type, &decode_error);
+            if (!decode_error.empty()) {
                 m_isLoading = false;
                 m_isFileriftTranscoded = false;
                 emit loadingChanged();
@@ -201,22 +201,29 @@ bool RubyCodeBridge::saveFile(const QString& newContent) {
 
     if (m_isFileriftTranscoded) {
         QFileInfo fi(m_path);
-        const std::string schema_type = (fi.suffix().toLower() == QStringLiteral("scene")) ? "scene" : "scl";
+        const std::string schema_type = fi.suffix().toLower().toStdString();
         try {
-            std::string binary_str = ::filerift::recode_markup(newContent.toStdString(), schema_type);
-            if (binary_str.empty()) {
+            std::string binary_str = ruby::filerift::EncodeDocument(newContent.toStdString(), schema_type);
+            if (binary_str.empty() && !ruby::filerift::IsNativeDocument(newContent.toStdString(), schema_type)) {
                 emit statusMessage(QStringLiteral("FileRift encode error: syntax error in markup!"));
                 save_file.cancelWriting();
                 return false;
             }
-            save_file.write(binary_str.data(), binary_str.size());
+            if (save_file.write(binary_str.data(), binary_str.size()) != static_cast<qint64>(binary_str.size())) {
+                emit statusMessage(save_file.errorString());
+                return false;
+            }
         } catch (const std::exception& e) {
             emit statusMessage(QStringLiteral("FileRift syntax error: ") + QString::fromUtf8(e.what()));
             save_file.cancelWriting();
             return false;
         }
     } else {
-        save_file.write(newContent.toUtf8());
+        const auto utf8 = newContent.toUtf8();
+        if (save_file.write(utf8) != utf8.size()) {
+            emit statusMessage(save_file.errorString());
+            return false;
+        }
     }
 
     if (!save_file.commit()) {
@@ -255,6 +262,25 @@ void RubyCodeBridge::analyzeText(const QString& text) {
         }
     }
 
+    QFileInfo fi(m_path);
+    const std::string rootExt = fi.suffix().toLower().toStdString();
+    const auto source = text.toStdString();
+    if (m_isFileriftTranscoded && Caver::FileRift::Supports(rootExt) &&
+        ruby::filerift::IsNativeDocument(source, rootExt)) {
+        std::vector<ruby::filerift::Diagnostic> diagnostics;
+        std::string error;
+        if (!Caver::FileRift::CheckSource(source, rootExt, &error)) {
+            ruby::filerift::Diagnostic diagnostic;
+            diagnostic.line = 1;
+            diagnostic.severity = ruby::filerift::Diagnostic::Error;
+            diagnostic.message = std::move(error);
+            diagnostics.push_back(std::move(diagnostic));
+        }
+        m_diagnosticsModel.setDiagnostics(diagnostics);
+        emit diagnosticsChanged();
+        return;
+    }
+
     QStringList lines = text.split(QLatin1Char('\n'));
     std::vector<std::string> stdLines;
     stdLines.reserve(lines.size());
@@ -262,8 +288,6 @@ void RubyCodeBridge::analyzeText(const QString& text) {
         stdLines.push_back(l.toStdString());
     }
 
-    QFileInfo fi(m_path);
-    std::string rootExt = fi.suffix().toLower().toStdString();
     auto result = ruby::filerift::FileRiftAnalyzer::analyze_lines(stdLines, rootExt);
     auto diags = ruby::filerift::FileRiftAnalyzer::compute_diagnostics(stdLines, result);
 

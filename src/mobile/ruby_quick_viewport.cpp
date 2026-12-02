@@ -1,8 +1,8 @@
 // ============================================================================
 // ruby_quick_viewport.cpp — ReCaver-Native QQuickFramebufferObject Bridge
 //
-// Mobile (CAVER_MOBILE_EDITOR / Q_OS_ANDROID): uses EditorViewportTouch
-// (GLES 1.1 offscreen FBO bridged into Qt6 ES 2/3 QQuickFramebufferObject).
+// Mobile: EditorViewportTouch renders into a Qt-sampled Vulkan image or
+// into an OpenGL framebuffer when the compatibility renderer is selected.
 // Desktop (CAVER_DESKTOP_EXPERIMENTAL): uses GL 3.3 via RecaverViewport.
 //
 // Attribution: Quantum Creeper / Aevora Labs
@@ -11,6 +11,7 @@
 #include "ruby_quick_viewport.h"
 
 #include "ruby/editor/native_scene_tools.h"
+#include "tools/scene_loader.h"
 
 #include <QDebug>
 #include <QDir>
@@ -21,19 +22,36 @@
 #include <QMouseEvent>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFramebufferObjectFormat>
+#include <QQuickOpenGLUtils>
 #include <QQuickWindow>
+#include <QQuaternion>
+#include <QPointer>
+#include <QRandomGenerator>
+#include "tools/boulderx.h"
 #include <QTouchEvent>
+#ifdef CAVER_VULKAN
+#include <QSGSimpleTextureNode>
+#include <QSGTexture>
+#include <QVulkanInstance>
+#include "caver/render/vulkan/VulkanBackend.h"
+#endif
 
 #if defined(CAVER_MOBILE_EDITOR) || defined(Q_OS_ANDROID)
 #ifndef BOOST_NO_AUTO_PTR
 #define BOOST_NO_AUTO_PTR
 #endif
 #include "caver/editor/EditorSession.h"
+#include "caver/component/GroundMeshGeneratorComponent.h"
+#include "caver/component/GroundPolygonComponent.h"
+#include "caver/scene/SceneObject.h"
+#include "caver/proto/Scene.pb.h"
 #include "caver/editor/EditorViewportTouch.h"
 #endif
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <utility>
 
 namespace ruby::android {
 
@@ -119,6 +137,17 @@ void RubyObjectListModel::setObjects(QVector<SceneObjectItem> items) {
     endResetModel();
 }
 
+QVariantList RubyObjectListModel::snapshot() const {
+    QVariantList rows;
+    rows.reserve(m_objects.size());
+    for (qsizetype i = 0; i < m_objects.size(); ++i) {
+        const auto& item = m_objects[i];
+        rows.append(QVariantMap{{"index", i}, {"name", item.name}, {"subtitle", item.templateName},
+                                {"hidden", item.hidden}});
+    }
+    return rows;
+}
+
 void RubyObjectListModel::toggleHidden(int idx) {
     if (idx < 0 || idx >= m_objects.size()) return;
     m_objects[idx].hidden = !m_objects[idx].hidden;
@@ -145,58 +174,44 @@ Caver::Editor::GizmoMode mapGizmoMode(int qmlMode) {
 
 } // namespace
 
-class RubyQuickViewportRenderer final : public QQuickFramebufferObject::Renderer {
+class RubyTouchRenderSession {
 public:
-    RubyQuickViewportRenderer()
+    RubyTouchRenderSession()
         : m_session(std::make_unique<Caver::Editor::EditorSession>())
         , m_viewport(std::make_unique<Caver::Editor::EditorViewportTouch>(*m_session)) {
         m_timer.start();
     }
 
-    ~RubyQuickViewportRenderer() override {
-        if (m_viewport) m_viewport->Release();
+    bool initialize() {
+        return m_initialized || (m_initialized = m_viewport->Initialize());
     }
 
-    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override {
-        QOpenGLFramebufferObjectFormat fmt;
-        fmt.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-        fmt.setSamples(0);
-        return new QOpenGLFramebufferObject(size, fmt);
+    void synchronize(RubyQuickViewport* vp) {
+        m_pendingFrames.push_back(vp->takePendingState());
+        publishPending(vp);
     }
 
-    void synchronize(QQuickFramebufferObject* item) override {
-        auto* vp = static_cast<RubyQuickViewport*>(item);
-        if (!vp) return;
-
-        if (!m_initialized) {
-            m_initialized = m_viewport->Initialize();
+    void publishPending(RubyQuickViewport* vp) {
+        if (m_publish) {
+            auto publish = std::exchange(m_publish, {});
+            QMetaObject::invokeMethod(vp, [vp, publish = std::move(publish)]() mutable {
+                publish(vp);
+            }, Qt::QueuedConnection);
         }
+    }
 
-        const auto pending = vp->takePendingState();
-        QString errorMsg;
-        QString savedPath;
-
-        // 1. Scene load is queued for Render. Textures and models upload with
-        // the viewport's own GLES context current; loading here, under Qt's
-        // ES 2/3 context, stores texture names that belong to a different
-        // context and the scene draws untextured.
+    void applyCommands(const RubyQuickViewport::PendingState& pending,
+                       QString& errorMsg, QString& savedPath, QStringList& placedNames, QString& completedLoad) {
         if (pending.hasSceneLoad) {
-            m_queuedScenePath = pending.scenePath;
-            m_queuedResDir = pending.resDir;
-            m_hasQueuedScene = true;
-        }
-        if (!m_pendingLoadError.isEmpty()) {
-            errorMsg = m_pendingLoadError;
-            m_pendingLoadError.clear();
-        }
-
-        // 2. Scene save
-        if (pending.hasSaveScene && !pending.savePath.isEmpty()) {
-            if (!m_viewport->SaveScene(pending.savePath.toStdString())) {
-                errorMsg = QStringLiteral("Failed to save scene: %1").arg(pending.savePath);
-            } else {
-                savedPath = pending.savePath;
+            completedLoad = pending.scenePath;
+            m_viewport->CancelTouches();
+            if (!m_viewport->LoadScene(pending.scenePath.toStdString(),
+                                       pending.resDir.toStdString())) {
+                errorMsg = QStringLiteral("Failed to load scene: %1").arg(pending.scenePath);
+                return;
             }
+            m_sceneDirtyModel = true;
+            m_resourcesDirectory = pending.resDir;
         }
 
         // 3. Gizmo mode & selection
@@ -224,13 +239,23 @@ public:
             break;
         }
 
+        for (const auto& control : pending.gameControls) {
+            m_viewport->SetGameControl(control.button, control.pressed);
+        }
+
         // 5. Undo / Redo
         switch (pending.undoAction) {
         case RubyQuickViewport::UndoAction::Undo:
-            m_viewport->Undo();
+            if (m_viewport->CanUndo()) {
+                m_viewport->Undo();
+                m_sceneDirtyModel = true;
+            }
             break;
         case RubyQuickViewport::UndoAction::Redo:
-            m_viewport->Redo();
+            if (m_viewport->CanRedo()) {
+                m_viewport->Redo();
+                m_sceneDirtyModel = true;
+            }
             break;
         case RubyQuickViewport::UndoAction::None:
             break;
@@ -268,10 +293,11 @@ public:
         }
 
         if (pending.pixelRatio > 0.0f) {
-            m_viewport->SetDevicePixelRatio(pending.pixelRatio);
+            m_viewport->SetDevicePixelRatio(pending.pixelRatio * m_renderScale);
         }
         if (pending.hasVisibility) {
-            m_viewport->SetObjectHidden(pending.visibilityIndex, pending.visibilityHidden);
+            m_sceneDirtyModel |= m_viewport->SetObjectHidden(
+                pending.visibilityIndex, pending.visibilityHidden);
         }
         if (pending.hasDelete) {
             std::string bytes;
@@ -280,9 +306,7 @@ public:
                 const QByteArray edited = ruby::native_scene::removeObjects(
                     scene, QList<int>{pending.deleteIndex});
                 if (!edited.isEmpty()) {
-                    m_queuedEdit = edited;
-                    m_hasQueuedEdit = true;
-                    m_sceneDirtyModel = true;
+                    reloadScene(edited, errorMsg);
                 }
             }
         }
@@ -303,32 +327,41 @@ public:
                         scene, single, name + QStringLiteral(" copy"),
                         xf.position.x + 16.0f, xf.position.y + 16.0f, xf.position.z);
                     if (!edited.isEmpty()) {
-                        m_queuedEdit = edited;
-                        m_hasQueuedEdit = true;
-                        m_sceneDirtyModel = true;
+                        reloadScene(edited, errorMsg);
                     }
                 }
             }
+        }
+
+        for (const auto& placement : pending.placements) {
+            const auto name = placeObject(placement);
+            if (name.isEmpty())
+                errorMsg = QStringLiteral("Could not place %1 in this scene.").arg(placement.key);
+            else
+                placedNames.push_back(name);
         }
 
         // 7. Touch events
         for (const auto& t : pending.touches) {
             switch (t.type) {
             case RubyQuickViewport::TouchActionType::Begin:
-                m_viewport->TouchBegin(t.id, t.x, t.y);
+                m_viewport->TouchBegin(t.id, t.x * m_renderScale, t.y * m_renderScale);
                 break;
             case RubyQuickViewport::TouchActionType::Move:
-                m_viewport->TouchMove(t.id, t.x, t.y);
+                m_viewport->TouchMove(t.id, t.x * m_renderScale, t.y * m_renderScale);
                 break;
             case RubyQuickViewport::TouchActionType::End:
                 m_viewport->TouchEnd(t.id);
+                break;
+            case RubyQuickViewport::TouchActionType::Cancel:
+                m_viewport->CancelTouches();
                 break;
             }
         }
 
         // 8. Camera & transform deltas
         if (pending.panX != 0.0f || pending.panY != 0.0f) {
-            m_viewport->PanCamera(pending.panX, pending.panY);
+            m_viewport->PanCamera(pending.panX * m_renderScale, pending.panY * m_renderScale);
         }
         if (pending.orbitYaw != 0.0f || pending.orbitPitch != 0.0f) {
             m_viewport->OrbitCamera(pending.orbitYaw, pending.orbitPitch);
@@ -353,21 +386,131 @@ public:
             m_viewport->EndTransformEdit();
         }
 
-        if (m_hasQueuedScene || m_hasQueuedEdit) {
-            m_viewport->SetContextTask([this] { applyQueuedDocumentWork(); });
+        if (pending.hasTransform) {
+            Caver::Editor::ObjectTransform transform;
+            if (m_viewport->GetSelectedTransform(&transform)) {
+                const auto& p = pending.transformPosition;
+                const auto& r = pending.transformRotation;
+                transform.position = {p.x(), p.y(), p.z()};
+                transform.scale = pending.transformScale;
+                if (transform.hasOrientation3D || r.x() || r.y()) {
+                    const auto rotation = QQuaternion::fromEulerAngles(r);
+                    transform.orientation = {rotation.x(), rotation.y(), rotation.z(), rotation.scalar()};
+                    transform.hasOrientation3D = true;
+                    transform.rotation = 0.f;
+                } else {
+                    transform.rotation = r.z();
+                }
+                if (!m_viewport->SetSelectedTransform(transform))
+                    errorMsg = QStringLiteral("Could not apply the object transform.");
+            }
+        }
+        if (!pending.renameObject.isEmpty() && m_viewport->Selection() >= 0) {
+            std::string scene;
+            const int index = m_viewport->Selection();
+            if (m_viewport->SceneBytes(&scene)) {
+                const auto edited = ruby::native_scene::editObjectIdentity(
+                    QByteArray::fromStdString(scene), index, &pending.renameObject, nullptr);
+                if (!edited.isEmpty()) {
+                    reloadScene(edited, errorMsg);
+                    if (errorMsg.isEmpty()) m_viewport->SetSelection(index);
+                }
+            }
+        }
+        applyTerrain(pending, errorMsg);
+        // 2. Scene save
+        if (pending.hasSaveScene && !pending.savePath.isEmpty()) {
+            if (!m_viewport->SaveScene(pending.savePath.toStdString())) {
+                errorMsg = QStringLiteral("Failed to save scene: %1").arg(pending.savePath);
+            } else {
+                savedPath = pending.savePath;
+            }
         }
 
-        // 9. Sync state back to GUI item
+    }
+
+    void applyTerrain(const RubyQuickViewport::PendingState& pending, QString& error) {
+        using Action = RubyQuickViewport::TerrainAction;
+        if (pending.terrainAction == Action::None)
+            return;
+        if (pending.terrainAction == Action::Discard) {
+            m_session->ClearGroundMeshPreview();
+            m_terrain = {};
+            return;
+        }
+        if (pending.terrainAction == Action::Begin) {
+            m_terrainIndex = m_viewport->Selection();
+            m_terrainHandle = m_session->ObjectAt(static_cast<std::size_t>(std::max(0, m_terrainIndex)));
+            std::string document;
+            if (m_terrainIndex < 0 || m_viewport->IsSimulating() || !m_viewport->SceneBytes(&document))
+                return;
+            m_inheritedTerrain.clear();
+            Caver::Proto::ObjectTemplate definition;
+            const auto name = m_viewport->ObjectTemplatePath(m_terrainIndex);
+            if (!name.empty() && definition.ParseFromString(m_viewport->TemplateBytes(name))) {
+                for (const auto& component : definition.object().component())
+                    m_inheritedTerrain.append(QByteArray::fromStdString(component.SerializeAsString()));
+            }
+            m_terrain = ruby::native_scene::terrainOutline(QByteArray::fromStdString(document),
+                                                          m_terrainIndex, m_inheritedTerrain);
+            m_terrainPublished = m_terrain.vertices;
+            m_terrainOpened = !m_terrainPublished.isEmpty();
+            if (!m_terrainOpened)
+                error = QStringLiteral("This object has no editable terrain outline.");
+            return;
+        }
+        if (m_terrain.vertices.isEmpty() || !m_session->FindObject(m_terrainHandle)) {
+            error = QStringLiteral("The terrain changed while this edit was open.");
+            return;
+        }
+        const bool apply = pending.terrainAction == Action::Apply;
+        QByteArray baked;
+        m_session->WithSceneAssets([&] {
+            if (!apply) {
+                baked = ruby::native_scene::previewTerrain(m_terrain.source, pending.terrainVertices,
+                                                          pending.terrainGenerator);
+                if (!baked.isEmpty() && !m_session->SetGroundMeshPreview(
+                    m_terrainHandle, baked.constData(), static_cast<std::size_t>(baked.size())))
+                    baked.clear();
+                return;
+            }
+            std::string document;
+            if (m_viewport->SceneBytes(&document))
+                baked = ruby::native_scene::regenerateTerrain(QByteArray::fromStdString(document),
+                    m_terrainIndex, pending.terrainVertices, pending.terrainGenerator, error, m_inheritedTerrain);
+        });
+        if (baked.isEmpty()) {
+            m_session->ClearGroundMeshPreview();
+            m_terrainStatus = error.isEmpty() ? QStringLiteral("This generator declined the outline.") : error;
+            if (apply && error.isEmpty()) error = m_terrainStatus;
+            return;
+        }
+        m_terrainStatus = QString();
+        if (apply) {
+            reloadScene(baked, error);
+            if (error.isEmpty()) {
+                m_viewport->SetSelection(m_terrainIndex);
+                m_terrainApplied = true;
+                m_terrain = {};
+            }
+        }
+    }
+
+    void prepareSnapshot(QString errorMsg, QString savedPath, QStringList placedNames, QString completedLoad) {
         const int count = static_cast<int>(m_viewport->ObjectCount());
         const int curSel = m_viewport->Selection();
         QVector3D selPos(0.0f, 0.0f, 0.0f);
-        float selRot = 0.0f;
+        QVector3D selRot;
         float selScale = 1.0f;
 
         Caver::Editor::ObjectTransform xf;
         if (curSel >= 0 && m_viewport->GetSelectedTransform(&xf)) {
             selPos = QVector3D(xf.position.x, xf.position.y, xf.position.z);
-            selRot = xf.rotation;
+            selRot = QVector3D(0.0f, 0.0f, xf.rotation);
+            if (xf.hasOrientation3D) {
+                const auto& q = xf.orientation;
+                selRot = QQuaternion(q.w, q.x, q.y, q.z).toEulerAngles();
+            }
             selScale = xf.scale;
         }
 
@@ -398,71 +541,342 @@ public:
             m_sceneDirtyModel = false;
         }
 
-        vp->applyRenderState(
-            count, curSel, selPos, selRot, selScale,
-            camPos, camState.yawDeg, camState.pitchDeg, camState.distance,
-            m_viewport->IsGameView(),
-            m_viewport->CanUndo(), m_viewport->CanRedo(), m_viewport->IsDirty(),
-            m_viewport->IsPlaying(), m_viewport->IsSimulating(),
-            std::move(items), modelChanged, taps, errorMsg, savedPath);
+        const bool gameView = m_viewport->IsGameView();
+        const bool canUndo = m_viewport->CanUndo();
+        const bool canRedo = m_viewport->CanRedo();
+        const bool dirty = m_viewport->IsDirty();
+        const bool playing = m_viewport->IsPlaying();
+        const bool simulating = m_viewport->IsSimulating();
+        auto* selected = curSel >= 0 ? m_session->FindObject(m_session->ObjectAt(curSel)) : nullptr;
+        const bool terrainAvailable = selected && !simulating &&
+            selected->ComponentWithInterface(Caver::GroundPolygonComponent::Interface()) &&
+            selected->ComponentWithInterface(Caver::GroundMeshGeneratorComponent::Interface());
+        const bool terrainOpened = std::exchange(m_terrainOpened, false);
+        const bool terrainApplied = std::exchange(m_terrainApplied, false);
+        const auto terrainVertices = std::exchange(m_terrainPublished, {});
+        const auto terrainStatus = m_terrainStatus;
+        m_publish = [=, items = std::move(items), taps = std::move(taps)](RubyQuickViewport* vp) mutable {
+            vp->applyRenderState(count, curSel, selPos, selRot, selScale,
+                                 camPos, camState.yawDeg, camState.pitchDeg, camState.distance,
+                                 gameView, canUndo, canRedo, dirty, playing, simulating,
+                                 std::move(items), modelChanged, taps, errorMsg, savedPath);
+            vp->publishTerrain(terrainAvailable, terrainOpened, terrainApplied, terrainVertices, terrainStatus);
+            if (!completedLoad.isEmpty())
+                vp->finishSceneLoad(completedLoad);
+            for (const auto& name : placedNames)
+                emit vp->objectPlaced(name);
+        };
     }
 
-    void render() override {
-        if (!m_initialized) return;
-
-        auto* fbo = framebufferObject();
-        const QSize sz = fbo ? fbo->size() : QSize(1, 1);
-        const GLuint fboId = fbo ? fbo->handle() : 0;
-
+    float prepareFrame(const QSize& size, bool clampDelta = true) {
         float dt = static_cast<float>(m_timer.nsecsElapsed()) * 1e-9f;
         m_timer.restart();
-        dt = std::clamp(dt, 0.001f, 0.1f);
+        dt = clampDelta ? std::clamp(dt, 0.001f, 0.1f) : std::max(dt, 0.001f);
 
-        m_viewport->Resize(sz.width(), sz.height());
-        m_viewport->Render(static_cast<unsigned int>(fboId), dt);
-
-        update();
+        m_viewport->Resize(size.width(), size.height());
+        m_viewport->SetContextTask([this] {
+            auto frames = std::move(m_pendingFrames);
+            m_pendingFrames.clear();
+            QString errorMsg;
+            QString savedPath;
+            QStringList placedNames;
+            QString completedLoad;
+            for (const auto& pending : frames)
+                applyCommands(pending, errorMsg, savedPath, placedNames, completedLoad);
+            prepareSnapshot(std::move(errorMsg), std::move(savedPath), std::move(placedNames),
+                            std::move(completedLoad));
+        });
+        return dt;
     }
 
-    // Pending document work that must run with the viewport's GLES context
-    // current. Called by EditorViewportTouch::Render once the offscreen context
-    // is selected and before the scene draws.
-    void applyQueuedDocumentWork() {
-        if (m_hasQueuedScene) {
-            m_hasQueuedScene = false;
-            if (!m_viewport->LoadScene(m_queuedScenePath.toStdString(),
-                                       m_queuedResDir.toStdString())) {
-                m_pendingLoadError = QStringLiteral("Failed to load scene: %1")
-                                         .arg(m_queuedScenePath);
-            } else {
-                m_sceneDirtyModel = true;
+    void renderGL(QOpenGLFramebufferObject& fbo) {
+        if (!m_initialized)
+            return;
+        const float dt = prepareFrame(fbo.size());
+        QQuickOpenGLUtils::resetOpenGLState();
+        m_viewport->Render(fbo.handle(), dt);
+        QQuickOpenGLUtils::resetOpenGLState();
+    }
+
+#ifdef CAVER_VULKAN
+    bool initializeVulkan(QQuickWindow* window, const QSize& size) {
+        auto* renderer = window->rendererInterface();
+        auto* instance = window->vulkanInstance();
+        const auto resource = [window, renderer](QSGRendererInterface::Resource id) {
+            return renderer->getResource(window, id);
+        };
+        auto* physical = static_cast<VkPhysicalDevice*>(resource(QSGRendererInterface::PhysicalDeviceResource));
+        auto* device = static_cast<VkDevice*>(resource(QSGRendererInterface::DeviceResource));
+        auto* queue = static_cast<VkQueue*>(resource(QSGRendererInterface::CommandQueueResource));
+        auto* family = static_cast<uint32_t*>(resource(QSGRendererInterface::GraphicsQueueFamilyIndexResource));
+        if (!instance || !physical || !device || !queue || !family)
+            return false;
+        auto* context = m_viewport->InitializeVulkan();
+        const bool enhanced = qgetenv("RUBY_VULKAN_PROFILE") == "enhanced";
+        m_initialized = Caver::VulkanBackendInitHosted(context, instance->vkInstance(), *physical,
+            *device, *queue, *family, size.width(), size.height(), enhanced);
+        if (!m_initialized)
+            m_viewport->Release();
+        return m_initialized;
+    }
+
+    Caver::RenderingContext* context() const { return m_viewport->Context(); }
+    void releaseVulkan() {
+        m_viewport->Release();
+        m_initialized = false;
+        m_sceneDirtyModel = true;
+        m_publish = {};
+        m_timer.restart();
+    }
+
+    bool renderVulkan(const QSize& size, float renderScale, float displayPixelRatio) {
+        m_renderScale = renderScale;
+        m_viewport->SetDevicePixelRatio(displayPixelRatio * renderScale);
+        return m_viewport->RenderVulkan(prepareFrame(size, false));
+    }
+
+    bool needsContinuousRendering() const { return m_viewport->NeedsContinuousRendering(); }
+#endif
+
+    QString placeObject(const RubyQuickViewport::Placement& placement) {
+        using Kind = RubyQuickViewport::PlacementKind;
+        const bool model = placement.kind == Kind::Model;
+        const int index = static_cast<int>(m_viewport->ObjectCount());
+        std::string original;
+        if (m_viewport->IsSimulating() || !m_viewport->SceneBytes(&original))
+            return {};
+        const auto sceneBytes = QByteArray::fromStdString(original);
+        const auto pivot = m_viewport->GetCameraState().pivot;
+        const QString base = model ? QFileInfo(placement.key).completeBaseName()
+                                  : (placement.key == "Empty" ? QStringLiteral("Object") : placement.key);
+        QSet<QString> names;
+        for (int i = 0; i < index; ++i)
+            names.insert(QString::fromStdString(m_viewport->ObjectName(i)));
+        QString name = base;
+        for (int suffix = 2; names.contains(name); ++suffix)
+            name = base + QStringLiteral("_") + QString::number(suffix);
+
+        QByteArray single;
+        QByteArray edited;
+        if (model) {
+            const QFileInfo file(QDir(m_resourcesDirectory).filePath(placement.key));
+            if (!file.isFile()) return {};
+            av::SceneData document;
+            document.objects.push_back(av::scene_build_model_object(
+                file.completeBaseName().toStdString(), name.toStdString()));
+            single = QByteArray::fromStdString(av::scene_serialize(document));
+        } else if (placement.kind == Kind::Primitive) {
+            single = ruby::native_scene::makePrimitive(placement.key, name);
+        } else {
+            QFile source(QDir(m_resourcesDirectory).filePath(placement.library + ".scl"));
+            const auto definition = source.open(QIODevice::ReadOnly)
+                ? ruby::native_scene::serializedTemplate(source.readAll(), placement.key) : QByteArray{};
+            if (definition.isEmpty()) return {};
+            Caver::Proto::Scene document;
+            auto* object = document.add_object();
+            object->set_identifier(name.toStdString());
+            object->set_template_name(placement.key.toStdString());
+            const auto existing = m_viewport->TemplateBytes(placement.key.toStdString());
+            if (existing.empty())
+                document.mutable_object_library()->add_imported_library(placement.library.toStdString());
+            single = QByteArray::fromStdString(document.SerializeAsString());
+            if (!existing.empty() && QByteArray::fromStdString(existing) != definition) {
+                const auto clipboard = ruby::native_scene::copyObjects(
+                    single, {0}, {{placement.key, definition}});
+                int addedCount = 0;
+                const auto resolveDefinition = [this](const QString& templateName) {
+                    return QByteArray::fromStdString(m_viewport->TemplateBytes(templateName.toStdString()));
+                };
+                edited = ruby::native_scene::pasteObjects(sceneBytes, clipboard,
+                    QVector3D(pivot.x, pivot.y, pivot.z), resolveDefinition, addedCount);
+                if (addedCount != 1) return {};
             }
         }
-        if (m_hasQueuedEdit) {
-            m_hasQueuedEdit = false;
-            if (!m_viewport->ReloadSceneBytes(m_queuedEdit.constData(),
-                                              static_cast<std::size_t>(m_queuedEdit.size()))) {
-                m_pendingLoadError = QStringLiteral("Could not apply the scene edit.");
-            } else {
-                m_sceneDirtyModel = true;
-            }
-            m_queuedEdit.clear();
+
+        if (edited.isEmpty()) {
+            edited = ruby::native_scene::appendObject(
+                sceneBytes, single, name, pivot.x, pivot.y, pivot.z);
         }
+        if (edited.isEmpty() ||
+            !m_viewport->ReloadSceneBytes(edited.constData(), static_cast<std::size_t>(edited.size()),
+                                          model ? index : -1))
+            return {};
+        m_viewport->SetSelection(index);
+        m_sceneDirtyModel = true;
+        return name;
+    }
+
+    void reloadScene(const QByteArray& bytes, QString& errorMsg) {
+        if (!m_viewport->ReloadSceneBytes(bytes.constData(), static_cast<std::size_t>(bytes.size()))) {
+            errorMsg = QStringLiteral("Could not apply the scene edit.");
+            return;
+        }
+        m_sceneDirtyModel = true;
     }
 
 private:
     std::unique_ptr<Caver::Editor::EditorSession> m_session;
     std::unique_ptr<Caver::Editor::EditorViewportTouch> m_viewport;
     QElapsedTimer m_timer;
+    float m_renderScale = 1.f;
+    Caver::Editor::ObjectHandle m_terrainHandle{};
+    int m_terrainIndex = -1;
+    ruby::native_scene::TerrainOutline m_terrain;
+    QList<QByteArray> m_inheritedTerrain;
+    QList<ruby::native_scene::TerrainVertex> m_terrainPublished;
+    bool m_terrainOpened = false;
+    bool m_terrainApplied = false;
+    QString m_terrainStatus;
     bool m_initialized = false;
     bool m_sceneDirtyModel = false;
-    QString m_queuedScenePath;
-    QString m_queuedResDir;
-    bool m_hasQueuedScene = false;
-    QByteArray m_queuedEdit;
-    bool m_hasQueuedEdit = false;
-    QString m_pendingLoadError;
+    QString m_resourcesDirectory;
+    std::vector<RubyQuickViewport::PendingState> m_pendingFrames;
+    std::function<void(RubyQuickViewport*)> m_publish;
 };
+class RubyQuickViewportRenderer final : public QQuickFramebufferObject::Renderer {
+    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override {
+        QOpenGLFramebufferObjectFormat format;
+        format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+        return new QOpenGLFramebufferObject(size, format);
+    }
+    void synchronize(QQuickFramebufferObject* item) override {
+        m_session.initialize();
+        m_session.synchronize(static_cast<RubyQuickViewport*>(item));
+    }
+    void render() override {
+        if (auto* fbo = framebufferObject())
+            m_session.renderGL(*fbo);
+        update();
+    }
+
+    RubyTouchRenderSession m_session;
+};
+
+#ifdef CAVER_VULKAN
+class RubyVulkanViewportNode final : public QSGNode {
+public:
+    RubyVulkanViewportNode(std::shared_ptr<RubyTouchRenderSession> renderSession, RubyQuickViewport* viewport)
+        : session(std::move(renderSession)), item(viewport) {
+        setFlag(UsePreprocess, true);
+    }
+
+    ~RubyVulkanViewportNode() override {
+        Caver::VulkanBackendWaitIdle(session->context());
+        delete textureNode;
+        session->releaseVulkan();
+    }
+
+    void preprocess() override {
+        if (!renderPending || failed || !item)
+            return;
+        renderPending = false;
+        // Qt has released the GUI thread after synchronization. Scene decoding
+        // and GPU uploads can run here while Qt continues handling input.
+        const bool rendered = session->renderVulkan(size, renderScale, displayPixelRatio);
+        session->publishPending(item);
+        if (!Caver::VulkanBackendHostedImage(session->context())) {
+            failed = true;
+            reportError(QStringLiteral("The ReCaver Vulkan viewport stopped submitting frames."));
+            return;
+        }
+        if (!rendered || session->needsContinuousRendering()) {
+            const auto viewport = item;
+            QMetaObject::invokeMethod(viewport, [viewport] {
+                if (viewport) viewport->update();
+            }, Qt::QueuedConnection);
+        }
+    }
+
+    std::shared_ptr<RubyTouchRenderSession> session;
+    QPointer<RubyQuickViewport> item;
+    std::function<void(const QString&)> reportError;
+    QSGSimpleTextureNode* textureNode = nullptr;
+    QSize size;
+    float renderScale = 1.f;
+    float displayPixelRatio = 1.f;
+    bool failed = false;
+    bool renderPending = false;
+};
+
+QSGNode* RubyQuickViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) {
+    auto* host = window();
+    if (host->rendererInterface()->graphicsApi() != QSGRendererInterface::Vulkan)
+        return QQuickFramebufferObject::updatePaintNode(oldNode, data);
+
+    const auto pixelRatio = host->effectiveDevicePixelRatio();
+    const QSize displaySize = (boundingRect().size() * pixelRatio).toSize();
+    // Qt still composites at display resolution. Cap the 3D target so MSAA
+    // does not multiply full-resolution buffer traffic on high-density phones.
+    constexpr qreal pixelBudget = 1440000;
+    const qreal area = qreal(displaySize.width()) * displaySize.height();
+    const auto scale = area > pixelBudget ? std::sqrt(pixelBudget / area) : 1.0;
+    const QSize size = displaySize * scale;
+    // Qt can sync an item during the portrait-to-landscape stack transition.
+    if (size.isEmpty() || size.width() <= size.height())
+        return oldNode;
+
+    auto* node = static_cast<RubyVulkanViewportNode*>(oldNode);
+    const auto reportError = [this](const QString& message) {
+        qWarning().noquote() << message;
+        QMetaObject::invokeMethod(this, [this, message] {
+            m_lastError = message;
+            emit lastErrorChanged();
+            if (m_isSceneLoading) {
+                m_isSceneLoading = false;
+                emit isSceneLoadingChanged();
+            }
+        }, Qt::QueuedConnection);
+    };
+    if (!node) {
+        if (!m_vulkanSession)
+            m_vulkanSession = std::make_shared<RubyTouchRenderSession>();
+        node = new RubyVulkanViewportNode(m_vulkanSession, this);
+        node->reportError = reportError;
+        node->size = size;
+        node->failed = !node->session->initializeVulkan(host, size);
+        if (node->failed)
+            reportError(QStringLiteral("Could not start the ReCaver Vulkan viewport."));
+        else
+            qInfo("Ruby Touch ReCaver Vulkan viewport initialized at %dx%d", size.width(), size.height());
+    }
+    if (node->failed)
+        return node;
+
+    auto* context = node->session->context();
+    if (size != node->size) {
+        Caver::VulkanBackendWaitIdle(context);
+        delete std::exchange(node->textureNode, nullptr);
+        if (!Caver::VulkanBackendResize(context, size.width(), size.height())) {
+            node->failed = true;
+            reportError(QStringLiteral("Could not resize the ReCaver Vulkan viewport."));
+            return node;
+        }
+        node->size = size;
+    }
+
+    if (!node->textureNode) {
+        const VkImage image = Caver::VulkanBackendHostedImage(context);
+        auto* texture = QNativeInterface::QSGVulkanTexture::fromNative(
+            image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, host, size);
+        if (!texture) {
+            node->failed = true;
+            reportError(QStringLiteral("Qt could not sample the ReCaver Vulkan viewport."));
+            return node;
+        }
+        node->textureNode = new QSGSimpleTextureNode();
+        node->textureNode->setOwnsTexture(true);
+        node->textureNode->setTexture(texture);
+        node->textureNode->setFiltering(QSGTexture::Linear);
+        node->appendChildNode(node->textureNode);
+    }
+    node->textureNode->setRect(boundingRect());
+    node->renderScale = static_cast<float>(scale);
+    node->displayPixelRatio = static_cast<float>(pixelRatio);
+    node->session->synchronize(this);
+    node->renderPending = true;
+    return node;
+}
+#endif
 #else
 // Desktop builds use RecaverViewport (OpenGL 3.3). Provide a minimal no-op
 // renderer if RubyQuickViewport is ever instantiated outside Android.
@@ -566,10 +980,11 @@ bool RubyQuickViewport::loadScene(const QString& path) {
     }
 
     m_filePath = path;
+    m_resourcesDirectory = resDir;
     m_hasModel = false;
     m_dirty = false;
-    m_isSceneLoading = false;
-    m_loadingProgress = 1.0f;
+    m_isSceneLoading = true;
+    m_loadingProgress = 0.0f;
     m_loadingStatus = QStringLiteral("Resources: %1").arg(QDir(resDir).dirName());
     qInfo().noquote() << "[RubyQuickViewport] scene" << path << "resources" << resDir;
     emit dirtyChanged();
@@ -584,6 +999,14 @@ void RubyQuickViewport::loadSceneAsync(const QString& path) {
     loadScene(path);
 }
 
+void RubyQuickViewport::finishSceneLoad(const QString& path) {
+    if (path != m_filePath) return;
+    m_isSceneLoading = false;
+    m_loadingProgress = 1.0f;
+    emit isSceneLoadingChanged();
+    emit loadingProgressChanged();
+}
+
 bool RubyQuickViewport::loadModel(const QString& path) {
     m_filePath = path;
     m_hasModel = true;
@@ -594,7 +1017,7 @@ bool RubyQuickViewport::loadModel(const QString& path) {
 }
 
 bool RubyQuickViewport::saveScene() {
-    if (m_filePath.isEmpty()) return false;
+    if (m_filePath.isEmpty() || m_hasModel || m_isSceneLoading) return false;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending.hasSaveScene = true;
@@ -640,8 +1063,13 @@ void RubyQuickViewport::togglePlay() {
     }
 }
 
-void RubyQuickViewport::setGameControl(int /*button*/, bool /*pressed*/) {
-    // Forwarded during simulation if on-screen virtual game controls are added.
+void RubyQuickViewport::setGameControl(int button, bool pressed) {
+    if (button < 1 || button > 3) return;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.gameControls.push_back({button, pressed});
+    }
+    update();
 }
 
 void RubyQuickViewport::selectObject(int index) {
@@ -649,10 +1077,6 @@ void RubyQuickViewport::selectObject(int index) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending.selection = index;
         m_pending.hasSelection = true;
-    }
-    if (m_selectedObject != index) {
-        m_selectedObject = index;
-        emit selectedObjectChanged();
     }
     update();
 }
@@ -666,10 +1090,6 @@ void RubyQuickViewport::focusObject(int index) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending.cameraCmd = CameraCommandType::FocusObject;
         m_pending.focusIndex = index;
-    }
-    if (m_selectedObject != index) {
-        m_selectedObject = index;
-        emit selectedObjectChanged();
     }
     update();
 }
@@ -704,7 +1124,6 @@ void RubyQuickViewport::toggleObjectVisibility(int index) {
         m_pending.visibilityIndex = index;
         m_pending.visibilityHidden = hidden;
     }
-    m_objectModel.toggleHidden(index);
     update();
 }
 
@@ -720,11 +1139,51 @@ QVariantMap RubyQuickViewport::getSelectedObjectData() const {
     map[QStringLiteral("y")] = m_selectedPos.y();
     map[QStringLiteral("z")] = m_selectedPos.z();
     map[QStringLiteral("rot")] = m_selectedRot.z();
+    map[QStringLiteral("rotX")] = m_selectedRot.x();
+    map[QStringLiteral("rotY")] = m_selectedRot.y();
+    map[QStringLiteral("rotZ")] = m_selectedRot.z();
     map[QStringLiteral("scale")] = m_selectedScale;
+    map[QStringLiteral("isGroundMesh")] = m_canMeshEdit;
     return map;
 }
 
+void RubyQuickViewport::setObjectName(const QString& name) {
+    if (m_isSimulating || m_selectedObject < 0 || name.trimmed().isEmpty() ||
+        getSelectedObjectData().value(QStringLiteral("name")).toString() == name.trimmed())
+        return;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.renameObject = name.trimmed();
+    }
+    update();
+}
+
+void RubyQuickViewport::applyTransform(float x, float y, float z, float rx, float ry, float rz, float scale) {
+    if (m_isSimulating || m_selectedObject < 0 || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(z) || !std::isfinite(rx) || !std::isfinite(ry) || !std::isfinite(rz) ||
+        !std::isfinite(scale) || scale <= 0)
+        return;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.hasTransform = true;
+        m_pending.transformPosition = {x, y, z};
+        m_pending.transformRotation = {rx, ry, rz};
+        m_pending.transformScale = scale;
+    }
+    update();
+}
+
 void RubyQuickViewport::nudgeSelectedCoord(int axis, float delta) {
+    if (m_meshEditActive && m_terrainVertex >= 0) {
+        if (axis == 0) m_terrainVertices[m_terrainVertex].position.rx() += delta;
+        if (axis == 1) m_terrainVertices[m_terrainVertex].position.ry() += delta;
+        if (axis == 2) {
+            adjustMeshEditZ(delta);
+            return;
+        }
+        refreshMeshEditPreview();
+        return;
+    }
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (axis == 0)      m_pending.nudgeX += delta;
@@ -735,6 +1194,12 @@ void RubyQuickViewport::nudgeSelectedCoord(int axis, float delta) {
 }
 
 void RubyQuickViewport::dragSelected(float dx, float dy, float dz) {
+    if (m_meshEditActive && m_terrainVertex >= 0) {
+        m_terrainVertices[m_terrainVertex].position += QPointF(dx, dy);
+        if (dz) adjustMeshEditZ(dz);
+        else refreshMeshEditPreview();
+        return;
+    }
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (!m_inDragEdit) {
@@ -902,7 +1367,77 @@ void RubyQuickViewport::cycleNavStep(int dir) {
     emit navStepChanged();
 }
 
-bool RubyQuickViewport::placeCurrentObject(const QString&) { return false; }
+QVariantList RubyQuickViewport::getAvailableModels() const {
+    QVariantList result;
+    if (m_resourcesDirectory.isEmpty()) return result;
+    const auto files = QDir(m_resourcesDirectory).entryInfoList(QDir::Files, QDir::Name | QDir::IgnoreCase);
+    for (const auto& file : files) {
+        const QString type = file.suffix().toLower();
+        if (type == "pod" || type == "glb") {
+            result.push_back(QVariantMap{{"name", file.completeBaseName()},
+                                         {"fileName", file.fileName()},
+                                         {"type", type.toUpper()}});
+        }
+    }
+    return result;
+}
+
+QVariantList RubyQuickViewport::getAvailableLibraries() const {
+    QVariantList result;
+    if (m_resourcesDirectory.isEmpty()) return result;
+    const auto files = QDir(m_resourcesDirectory).entryInfoList(QDir::Files, QDir::Name | QDir::IgnoreCase);
+    for (const auto& file : files) {
+        if (file.suffix() != "scl") continue;
+        const auto name = file.completeBaseName();
+        result.push_back(QVariantMap{{"name", name}, {"displayName", name}, {"path", name}});
+    }
+    return result;
+}
+
+QVariantList RubyQuickViewport::getTemplatesInLibrary(const QString& library) const {
+    QVariantList result;
+    if (m_resourcesDirectory.isEmpty() || library.isEmpty() || QFileInfo(library).fileName() != library)
+        return result;
+    QFile file(QDir(m_resourcesDirectory).filePath(library + ".scl"));
+    if (!file.open(QIODevice::ReadOnly)) return result;
+    const auto templates = ruby::native_scene::serializedTemplates(file.readAll());
+    for (auto it = templates.begin(); it != templates.end(); ++it)
+        result.push_back(QVariantMap{{"name", it.key()}, {"kind", tr("Template")}});
+    return result;
+}
+
+bool RubyQuickViewport::queuePlacement(Placement placement) {
+    if (m_filePath.isEmpty() || m_isSimulating || m_hasModel || m_isSceneLoading)
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.placements.push_back(std::move(placement));
+    }
+    update();
+    return true;
+}
+
+bool RubyQuickViewport::importModelObject(const QString& fileName) {
+    const QFileInfo file(fileName);
+    const auto type = file.suffix().toLower();
+    return file.fileName() == fileName && (type == "pod" || type == "glb") &&
+           queuePlacement({PlacementKind::Model, fileName, {}});
+}
+
+bool RubyQuickViewport::importTemplateObject(const QString& library, const QString& name) {
+    return !library.isEmpty() && QFileInfo(library).fileName() == library && !name.isEmpty() &&
+           queuePlacement({PlacementKind::Template, name, library});
+}
+
+bool RubyQuickViewport::importPrimitiveObject(const QString& kind) {
+    if (kind != "Water" && kind != "SpawnPoint" && kind != "Portal" && kind != "Empty")
+        return false;
+    return queuePlacement({PlacementKind::Primitive, kind, {}});
+}
+
+bool RubyQuickViewport::placeCurrentObject(const QString& kind) {
+    return importPrimitiveObject(kind.isEmpty() ? QStringLiteral("Empty") : kind);
+}
 
 void RubyQuickViewport::undo() {
     {
@@ -945,17 +1480,130 @@ void RubyQuickViewport::updateExclusionRects(const QVariantList& rects) {
     }
 }
 
-void RubyQuickViewport::beginMeshEdit() {}
-void RubyQuickViewport::applyMeshEdit() {}
-void RubyQuickViewport::discardMeshEdit() {}
-void RubyQuickViewport::adjustMeshEditZ(float) {}
-void RubyQuickViewport::insertMeshVertex(int, float, float) {}
-void RubyQuickViewport::deleteMeshVertex(int) {}
-void RubyQuickViewport::selectNextMeshVertex() {}
-void RubyQuickViewport::selectPrevMeshVertex() {}
-void RubyQuickViewport::refreshMeshEditPreview() {}
-void RubyQuickViewport::clearGroundRelief() {}
-void RubyQuickViewport::randomiseGroundRelief(int, float, float) {}
+void RubyQuickViewport::publishTerrain(bool available, bool opened, bool applied,
+                                       QList<native_scene::TerrainVertex> vertices, const QString& status) {
+    const bool changed = m_canMeshEdit != available || m_terrainStatus != status;
+    m_canMeshEdit = available;
+    m_terrainStatus = status;
+    if (opened || applied) {
+        m_meshEditActive = opened;
+        m_terrainVertices = std::move(vertices);
+        m_terrainVertex = opened ? 0 : -1;
+        emit meshEditActiveChanged();
+    }
+    if (changed || opened || applied)
+        emit meshEditVerticesChanged();
+}
+
+void RubyQuickViewport::queueTerrain(TerrainAction action) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        // Save and navigation can share the same editor frame with an Apply.
+        m_pending.terrainAction = action;
+        m_pending.terrainVertices = m_terrainVertices;
+        m_pending.terrainGenerator = static_cast<int>(boulderx::ground_generator());
+    }
+    update();
+}
+
+void RubyQuickViewport::beginMeshEdit() {
+    if (m_canMeshEdit && !m_meshEditActive)
+        queueTerrain(TerrainAction::Begin);
+}
+void RubyQuickViewport::applyMeshEdit() {
+    if (m_meshEditActive)
+        queueTerrain(TerrainAction::Apply);
+}
+void RubyQuickViewport::discardMeshEdit() {
+    if (!m_meshEditActive) return;
+    queueTerrain(TerrainAction::Discard);
+    publishTerrain(m_canMeshEdit, false, true, {}, {});
+}
+float RubyQuickViewport::meshEditZ() const {
+    return m_terrainVertex >= 0 ? m_terrainVertices.at(m_terrainVertex).frontDepth : 0.f;
+}
+void RubyQuickViewport::adjustMeshEditZ(float delta) {
+    if (m_terrainVertex < 0) return;
+    if (boulderx::ground_generator() == boulderx::GroundGenerator::Zypher) {
+        auto& vertex = m_terrainVertices[m_terrainVertex];
+        vertex.frontDepth += delta;
+        vertex.backDepth += delta;
+    } else {
+        for (auto& vertex : m_terrainVertices) {
+            vertex.frontDepth += delta;
+            vertex.backDepth += delta;
+        }
+    }
+    refreshMeshEditPreview();
+}
+void RubyQuickViewport::insertMeshVertex(int index, float x, float y) {
+    if (m_terrainVertex < 0) return;
+    if (index < 0 || index >= m_terrainVertices.size()) index = m_terrainVertex;
+    const auto a = m_terrainVertices.at(index);
+    const auto b = m_terrainVertices.at((index + 1) % m_terrainVertices.size());
+    const QPointF position = x || y ? QPointF(x, y) : (a.position + b.position) * 0.5;
+    m_terrainVertices.insert(index + 1, {position, (a.frontDepth + b.frontDepth) * .5f,
+                                         (a.backDepth + b.backDepth) * .5f});
+    m_terrainVertex = index + 1;
+    refreshMeshEditPreview();
+}
+void RubyQuickViewport::deleteMeshVertex(int index) {
+    if (m_terrainVertices.size() <= 3) return;
+    if (index < 0 || index >= m_terrainVertices.size()) index = m_terrainVertex;
+    if (index < 0) return;
+    m_terrainVertices.removeAt(index);
+    m_terrainVertex = std::min(index, int(m_terrainVertices.size()) - 1);
+    refreshMeshEditPreview();
+}
+void RubyQuickViewport::selectNextMeshVertex() {
+    if (m_terrainVertex < 0) return;
+    m_terrainVertex = (m_terrainVertex + 1) % m_terrainVertices.size();
+    emit meshEditVerticesChanged();
+}
+void RubyQuickViewport::selectPrevMeshVertex() {
+    if (m_terrainVertex < 0) return;
+    m_terrainVertex = (m_terrainVertex + m_terrainVertices.size() - 1) % m_terrainVertices.size();
+    emit meshEditVerticesChanged();
+}
+void RubyQuickViewport::refreshMeshEditPreview() {
+    if (!m_meshEditActive) return;
+    queueTerrain(TerrainAction::Preview);
+    emit meshEditVerticesChanged();
+}
+bool RubyQuickViewport::hasGroundRelief() const {
+    if (m_terrainVertices.isEmpty()) return false;
+    const auto first = m_terrainVertices.front();
+    return std::any_of(m_terrainVertices.begin(), m_terrainVertices.end(), [&](const auto& vertex) {
+        return std::fabs(vertex.frontDepth - first.frontDepth) > .001f ||
+               std::fabs(vertex.backDepth - first.backDepth) > .001f;
+    });
+}
+void RubyQuickViewport::clearGroundRelief() {
+    if (m_terrainVertex < 0) return;
+    const auto base = m_terrainVertices.at(m_terrainVertex);
+    for (auto& vertex : m_terrainVertices) {
+        vertex.frontDepth = base.frontDepth;
+        vertex.backDepth = base.backDepth;
+    }
+    refreshMeshEditPreview();
+}
+void RubyQuickViewport::randomiseGroundRelief(int seed, float amplitude, float frequency) {
+    if (m_terrainVertex < 0 || boulderx::ground_generator() != boulderx::GroundGenerator::Zypher) return;
+    m_terrainSeed = seed < 0 ? int(QRandomGenerator::global()->generate() & 0x7fffffffu) : seed;
+    std::vector<boulderx::Node> nodes;
+    for (const auto& vertex : m_terrainVertices)
+        nodes.push_back({vertex.position.x(), vertex.position.y(), vertex.frontDepth, vertex.backDepth});
+    const auto baseline = m_terrainVertices.at(m_terrainVertex);
+    const float strength = amplitude < 0.f ? 1.f : std::clamp(amplitude, 0.f, 1.f);
+    Q_UNUSED(frequency)
+    boulderx::randomise_node_depths(nodes, std::fabs(baseline.frontDepth), std::fabs(baseline.backDepth),
+                                   m_terrainSeed);
+    for (int i = 0; i < m_terrainVertices.size(); ++i) {
+        m_terrainVertices[i].frontDepth += strength * (nodes[i].front_depth - m_terrainVertices[i].frontDepth);
+        m_terrainVertices[i].backDepth += strength * (nodes[i].back_depth - m_terrainVertices[i].backDepth);
+    }
+    refreshMeshEditPreview();
+}
 
 void RubyQuickViewport::beginWaterMeshEdit() {}
 void RubyQuickViewport::applyWaterMeshEdit() {}
@@ -981,29 +1629,56 @@ bool RubyQuickViewport::isPointExcluded(const QPointF& pt) const {
 }
 
 void RubyQuickViewport::touchEvent(QTouchEvent* event) {
+    if (event->type() == QEvent::TouchCancel) {
+        touchUngrabEvent();
+        event->accept();
+        return;
+    }
+
     const float dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1.0f;
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_pending.pixelRatio = dpr;
+    bool forwarded = false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending.pixelRatio = dpr;
+        for (const QEventPoint& point : event->points()) {
+            const QPointF pos = point.position();
+            const auto action = point.state();
+            if (action == QEventPoint::Pressed && !isPointExcluded(pos)) {
+                m_activeTouchIds.insert(point.id());
 
-    for (const QEventPoint& pt : event->points()) {
-        const QPointF pos = pt.position();
-        if (pt.state() == QEventPoint::Pressed && isPointExcluded(pos)) {
-            event->ignore();
-            return;
-        }
-        const float px = float(pos.x()) * dpr;
-        const float py = float(pos.y()) * dpr;
+                m_pending.touches.push_back({TouchActionType::Begin, point.id(),
+                                             float(pos.x()) * dpr, float(pos.y()) * dpr});
+                forwarded = true;
+            } else if (m_activeTouchIds.contains(point.id())) {
 
-        if (pt.state() == QEventPoint::Pressed) {
-            m_pending.touches.push_back({ TouchActionType::Begin, pt.id(), px, py });
-        } else if (pt.state() == QEventPoint::Updated) {
-            m_pending.touches.push_back({ TouchActionType::Move, pt.id(), px, py });
-        } else if (pt.state() == QEventPoint::Released) {
-            m_pending.touches.push_back({ TouchActionType::End, pt.id(), px, py });
+                if (action == QEventPoint::Updated) {
+                    m_pending.touches.push_back({TouchActionType::Move, point.id(),
+                                                 float(pos.x()) * dpr, float(pos.y()) * dpr});
+                } else if (action == QEventPoint::Released) {
+                    m_activeTouchIds.remove(point.id());
+                    m_pending.touches.push_back({TouchActionType::End, point.id(), 0, 0});
+                }
+                forwarded = true;
+            }
         }
     }
-    event->accept();
+    event->setAccepted(forwarded);
+    if (forwarded) update();
+}
+
+void RubyQuickViewport::touchUngrabEvent() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_activeTouchIds.clear();
+        m_pending.touches.push_back({TouchActionType::Cancel, 0, 0, 0});
+    }
     update();
+}
+
+void RubyQuickViewport::mouseUngrabEvent() {
+    if (!m_mouseDragging) return;
+    m_mouseDragging = false;
+    touchUngrabEvent();
 }
 
 void RubyQuickViewport::mousePressEvent(QMouseEvent* event) {
@@ -1075,7 +1750,7 @@ RubyQuickViewport::PendingState RubyQuickViewport::takePendingState() {
 
 void RubyQuickViewport::applyRenderState(
     int objectCount, int selection,
-    const QVector3D& selPos, float selRot, float selScale,
+    const QVector3D& selPos, const QVector3D& selRot, float selScale,
     const QVector3D& camPos, float camYaw, float camPitch,
     float camDistance, bool isGameView,
     bool canUndo, bool canRedo, bool dirty,
@@ -1093,14 +1768,15 @@ void RubyQuickViewport::applyRenderState(
         // Replace even when the list is empty: deleting the last object has to
         // empty the outliner too.
         m_objectModel.setObjects(std::move(items));
+        emit objectListChanged();
     }
     if (m_selectedObject != selection) {
         m_selectedObject = selection;
         emit selectedObjectChanged();
     }
-    if (m_selectedPos != selPos || m_selectedRot.z() != selRot || m_selectedScale != selScale) {
+    if (m_selectedPos != selPos || m_selectedRot != selRot || m_selectedScale != selScale) {
         m_selectedPos = selPos;
-        m_selectedRot.setZ(selRot);
+        m_selectedRot = selRot;
         m_selectedScale = selScale;
         emit selectedTransformChanged();
     }
@@ -1128,7 +1804,7 @@ void RubyQuickViewport::applyRenderState(
         m_isSimulating = isSimulating;
         emit simulationStateChanged();
     }
-    if (!errorMsg.isEmpty() && m_lastError != errorMsg) {
+    if (!errorMsg.isEmpty()) {
         m_lastError = errorMsg;
         emit lastErrorChanged();
     }

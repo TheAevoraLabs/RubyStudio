@@ -293,6 +293,55 @@ QList<QByteArray> serializedComponents(const QByteArray& object) {
     return components;
 }
 
+QByteArray makePrimitive(const QString& kind, const QString& name) {
+    const auto id = name.toStdString();
+    if (kind == "Water") {
+        using namespace Caver::Proto;
+        Scene scene;
+        auto* object = scene.add_object();
+        object->set_identifier(id);
+        const auto add = [object](const char* type, int id) {
+            auto* component = object->add_component();
+            component->set_class_name(type);
+            component->set_identifier(id);
+            return component;
+        };
+        auto* rectangle = object->mutable_local_aabb();
+        rectangle->set_x(-150.f);
+        rectangle->set_y(-40.f);
+        rectangle->set_width(300.f);
+        rectangle->set_height(80.f);
+        auto* water = add("WaterMesh", 101)->MutableExtension(WaterMeshComponent::extension);
+        water->set_bounds_shape_id(103);
+        water->set_texture_mapping_id(106);
+        auto* front = water->mutable_front_color();
+        front->set_r(.20f);
+        front->set_g(.50f);
+        front->set_b(.85f);
+        front->set_a(.78f);
+        auto* surface = water->mutable_surface_color();
+        surface->set_r(.40f);
+        surface->set_g(.75f);
+        surface->set_b(1.f);
+        surface->set_a(.82f);
+        *add("Shape", 103)->MutableExtension(ShapeComponent::extension)->mutable_rectangle() = *rectangle;
+        auto* mapping = add("TextureMapping", 106)->MutableExtension(TextureMappingComponent::extension);
+        mapping->set_texture_name("water");
+        mapping->set_scale(64.f);
+        return QByteArray::fromStdString(scene.SerializeAsString());
+    }
+
+    av::SceneObject object;
+    if (kind == "SpawnPoint") object = av::scene_build_spawn_object(id, 0, 0);
+    else if (kind == "Portal") object = av::scene_build_portal_object(id, 0, 0);
+    else if (kind == "CollisionShape") object = av::scene_build_collision_shape_object(id, 0, 0);
+    else if (kind == "Terrain") object = av::scene_build_grass_ground_mesh_object(id, 0, 0, 0, 300, 120, "graveyard_grass");
+    else object.name = id;
+    av::SceneData scene;
+    scene.objects.push_back(std::move(object));
+    return QByteArray::fromStdString(av::scene_serialize(scene));
+}
+
 QByteArray appendObject(const QByteArray& scene, const QByteArray& single,
                         const QString& name, float x, float y, float z) {
     try {

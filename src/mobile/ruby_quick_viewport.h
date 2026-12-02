@@ -1,11 +1,11 @@
 #pragma once
 
 // ============================================================================
-// ruby_quick_viewport.h — ReCaver-Native QQuickFramebufferObject Bridge
+// ruby_quick_viewport.h — ReCaver viewport for Qt Quick
 //
 // Forwards QML touch, camera, selection, transform, undo/redo, simulation,
 // and scene lifecycle to Caver::Editor::EditorSession and
-// Caver::Editor::EditorViewportTouch (GLES 1.1 offscreen FBO on Android).
+// Caver::Editor::EditorViewportTouch.
 //
 // Attribution: Quantum Creeper / Aevora Labs
 // ============================================================================
@@ -14,10 +14,13 @@
 #error "CAVER_MOBILE_EDITOR (GLES 1.1) and CAVER_DESKTOP_EXPERIMENTAL (GL 3.3) are mutually exclusive"
 #endif
 
+#include "ruby/editor/native_scene_tools.h"
+
 #include <QAbstractListModel>
 #include <QPointF>
 #include <QQuickFramebufferObject>
 #include <QRectF>
+#include <QSet>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -36,6 +39,8 @@ class EditorViewportTouch;
 } // namespace Caver
 
 namespace ruby::android {
+
+class RubyTouchRenderSession;
 
 struct SceneObjectItem {
     QString name;
@@ -68,6 +73,7 @@ public:
 
     void setObjects(QVector<SceneObjectItem> items);
     void toggleHidden(int idx);
+    QVariantList snapshot() const;
 
 private:
     QVector<SceneObjectItem> m_objects;
@@ -122,7 +128,7 @@ class RubyQuickViewport : public QQuickFramebufferObject {
 
     // Ground/Water mesh edit state properties (QML contract)
     Q_PROPERTY(bool meshEditActive READ meshEditActive NOTIFY meshEditActiveChanged)
-    Q_PROPERTY(bool canMeshEdit READ canMeshEdit NOTIFY selectedObjectChanged)
+    Q_PROPERTY(bool canMeshEdit READ canMeshEdit NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(int meshVertexCount READ meshVertexCount NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(int selectedMeshVertex READ selectedMeshVertex NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(float meshEditZ READ meshEditZ NOTIFY meshEditVerticesChanged)
@@ -138,7 +144,7 @@ class RubyQuickViewport : public QQuickFramebufferObject {
     Q_PROPERTY(float selectedWaterDepth READ selectedWaterDepth NOTIFY selectedTransformChanged)
 
 public:
-    enum class TouchActionType { Begin, Move, End };
+    enum class TouchActionType { Begin, Move, End, Cancel };
     struct PendingTouch {
         TouchActionType type;
         int id;
@@ -146,12 +152,36 @@ public:
         float y;
     };
 
+    struct GameControl {
+        int button;
+        bool pressed;
+    };
+
     enum class SimAction { None, Play, Pause, Stop };
     enum class UndoAction { None, Undo, Redo };
     enum class CameraCommandType { None, Reset, Frame, FocusObject, SetGameView, SetPreset, SetState };
 
+    enum class PlacementKind { Model, Template, Primitive };
+    struct Placement {
+        PlacementKind kind;
+        QString key;
+        QString library;
+    };
+
+    enum class TerrainAction { None, Begin, Preview, Apply, Discard };
+
     struct PendingState {
+        TerrainAction terrainAction = TerrainAction::None;
+        QList<native_scene::TerrainVertex> terrainVertices;
+        int terrainGenerator = 2;
+        QString renameObject;
+        bool hasTransform = false;
+        QVector3D transformPosition;
+        QVector3D transformRotation;
+        float transformScale = 1.f;
+        std::vector<Placement> placements;
         std::vector<PendingTouch> touches;
+        std::vector<GameControl> gameControls;
         float panX = 0.0f;
         float panY = 0.0f;
         float dolly = 0.0f;
@@ -259,14 +289,14 @@ public:
     float selectedScale() const { return m_selectedScale; }
 
     bool meshEditActive() const { return m_meshEditActive; }
-    bool canMeshEdit() const { return false; }
-    int meshVertexCount() const { return 0; }
-    int selectedMeshVertex() const { return -1; }
-    float meshEditZ() const { return 0.0f; }
-    Q_INVOKABLE bool hasGroundRelief() const { return false; }
-    Q_INVOKABLE bool groundReliefStaged() const { return false; }
-    Q_INVOKABLE int groundReliefSeed() const { return 0; }
-    QString groundGeneratorStatus() const { return QString(); }
+    bool canMeshEdit() const { return m_canMeshEdit; }
+    int meshVertexCount() const { return m_terrainVertices.size(); }
+    int selectedMeshVertex() const { return m_terrainVertex; }
+    float meshEditZ() const;
+    Q_INVOKABLE bool hasGroundRelief() const;
+    Q_INVOKABLE bool groundReliefStaged() const { return hasGroundRelief(); }
+    Q_INVOKABLE int groundReliefSeed() const { return m_terrainSeed; }
+    QString groundGeneratorStatus() const { return m_terrainStatus; }
 
     bool waterEditActive() const { return m_waterEditActive; }
     bool canWaterMeshEdit() const { return false; }
@@ -299,6 +329,11 @@ public:
     Q_INVOKABLE void duplicateObject(int index);
     Q_INVOKABLE void toggleObjectVisibility(int index);
     Q_INVOKABLE QVariantMap getSelectedObjectData() const;
+    Q_INVOKABLE void setObjectName(const QString& name);
+    Q_INVOKABLE void applyTransform(float x, float y, float z, float rx, float ry, float rz, float scale);
+    Q_INVOKABLE QVariantList objectsSnapshot() const { return m_objectModel.snapshot(); }
+    void publishTerrain(bool available, bool opened, bool applied,
+                        QList<native_scene::TerrainVertex> vertices, const QString& status);
 
     // Transform & gizmo actions (forwarded to EditorViewportTouch)
     Q_INVOKABLE void nudgeSelectedCoord(int axis, float delta);
@@ -320,6 +355,12 @@ public:
     Q_INVOKABLE void cycleNavStep(int dir = 1);
 
     // Object placement & undo/redo
+    Q_INVOKABLE QVariantList getAvailableModels() const;
+    Q_INVOKABLE QVariantList getAvailableLibraries() const;
+    Q_INVOKABLE QVariantList getTemplatesInLibrary(const QString& library) const;
+    Q_INVOKABLE bool importModelObject(const QString& fileName);
+    Q_INVOKABLE bool importTemplateObject(const QString& library, const QString& name);
+    Q_INVOKABLE bool importPrimitiveObject(const QString& kind);
     Q_INVOKABLE bool placeCurrentObject(const QString& templatePath = QString());
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -362,8 +403,9 @@ public:
 
     // Render-thread synchronization helpers (called by Renderer::synchronize)
     PendingState takePendingState();
+    void finishSceneLoad(const QString& path);
     void applyRenderState(int objectCount, int selection,
-                          const QVector3D& selPos, float selRot, float selScale,
+                          const QVector3D& selPos, const QVector3D& selRot, float selScale,
                           const QVector3D& camPos, float camYaw, float camPitch,
                           float camDistance, bool isGameView,
                           bool canUndo, bool canRedo, bool dirty,
@@ -378,8 +420,10 @@ signals:
     void selectedObjectChanged();
     void objectTapped(int index, bool doubleTap);
     void sceneLoaded();
+    void objectListChanged();
     void sceneSaved(const QString& path);
     void modelLoaded();
+    void objectPlaced(const QString& name);
     void undoStateChanged();
     void dirtyChanged();
     void lastErrorChanged();
@@ -398,7 +442,12 @@ signals:
     void waterEditVerticesChanged();
 
 protected:
+#ifdef CAVER_VULKAN
+    QSGNode* updatePaintNode(QSGNode*, UpdatePaintNodeData*) override;
+#endif
     void touchEvent(QTouchEvent* event) override;
+    void touchUngrabEvent() override;
+    void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -410,8 +459,15 @@ private:
 
     mutable std::mutex m_mutex;
     PendingState m_pending;
+#ifdef CAVER_VULKAN
+    std::shared_ptr<RubyTouchRenderSession> m_vulkanSession;
+#endif
+    QSet<int> m_activeTouchIds;
 
+    bool queuePlacement(Placement placement);
+    void queueTerrain(TerrainAction action);
     QString m_filePath;
+    QString m_resourcesDirectory;
     QString m_lastError;
     QString m_modelName;
     QString m_loadingStatus;
@@ -441,6 +497,11 @@ private:
     float m_selectedScale = 1.0f;
 
     bool m_meshEditActive = false;
+    bool m_canMeshEdit = false;
+    int m_terrainVertex = -1;
+    int m_terrainSeed = 0;
+    QString m_terrainStatus;
+    QList<native_scene::TerrainVertex> m_terrainVertices;
     bool m_waterEditActive = false;
     bool m_mouseDragging = false;
     bool m_inDragEdit = false;

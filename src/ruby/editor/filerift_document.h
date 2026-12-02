@@ -2,7 +2,7 @@
 
 #include "tools/filerift.h"
 
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
 #include "caver/editor/FileRift.h"
 #endif
 
@@ -24,7 +24,7 @@ inline bool HasLegacyBanner(const std::string& text) {
 inline bool IsNativeDocument(const std::string& text, const std::string& type = {}) {
     if (HasNativeBanner(text))
         return true;
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     if (Caver::FileRift::Supports(type) && !HasLegacyBanner(text)) {
         // Legacy FileRift uses capitalized field names. Preserve that path for
         // loose legacy source with no banner.
@@ -52,8 +52,16 @@ inline bool IsSourcePath(const std::string& path) {
     return suffix == "rift" || suffix == "filerift";
 }
 
+inline bool SupportsDocument(const std::string& type) {
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
+    if (Caver::FileRift::Supports(::filerift::normalize_filetype(type)))
+        return true;
+#endif
+    return ::filerift::is_supported_filetype(type);
+}
+
 inline std::string DetectDocumentType(const std::string& path, const std::string& text = {}) {
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     if (const auto type = Caver::FileRift::DocumentType(text); !type.empty())
         return type;
     auto candidate = path;
@@ -75,7 +83,7 @@ inline std::string DetectDocumentType(const std::string& path, const std::string
 
 inline std::string DecodeDocument(const std::string& bytes, const std::string& type,
                                   std::string* error = nullptr) {
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     const auto schema = ::filerift::normalize_filetype(type);
     if (Caver::FileRift::Supports(schema)) {
         std::string output;
@@ -98,7 +106,7 @@ inline std::string DecodeDocument(const std::string& bytes, const std::string& t
 
 inline std::string EncodeDocument(const std::string& text, const std::string& type) {
     if (IsNativeDocument(text, type)) {
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
         std::string output;
         std::string reason;
         const auto schema = type.empty() ? Caver::FileRift::DocumentType(text)
@@ -127,7 +135,7 @@ inline std::string EncodeDocument(const std::string& text, const std::string& ty
 }
 
 inline std::string EditorSource(const std::string& text, const std::string& type) {
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     if (HasNativeBanner(text)) {
         std::string source;
         if (Caver::FileRift::UnwrapSourceMarkdown(text, source))
@@ -143,7 +151,7 @@ inline std::string EditorSource(const std::string& text, const std::string& type
 
 inline std::string MarkdownForSource(const std::string& text, const std::string& type) {
     EncodeDocument(text, type);
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     if (IsNativeDocument(text, type) && !HasNativeBanner(text))
         return Caver::FileRift::WrapSourceMarkdown(text, type);
 #endif
@@ -151,7 +159,7 @@ inline std::string MarkdownForSource(const std::string& text, const std::string&
 }
 
 inline std::string RawProtobuf(const std::string& bytes, const std::string& type) {
-#if AEVORA_HAS_RECAVER
+#if AEVORA_HAS_RECAVER || defined(CAVER_MOBILE_EDITOR)
     std::string markdown, error;
     if (Caver::FileRift::ExportMarkdown(bytes, type, markdown, &error)) {
         const auto start = markdown.find("\n", markdown.find("```textproto"));

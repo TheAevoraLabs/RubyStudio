@@ -382,8 +382,57 @@ public class RubyActivity extends QtActivity {
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        final View decor = getWindow().getDecorView();
+        final boolean landscape =
+                newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        // Resize the Android surface before Qt announces the new orientation.
+        // Otherwise Qt's acquire can block while accessibility waits on Qt.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.graphics.Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+            int width = bounds.width(), height = bounds.height();
+            if (width > 0 && height > 0 && (width > height) == landscape)
+                refreshQtSurface(decor, width, height);
+        }
         super.onConfigurationChanged(newConfig);
         hideSystemBars();
+        // The window bounds are available before Qt lays out its SurfaceView.
+        // Recheck briefly during rotation while the compositor replaces buffers.
+        refreshQtSurfaceAfterRotation(decor, landscape, 0);
+    }
+
+    private void refreshQtSurfaceAfterRotation(View decor, boolean landscape, int attempt) {
+        decor.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            int width = decor.getWidth();
+            int height = decor.getHeight();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+                width = bounds.width();
+                height = bounds.height();
+            }
+            if (width > 0 && height > 0 && (width > height) == landscape)
+                refreshQtSurface(decor, width, height);
+            if (attempt < 6)
+                refreshQtSurfaceAfterRotation(decor, landscape, attempt + 1);
+        }, 32);
+    }
+
+    private void refreshQtSurface(View view, int width, int height) {
+        if (view instanceof android.view.SurfaceView &&
+                view.getClass().getName().equals("org.qtproject.qt.android.QtSurface")) {
+            if (view.getWidth() == width && view.getHeight() == height) return;
+            android.view.ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null && (params.width != width || params.height != height)) {
+                params.width = width;
+                params.height = height;
+                view.setLayoutParams(params);
+            }
+            view.layout(0, 0, width, height);
+        } else if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup parent = (android.view.ViewGroup) view;
+            for (int i = 0; i < parent.getChildCount(); ++i)
+                refreshQtSurface(parent.getChildAt(i), width, height);
+        }
     }
 
     @Override
@@ -712,7 +761,7 @@ public class RubyActivity extends QtActivity {
     }
 
     public void forceLandscape() {
-        runOnUiThread(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
+        runOnUiThread(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
     }
 
     public void setOrientationPortrait() {

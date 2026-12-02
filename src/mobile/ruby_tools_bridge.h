@@ -8,11 +8,13 @@ namespace ruby::android {
 
 class RubyToolsBridge : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool batchRunning READ batchRunning NOTIFY batchRunningChanged)
     Q_PROPERTY(QString lastStatusMessage READ lastStatusMessage NOTIFY statusChanged)
 
 public:
     explicit RubyToolsBridge(QObject* parent = nullptr);
 
+    bool batchRunning() const { return m_batchRunning; }
     QString lastStatusMessage() const { return m_lastStatus; }
 
     Q_INVOKABLE bool convertModel(const QString& sourcePath, const QString& destPath, double scale, bool flipUv);
@@ -77,11 +79,13 @@ public:
     Q_INVOKABLE QVariantList getModdingGuides();
 
 signals:
+    void batchRunningChanged();
     void statusChanged();
     void conversionStarted();
     void conversionFinished(bool success, const QString& outputPath, const QString& errorMessage);
 
 private:
+    bool m_batchRunning = false;
     QString m_lastStatus;
 };
 

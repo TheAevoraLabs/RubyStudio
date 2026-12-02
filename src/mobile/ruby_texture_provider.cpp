@@ -1,33 +1,44 @@
 #include "ruby_texture_provider.h"
 #include "platform/pvr_loader.h"
+#include <QDataStream>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QTransform>
 #include <vector>
-#include <cstdint>
+#include <limits>
 
 namespace ruby::android {
 
-#pragma pack(push, 1)
-struct PVRv2Hdr {
-    uint32_t header_size  = 52;
-    uint32_t height;
-    uint32_t width;
-    uint32_t mip_count    = 1;
-    uint32_t flags;        // 0x12 = RGBA8888 uncompressed
-    uint32_t data_size;
-    uint32_t bpp          = 32;
-    uint32_t mask_r       = 0;
-    uint32_t mask_g       = 0;
-    uint32_t mask_b       = 0;
-    uint32_t mask_a       = 0;
-    uint32_t magic        = 0x21525650; // "PVR!"
-    uint32_t num_surfaces = 1;
-};
-#pragma pack(pop)
+namespace {
+
+QImage decodeGameTexture(QFile& input) {
+    if (!input.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray bytes = input.readAll();
+    input.close();
+    std::vector<uint8_t> rgba;
+    int width = 0, height = 0;
+    if (!pvr_decode_to_rgba(reinterpret_cast<const uint8_t*>(bytes.constData()),
+                            static_cast<size_t>(bytes.size()), rgba, width, height))
+        return {};
+
+    // Game assets store bottom-up, premultiplied pixels. PNGs are top-down
+    // with straight alpha. Clamp stray RGB in externally authored textures
+    // before Qt interprets the buffer as premultiplied.
+    for (size_t i = 0; i < rgba.size(); i += 4) {
+        rgba[i] = qMin(rgba[i], rgba[i + 3]);
+        rgba[i + 1] = qMin(rgba[i + 1], rgba[i + 3]);
+        rgba[i + 2] = qMin(rgba[i + 2], rgba[i + 3]);
+    }
+    return QImage(rgba.data(), width, height, QImage::Format_RGBA8888_Premultiplied)
+        .mirrored(false, true).convertToFormat(QImage::Format_RGBA8888);
+}
+
+} // namespace
 
 RubyTextureProvider::RubyTextureProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
@@ -37,36 +48,16 @@ RubyTextureProvider::RubyTextureProvider()
 bool RubyTextureProvider::decodeImage(const QString& path, QImage& outImage, bool& outIsPvr) {
     QFile input(path);
     const QString low = path.toLower();
-    outIsPvr = low.endsWith(QStringLiteral(".pvr")) || low.endsWith(QStringLiteral(".tex")) || low.endsWith(QStringLiteral(".tex.png"));
+    const bool expectedGameTexture = low.endsWith(QStringLiteral(".pvr")) ||
+        low.endsWith(QStringLiteral(".tex")) || low.endsWith(QStringLiteral(".tex.png"));
 
-    if (outIsPvr) {
-        if (input.open(QIODevice::ReadOnly)) {
-            const QByteArray bytes = input.readAll();
-            std::vector<uint8_t> rgba;
-            int width = 0, height = 0;
-            if (pvr_decode_to_rgba(reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<size_t>(bytes.size()), rgba, width, height)) {
-                outImage = QImage(rgba.data(), width, height, QImage::Format_RGBA8888).copy();
-            }
-            input.close();
-        }
-    }
-
-    if (outImage.isNull()) {
+    outImage = expectedGameTexture ? decodeGameTexture(input) : QImage();
+    outIsPvr = !outImage.isNull();
+    if (outImage.isNull())
         outImage.load(path);
-    }
-
-    if (outImage.isNull() && !outIsPvr) {
-        // Retry pvr decoding just in case extension was omitted
-        if (input.open(QIODevice::ReadOnly)) {
-            const QByteArray bytes = input.readAll();
-            std::vector<uint8_t> rgba;
-            int width = 0, height = 0;
-            if (pvr_decode_to_rgba(reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<size_t>(bytes.size()), rgba, width, height)) {
-                outImage = QImage(rgba.data(), width, height, QImage::Format_RGBA8888).copy();
-                outIsPvr = true;
-            }
-            input.close();
-        }
+    if (outImage.isNull() && !expectedGameTexture) {
+        outImage = decodeGameTexture(input);
+        outIsPvr = !outImage.isNull();
     }
 
     return !outImage.isNull();
@@ -216,7 +207,8 @@ bool RubyTextureBridge::exportPng(const QString& destPath) {
     if (target.isEmpty()) {
         target = m_path + QStringLiteral(".png");
     }
-    return m_original.save(target, "PNG");
+    QSaveFile out(target);
+    return out.open(QIODevice::WriteOnly) && m_original.save(&out, "PNG") && out.commit();
 }
 
 bool RubyTextureBridge::exportPvr(int outW, int outH, const QString& destPath) {
@@ -227,26 +219,40 @@ bool RubyTextureBridge::exportPvr(int outW, int outH, const QString& destPath) {
     QString target = destPath;
     if (target.isEmpty()) {
         QFileInfo fi(m_path);
-        target = fi.dir().filePath(fi.completeBaseName() + QStringLiteral(".pvr"));
+        QString base = fi.completeBaseName();
+        if (base.endsWith(QStringLiteral(".pvr"), Qt::CaseInsensitive))
+            base.chop(4);
+        target = fi.dir().filePath(base + QStringLiteral(".pvr"));
     }
 
-    QImage img = (outW != m_original.width() || outH != m_original.height())
-        ? m_original.scaled(outW, outH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGBA8888)
-        : m_original.convertToFormat(QImage::Format_RGBA8888);
+    const quint64 dataSize = quint64(outW) * quint64(outH) * 4;
+    if (outW > 8192 || outH > 8192 || dataSize > std::numeric_limits<quint32>::max())
+        return false;
+    const QImage img = m_original.scaled(outW, outH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+        .convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+    if (img.isNull())
+        return false;
 
-    const uint32_t data_size = static_cast<uint32_t>(outW * outH * 4);
-    PVRv2Hdr hdr;
-    hdr.height    = static_cast<uint32_t>(outH);
-    hdr.width     = static_cast<uint32_t>(outW);
-    hdr.flags     = 0x12; // RGBA8888 uncompressed
-    hdr.data_size = data_size;
+    QSaveFile out(target);
+    if (!out.open(QIODevice::WriteOnly))
+        return false;
+    QDataStream header(&out);
+    header.setByteOrder(QDataStream::LittleEndian);
+    // PVR v2, RGBA8888, one surface and zero additional mip levels.
+    header << quint32(52) << quint32(outH) << quint32(outW) << quint32(0)
+           << quint32(0x12) << quint32(dataSize) << quint32(32)
+           << quint32(0x000000ff) << quint32(0x0000ff00)
+           << quint32(0x00ff0000) << quint32(0xff000000)
+           << quint32(0x21525650) << quint32(1);
+    if (header.status() != QDataStream::Ok)
+        return false;
 
-    QFile out(target);
-    if (!out.open(QIODevice::WriteOnly)) return false;
-    out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
-    out.write(reinterpret_cast<const char*>(img.constBits()), static_cast<qint64>(data_size));
-    out.close();
-    return true;
+    const qint64 rowSize = qint64(outW) * 4;
+    for (int y = img.height() - 1; y >= 0; --y) {
+        if (out.write(reinterpret_cast<const char*>(img.constScanLine(y)), rowSize) != rowSize)
+            return false;
+    }
+    return out.commit();
 }
 
 } // namespace ruby::android
