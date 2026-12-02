@@ -31,6 +31,7 @@ public:
     bool openSceneBytes(const QString& scenePath, const QString& resourcesDirectory,
                         const QByteArray& encodedScene);
     bool saveScene(const QString& scenePath);
+    bool refreshSceneAssets();
     QByteArray sceneBytes() const;
     QVector3D placementPoint(std::optional<QPointF> cursor = {}) const;
     QByteArray copySelection() const;
@@ -118,7 +119,7 @@ public:
     ruby::WorldMeshToolMode worldMeshToolMode() const;
     void setCollisionOverlayVisible(bool visible);
     bool collisionOverlayVisible() const;
-    void notifySceneMutated();
+    bool commitWorldMeshEdit(bool embedGeometry = false);
 
     void setGizmoOp(int op);
     int gizmoOp() const;
@@ -149,7 +150,8 @@ public:
     bool canEditMesh() const;
     bool appendWorldMeshObject(const QString& templateName,
                                const boost::shared_ptr<Caver::WorldMeshAsset>& asset,
-                               const QString& name, bool linked);
+                               const QString& name, bool linked,
+                               std::optional<QVector3D> placement = {});
 
 signals:
     void selectionChanged(const QString& name);
@@ -163,6 +165,7 @@ signals:
     void errorOccurred(const QString& message);
     void templateDropped(const QString& name, const QVector3D& position);
     void modelDropped(const QString& path, const QVector3D& position);
+    void objectModelEditRequested(int row, const QPoint& globalPosition);
     void objectMenuRequested(int index, const QPoint& globalPosition);
 
 protected:
@@ -172,6 +175,7 @@ protected:
     void paintGL() override;
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -179,6 +183,7 @@ protected:
     void dropEvent(QDropEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -191,6 +196,7 @@ private:
     void cleanupGL(bool recreate);
     void applyStudioTheme();
     void resetInput();
+    void clearPendingPicks();
     bool replayTransform(bool redo);
     bool applySceneEdit(const QByteArray& bytes, int select, bool requireModel = false,
                         bool requireModelCollision = false);

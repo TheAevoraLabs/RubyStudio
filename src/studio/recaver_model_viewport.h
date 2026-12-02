@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QOpenGLWidget>
+#include <QQuaternion>
+#include "caver/editor/ModelSketch.h"
+#include <QByteArray>
 #include <QString>
 #include <QStringList>
 #include <QVector3D>
@@ -15,6 +18,12 @@ public:
     ~RecaverModelViewport() override;
 
     bool openModel(const QString& modelPath, const QString& resourcesDirectory = {});
+    bool previewSketch(const QString& path, const QString& resources, const QByteArray& bytes);
+    void setSketchSelection(int part, Caver::Editor::SketchElement mode, int element,
+                            const QVector3D& pivot = {}, const QQuaternion& orientation = {});
+    void setSketchTools(int operation, bool local, bool snap);
+    void setSketchMode(Caver::Editor::SketchElement mode);
+    void frameSketchSelection();
     bool openTexture(const QString& imagePath, const QString& resourcesDirectory = {});
     void clear();
 
@@ -55,6 +64,12 @@ public:
     bool gameLighting() const;
 
 signals:
+    void worldMeshFacePicked(int part, int face);
+    void sketchObjectPicked(int id);
+    void sketchToolRequested(int operation);
+    void sketchOverlapRequested(const QList<int>& ids, const QPoint& global);
+    void sketchTransformCommitted(const Caver::Matrix4& transform);
+    void worldMeshVertexPicked(int part, int vertex);
     void modelLoaded(const QString& name, int meshCount, int vertCount);
     void errorOccurred(const QString& message);
 

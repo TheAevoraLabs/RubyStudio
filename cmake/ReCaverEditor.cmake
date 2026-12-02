@@ -75,7 +75,9 @@ function(ruby_add_recaver_editor studio_target engine_root)
         endif()
     endforeach()
 
+    file(GLOB meshopt_sources CONFIGURE_DEPENDS "${thirdparty}/meshoptimizer/src/*.cpp")
     add_library(recaver_editor OBJECT
+        ${meshopt_sources}
         "${filerift_descriptors}"
         ${proto_sources}
         ${engine_sources}

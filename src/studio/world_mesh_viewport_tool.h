@@ -49,17 +49,13 @@ public:
     void initGL();
     void releaseGL();
 
-    void onSceneOpened(Caver::Editor::EditorSession* session);
-    void onViewportResized(int width, int height);
-    void onFrameUpdate(Caver::Editor::EditorSession* session, float seconds, int width, int height);
+    void setView(const Caver::Camera& camera, float gridSnap);
+    void resetSelection();
 
     void onPointerMoved(float x, float y);
     bool onPointerButton(Caver::Editor::EditorSession* session, int selectedObjectIndex,
                          Caver::Editor::ViewportButton button, bool down, int width, int height);
-    void onWheel(float steps);
-    void onKey(Caver::Editor::ViewportKey key, bool down);
     void onFocusLost();
-    void onFrameScene(Caver::Editor::EditorSession* session, int selectedObjectIndex);
 
     void setMode(WorldMeshToolMode mode);
     WorldMeshToolMode mode() const { return m_mode; }
@@ -112,7 +108,6 @@ private:
 
     void applyBrushAt(Caver::WorldMeshComponent* comp, const Caver::Vector3& localHit,
                       const Caver::Vector3& localNormal, float sign);
-    bool bevelSubmeshFace(Caver::WorldMeshAsset& asset, size_t submeshIndex, uint32_t triIndex, float inset);
 
     void drawLines(const std::vector<LineVertex>& lines, const float mvp[16], float lineWidth = 1.5f);
     void drawPoints(const std::vector<LineVertex>& pts, const float mvp[16], float pointSize = 7.0f);
@@ -127,21 +122,11 @@ private:
     bool m_showCollisionOverlay = false;
     WorldMeshBrushSettings m_brush;
 
-    // Mirrored camera matching Caver::Editor::EditorViewport
     boost::shared_ptr<Caver::Camera> m_camera;
-    float m_yaw = 0.0f;
-    float m_pitch = 0.0f;
-    float m_lookX = 0.0f;
-    float m_lookY = 0.0f;
-    float m_panX = 0.0f;
-    float m_panY = 0.0f;
-    float m_wheel = 0.0f;
+    float m_gridSnap = 0.0f;
     float m_pointerX = 0.0f;
     float m_pointerY = 0.0f;
     bool m_pointerInside = false;
-    bool m_lookDown = false;
-    bool m_panDown = false;
-    bool m_keys[8] = {};
 
     // Vertex selection & gizmo state
     bool m_hasSelectedVertex = false;
@@ -167,6 +152,9 @@ private:
     Caver::Vector3 m_splineDragPlaneNormal;
     Caver::Vector3 m_splineDragPlanePoint;
 
+    void commitGesture();
+    bool m_meshStrokeChanged = false;
+    bool m_splineStrokeChanged = false;
     std::function<void()> m_onMeshMutated;
     std::function<void(const std::vector<Caver::Vector3>&)> m_onSplineChanged;
 };

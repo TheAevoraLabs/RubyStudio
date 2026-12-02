@@ -40,6 +40,7 @@ private:
     };
 
     Caver::WorldMeshComponent* selectedComponent(Caver::SceneObject** outObj = nullptr) const;
+    Caver::WorldMeshComponent* editableComponent() const;
     boost::shared_ptr<Caver::WorldMeshAsset> buildProceduralAsset() const;
     void applyGeneratedAsset(bool createNewObject);
     void refreshMaterialUI(Caver::WorldMeshComponent* comp);

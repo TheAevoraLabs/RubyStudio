@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QSet>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 
 namespace {
 
+using Caver::Editor::SketchElement;
 using Caver::Editor::ViewportButton;
 using Caver::Editor::ViewportKey;
 
@@ -64,10 +66,21 @@ struct RecaverModelViewport::State {
         std::make_unique<Caver::Editor::ModelViewport>();
     QTimer timer;
     QElapsedTimer elapsed;
+    QSet<int> movementKeys;
 
     PendingKind pendingKind = PendingKind::None;
     QString pendingPath;
     QString pendingResources;
+    QByteArray sketchBytes;
+    int sketchPart = -1;
+    int sketchElement = -1;
+    SketchElement sketchMode = SketchElement::Object;
+    QVector3D sketchPivot;
+    QQuaternion sketchOrientation;
+    int sketchOp = 0;
+    bool sketchLocal = false;
+    bool sketchSnap = false;
+    bool sketchDragging = false;
 
     QString error;
     QColor canvasColor;
@@ -87,7 +100,9 @@ RecaverModelViewport::RecaverModelViewport(QWidget* parent)
     setMouseTracking(true);
     state_->timer.setInterval(16);
     applyStudioTheme();
-    connect(&state_->timer, &QTimer::timeout, this, qOverload<>(&RecaverModelViewport::update));
+    connect(&state_->timer, &QTimer::timeout, this, [this] {
+        if (isPlaying() || !state_->movementKeys.isEmpty()) update();
+    });
 }
 
 RecaverModelViewport::~RecaverModelViewport() {
@@ -171,8 +186,10 @@ bool RecaverModelViewport::loadPending() {
     const PendingKind kind = std::exchange(state_->pendingKind, PendingKind::None);
     const QString path = std::exchange(state_->pendingPath, {});
     const QString res = state_->pendingResources;
-    if (kind == PendingKind::Model)
+    if (kind == PendingKind::Model) {
+        if (!state_->sketchBytes.isEmpty()) return previewSketch(path, res, state_->sketchBytes);
         return openModel(path, res);
+    }
     if (kind == PendingKind::Texture)
         return openTexture(path, res);
     return false;
@@ -180,6 +197,9 @@ bool RecaverModelViewport::loadPending() {
 
 bool RecaverModelViewport::openModel(const QString& modelPath, const QString& resourcesDirectory) {
     state_->error.clear();
+    state_->sketchBytes.clear();
+    state_->sketchPart = state_->sketchElement = -1;
+    state_->sketchDragging = false;
     state_->pendingResources = resourcesDirectory;
     if (!context() || !context()->isValid() || !state_->viewport->Context()) {
         state_->pendingKind = PendingKind::Model;
@@ -206,8 +226,65 @@ bool RecaverModelViewport::openModel(const QString& modelPath, const QString& re
     return true;
 }
 
+bool RecaverModelViewport::previewSketch(const QString& path, const QString& resources,
+                                         const QByteArray& bytes) {
+    state_->sketchBytes = bytes;
+    if (!context() || !context()->isValid() || !state_->viewport->Context()) {
+        state_->pendingKind = PendingKind::Model;
+        state_->pendingPath = path;
+        state_->pendingResources = resources;
+        return true;
+    }
+    makeCurrent();
+    const bool preserveView = currentPath() == path;
+    const bool ok = state_->viewport->LoadModel(path.toStdString(), resources.toStdString(),
+        bytes.constData(), static_cast<std::size_t>(bytes.size()), preserveView);
+    state_->viewport->SetPlaying(false);
+    state_->viewport->SetSketchTools(state_->sketchOp, state_->sketchLocal, state_->sketchSnap);
+    setSketchSelection(state_->sketchPart, state_->sketchMode, state_->sketchElement,
+                       state_->sketchPivot, state_->sketchOrientation);
+    doneCurrent();
+    if (!ok) emit errorOccurred(QString::fromStdString(state_->viewport->ErrorString()));
+    update();
+    return ok;
+}
+
+void RecaverModelViewport::setSketchSelection(int part, SketchElement mode, int element,
+                                              const QVector3D& pivot, const QQuaternion& orientation) {
+    auto& s = *state_;
+    s.sketchPart = part;
+    s.sketchMode = mode;
+    s.sketchElement = element;
+    s.sketchPivot = pivot;
+    s.sketchOrientation = orientation;
+    s.viewport->SetSketchSelection(part, mode, element, {pivot.x(), pivot.y(), pivot.z()},
+        {orientation.x(), orientation.y(), orientation.z(), orientation.scalar()});
+    update();
+}
+
+void RecaverModelViewport::setSketchTools(int operation, bool local, bool snap) {
+    state_->sketchOp = operation;
+    state_->sketchLocal = local;
+    state_->sketchSnap = snap;
+    state_->sketchDragging = false;
+    state_->viewport->SetSketchTools(operation, local, snap);
+    update();
+}
+
+void RecaverModelViewport::setSketchMode(SketchElement mode) {
+    state_->sketchMode = mode;
+}
+
+void RecaverModelViewport::frameSketchSelection() {
+    state_->viewport->FrameSketchSelection();
+    update();
+}
+
 bool RecaverModelViewport::openTexture(const QString& imagePath, const QString& resourcesDirectory) {
     state_->error.clear();
+    state_->sketchBytes.clear();
+    state_->sketchPart = state_->sketchElement = -1;
+    state_->sketchDragging = false;
     state_->pendingResources = resourcesDirectory;
     if (!context() || !context()->isValid() || !state_->viewport->Context()) {
         state_->pendingKind = PendingKind::Texture;
@@ -386,28 +463,77 @@ void RecaverModelViewport::showEvent(QShowEvent* event) {
 
 void RecaverModelViewport::hideEvent(QHideEvent* event) {
     state_->timer.stop();
+    state_->movementKeys.clear();
+    state_->sketchDragging = false;
     if (state_->viewport) state_->viewport->FocusLost();
     QOpenGLWidget::hideEvent(event);
 }
 
 void RecaverModelViewport::focusOutEvent(QFocusEvent* event) {
+    state_->movementKeys.clear();
+    state_->sketchDragging = false;
     if (state_->viewport) state_->viewport->FocusLost();
     QOpenGLWidget::focusOutEvent(event);
 }
 
 void RecaverModelViewport::leaveEvent(QEvent* event) {
     if (state_->viewport) state_->viewport->PointerLeft();
+    update();
     QOpenGLWidget::leaveEvent(event);
 }
 
 void RecaverModelViewport::mouseMoveEvent(QMouseEvent* event) {
+    if (state_->sketchDragging) {
+        state_->viewport->UpdateSketchDrag(event->position().x(), event->position().y(),
+            width(), height(), event->modifiers().testFlag(Qt::ShiftModifier));
+        update();
+        event->accept();
+        return;
+    }
     if (state_->viewport)
         state_->viewport->PointerMoved(static_cast<float>(event->position().x()),
                                        static_cast<float>(event->position().y()));
+    update();
     event->accept();
 }
 
 void RecaverModelViewport::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && !state_->sketchBytes.isEmpty() &&
+        context() && context()->isValid() && state_->viewport->Context()) {
+        setFocus(Qt::MouseFocusReason);
+        const auto point = event->position();
+        const bool overlap = event->modifiers().testFlag(Qt::AltModifier);
+        if (!overlap && state_->viewport->BeginSketchDrag(point.x(), point.y(), width(), height())) {
+            state_->sketchDragging = true;
+        } else {
+            int part = -1, element = -1;
+            const auto mode = state_->sketchMode;
+            if (!overlap && mode == SketchElement::Face &&
+                state_->viewport->PickWorldMeshFace(point.x(), point.y(), width(), height(), part, element)) {
+                emit worldMeshFacePicked(part, element);
+            } else if (!overlap && mode == SketchElement::Vertex &&
+                       state_->viewport->PickWorldMeshVertex(point.x(), point.y(), width(), height(), part, element)) {
+                emit worldMeshVertexPicked(part, element);
+            } else {
+                makeCurrent();
+                const auto dpi = devicePixelRatioF();
+                const auto hits = state_->viewport->PickSketch(defaultFramebufferObject(),
+                    qRound(width() * dpi), qRound(height() * dpi), width(), height(),
+                    point.x(), point.y(), overlap);
+                doneCurrent();
+                if (overlap && !hits.empty()) {
+                    emit sketchOverlapRequested(QList<int>(hits.begin(), hits.end()), event->globalPosition().toPoint());
+                } else if (!hits.empty() && mode == SketchElement::Object) {
+                    emit sketchObjectPicked(hits.front());
+                } else {
+                    emit sketchObjectPicked(-1);
+                }
+            }
+        }
+        update();
+        event->accept();
+        return;
+    }
     if (const auto button = mouseButton(event->button())) {
         setFocus(Qt::MouseFocusReason);
         if (state_->viewport) {
@@ -415,6 +541,7 @@ void RecaverModelViewport::mousePressEvent(QMouseEvent* event) {
                                            static_cast<float>(event->position().y()));
             state_->viewport->PointerButton(*button, true);
         }
+        update();
         event->accept();
         return;
     }
@@ -422,12 +549,21 @@ void RecaverModelViewport::mousePressEvent(QMouseEvent* event) {
 }
 
 void RecaverModelViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && state_->sketchDragging) {
+        state_->sketchDragging = false;
+        Caver::Matrix4 transform;
+        if (state_->viewport->EndSketchDrag(&transform)) emit sketchTransformCommitted(transform);
+        update();
+        event->accept();
+        return;
+    }
     if (const auto button = mouseButton(event->button())) {
         if (state_->viewport) {
             state_->viewport->PointerMoved(static_cast<float>(event->position().x()),
                                            static_cast<float>(event->position().y()));
             state_->viewport->PointerButton(*button, false);
         }
+        update();
         event->accept();
         return;
     }
@@ -437,13 +573,33 @@ void RecaverModelViewport::mouseReleaseEvent(QMouseEvent* event) {
 void RecaverModelViewport::wheelEvent(QWheelEvent* event) {
     const float steps = event->angleDelta().y() / 120.0f;
     if (state_->viewport) state_->viewport->Wheel(steps);
+    update();
     event->accept();
 }
 
 void RecaverModelViewport::keyPressEvent(QKeyEvent* event) {
     if (event->isAutoRepeat()) return;
+    if (!state_->sketchBytes.isEmpty()) {
+        if (event->key() == Qt::Key_Escape && state_->sketchDragging) {
+            state_->sketchDragging = false;
+            state_->viewport->EndSketchDrag(nullptr);
+            update();
+            return;
+        }
+        if (event->key() == Qt::Key_F) {
+            frameSketchSelection();
+            return;
+        }
+        if (event->modifiers() == Qt::NoModifier &&
+            (event->key() == Qt::Key_1 || event->key() == Qt::Key_2 || event->key() == Qt::Key_3)) {
+            emit sketchToolRequested(event->key() - Qt::Key_1);
+            return;
+        }
+    }
     if (const auto key = cameraKey(event->key())) {
+        if (*key != ViewportKey::Frame) state_->movementKeys.insert(event->key());
         if (state_->viewport) state_->viewport->Key(*key, true);
+        update();
         event->accept();
         return;
     }
@@ -453,6 +609,7 @@ void RecaverModelViewport::keyPressEvent(QKeyEvent* event) {
 void RecaverModelViewport::keyReleaseEvent(QKeyEvent* event) {
     if (event->isAutoRepeat()) return;
     if (const auto key = cameraKey(event->key())) {
+        state_->movementKeys.remove(event->key());
         if (state_->viewport) state_->viewport->Key(*key, false);
         event->accept();
         return;

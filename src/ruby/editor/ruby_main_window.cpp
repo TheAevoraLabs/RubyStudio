@@ -7,6 +7,8 @@
 #if AEVORA_HAS_RECAVER
 #include "studio/recaver_viewport.h"
 #include "studio/recaver_model_viewport.h"
+#include "studio/model_sketch_panel.h"
+#include "caver/render/WorldMeshAsset.h"
 #include "recaver_inspector.h"
 #include "recaver_runtime_panel.h"
 #include "tools/pod_convert.h"
@@ -186,6 +188,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             "#modelTopBar QToolButton:hover, #modelTopBar QPushButton:hover { background: #232733; color: #FFFFFF; border-color: #2F3545; }"
             "#modelTopBar QToolButton:checked { background: #2A3447; border-color: #4C8BF5; color: #FFFFFF; }"
             "#modelTopBar QPushButton#modelResetCamBtn, #modelTopBar QPushButton#modelExportBtn { background: #1E222D; border-color: #2D3343; }"
+            "#modelTopBar QPushButton#modelSketchBtn { background: #633343; border-color: #975066; color: #FFFFFF; }"
+            "#modelTopBar QPushButton#modelSketchBtn:disabled { background: #20242D; border-color: #333947; color: #8790A1; }"
             "#modelTopBar QPushButton#modelResetCamBtn:hover, #modelTopBar QPushButton#modelExportBtn:hover { background: #282E3D; border-color: #3E475C; }"
         );
         auto* bar_layout = new QHBoxLayout(m_model_top_bar);
@@ -205,32 +209,55 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_model_stats_label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_model_stats_label->setMinimumWidth(0);
 
+#if AEVORA_HAS_RECAVER
+        m_model_name_label->hide();
+        m_model_format_badge->hide();
+        m_model_sketch_button = new QPushButton(tr("Sketch"), m_model_top_bar);
+        m_model_sketch_button->setObjectName(QStringLiteral("modelSketchBtn"));
+        m_model_sketch_button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        bar_layout->addWidget(m_model_sketch_button);
+        connect(m_model_sketch_button, &QPushButton::clicked, this, [this] {
+            if (m_active_doc < 0 || !m_model_sketch) return;
+            if (m_model_sketch->editing()) {
+                if (!m_model_sketch->finish(m_docs[m_active_doc].path)) return;
+                activate_document(m_active_doc);
+            } else {
+                m_model_sketch->begin();
+            }
+            m_model_sketch_button->setText(m_model_sketch->editing() ? tr("Exit Sketch") : tr("Sketch"));
+            sync_views();
+            if (m_model_sketch->editing()) {
+                m_inspector_dock->show();
+                m_inspector_dock->raise();
+            }
+        });
+#else
         bar_layout->addWidget(m_model_name_label);
         bar_layout->addWidget(m_model_format_badge);
+#endif
         bar_layout->addWidget(m_model_stats_label, 1);
-
         auto* reset_cam_btn = new QPushButton(tr("Frame"), m_model_top_bar);
         reset_cam_btn->setObjectName(QStringLiteral("modelResetCamBtn"));
         reset_cam_btn->setCursor(Qt::PointingHandCursor);
 #if AEVORA_HAS_RECAVER
         connect(reset_cam_btn, &QPushButton::clicked, m_recaver_model_viewport, &RecaverModelViewport::resetCamera);
-        auto make_model_toggle = [&](const QString& label, const QString& tip, bool initial, auto setter) {
-            auto* b = new QToolButton(m_model_top_bar);
-            b->setText(label);
-            b->setToolTip(tip);
-            b->setCheckable(true);
-            b->setChecked(initial);
-            b->setAutoRaise(true);
-            b->setCursor(Qt::PointingHandCursor);
-            connect(b, &QToolButton::toggled, m_recaver_model_viewport, setter);
-            bar_layout->addWidget(b);
-            return b;
+        auto* display = new QToolButton(m_model_top_bar);
+        display->setText(tr("Display"));
+        display->setPopupMode(QToolButton::InstantPopup);
+        auto* display_menu = new QMenu(display);
+        display->setMenu(display_menu);
+        const auto add_toggle = [&](const QString& label, bool initial, auto setter) {
+            auto* action = display_menu->addAction(label);
+            action->setCheckable(true);
+            action->setChecked(initial);
+            connect(action, &QAction::toggled, m_recaver_model_viewport, setter);
         };
-        make_model_toggle(tr("Grid"), tr("Toggle 3D Grid"), true, &RecaverModelViewport::setShowGrid);
-        make_model_toggle(tr("Wire"), tr("Toggle Wireframe"), false, &RecaverModelViewport::setWireframe);
-        make_model_toggle(tr("Bones"), tr("Toggle Skeleton Overlay"), false, &RecaverModelViewport::setShowSkeleton);
-        make_model_toggle(tr("Bounds"), tr("Toggle Bounding Box"), false, &RecaverModelViewport::setShowBounds);
-        make_model_toggle(tr("Light"), tr("Toggle 3D Studio Lighting"), true, &RecaverModelViewport::setGameLighting);
+        add_toggle(tr("Grid"), true, &RecaverModelViewport::setShowGrid);
+        add_toggle(tr("Wireframe"), false, &RecaverModelViewport::setWireframe);
+        add_toggle(tr("Skeleton"), false, &RecaverModelViewport::setShowSkeleton);
+        add_toggle(tr("Bounds"), false, &RecaverModelViewport::setShowBounds);
+        add_toggle(tr("Studio Lighting"), true, &RecaverModelViewport::setGameLighting);
+        bar_layout->addWidget(display);
 #else
         connect(reset_cam_btn, &QPushButton::clicked, m_viewport_3d, &ruby::viewport::Viewport3DWidget::reset_camera);
 #endif
@@ -1136,6 +1163,16 @@ void RubyMainWindow::closeEvent(QCloseEvent* event) {
             return;
         }
     }
+#if AEVORA_HAS_RECAVER
+    if (m_model_sketch) {
+        for (const auto& doc : m_docs) {
+            if (!m_model_sketch->finish(doc.path)) {
+                event->ignore();
+                return;
+            }
+        }
+    }
+#endif
     save_project_session();
     QMainWindow::closeEvent(event);
 }
@@ -1145,6 +1182,13 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     auto* file_menu = menu_bar->addMenu("&File");
     auto* new_proj_act = file_menu->addAction("&New Mod Project...", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), this, &RubyMainWindow::onNewProject);
     new_proj_act->setToolTip("Create a new Swordigo mod project (Ctrl+Shift+P)");
+#if AEVORA_HAS_RECAVER
+    file_menu->addAction(tr("New WorldMesh…"), this, [this] {
+        const auto resources = ProjectManager::resource_directory(workspace_root());
+        const auto path = ModelSketchPanel::createWorldMesh(this, resources.isEmpty() ? workspace_root() : resources);
+        if (!path.isEmpty()) open_document(path);
+    });
+#endif
     auto* new_file_act = file_menu->addAction("New &File...", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_N), this, [this]() { onNewFile(); });
     new_file_act->setToolTip("Create a new game asset or script (Ctrl+Alt+N)");
     file_menu->addAction(m_add_object_act);
@@ -1522,6 +1566,14 @@ void RubyMainWindow::setup_dock_panels() {
 
     m_inspector_stack = new QStackedWidget(m_inspector_dock);
     m_inspector_stack->addWidget(m_inspector);
+    m_model_sketch = new ModelSketchPanel(m_recaver_model_viewport, m_inspector_stack);
+    m_inspector_stack->addWidget(m_model_sketch);
+    connect(m_model_sketch, &ModelSketchPanel::changed, this, &RubyMainWindow::refresh_tab_labels);
+    connect(m_model_sketch, &ModelSketchPanel::assetSaved, this, [this](const QString& path) {
+        if (QFileInfo(path).suffix().compare(QStringLiteral("glb"), Qt::CaseInsensitive) != 0) return;
+        for (auto& tab : m_native_scenes) tab.refreshAssets = true;
+    });
+
 
     // ── Contextual Terrain Outline Inspector (Option 1) ───────────────────────
     m_terrain_inspector = new QWidget(m_inspector_stack);
@@ -2713,6 +2765,11 @@ void RubyMainWindow::onUndo() {
         return;
     }
 #if AEVORA_HAS_RECAVER
+    if (m_active_doc >= 0 && m_docs[m_active_doc].kind == "model" &&
+        m_model_sketch && m_model_sketch->editing()) {
+        m_model_sketch->undo();
+        return;
+    }
     if (auto* viewport = active_native_viewport()) {
         viewport->undo();
         return;
@@ -2752,6 +2809,11 @@ void RubyMainWindow::onRedo() {
         return;
     }
 #if AEVORA_HAS_RECAVER
+    if (m_active_doc >= 0 && m_docs[m_active_doc].kind == "model" &&
+        m_model_sketch && m_model_sketch->editing()) {
+        m_model_sketch->redo();
+        return;
+    }
     if (auto* viewport = active_native_viewport()) {
         viewport->redo();
         return;
@@ -2981,7 +3043,7 @@ void RubyMainWindow::onImportResources(const QString& target_folder) {
         this,
         tr("Import Assets"),
         QString(),
-        tr("All Supported Assets (*.pod *.POD *.glb *.GLB *.gltf *.fbx *.obj *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scene *.SCENE *.scmap *.SCMAP *.lua *.LUA *.scl *.SCL *.gdata *.GDATA *.gopt *.gplayer *.gstate *.swdm *.sounds *.fnt *.atlas *.fr);;3D Models (*.pod *.glb *.gltf *.fbx *.obj);;Textures (*.png *.pvr *.tex *.jpg);;All Files (*.*)")
+        tr("All Supported Assets (*.pod *.POD *.wmesh *.glb *.GLB *.gltf *.fbx *.obj *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scene *.SCENE *.scmap *.SCMAP *.lua *.LUA *.scl *.SCL *.gdata *.GDATA *.gopt *.gplayer *.gstate *.swdm *.sounds *.fnt *.atlas *.fr);;3D Models (*.pod *.glb *.gltf *.fbx *.obj *.wmesh);;Textures (*.png *.pvr *.tex *.jpg);;All Files (*.*)")
     );
     if (files.isEmpty()) return;
 
@@ -3359,7 +3421,7 @@ void RubyMainWindow::onAddModel() {
         return;
     }
     const auto path = QFileDialog::getOpenFileName(this, tr("Add Model"), {},
-        tr("Models (*.glb *.pod *.gltf *.fbx *.obj)"));
+        tr("Models (*.glb *.pod *.gltf *.fbx *.obj *.wmesh)"));
     if (!path.isEmpty()) add_native_model(path, QFileInfo(path).completeBaseName());
 }
 
@@ -3548,6 +3610,12 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             if (active_native_viewport() == viewport)
                 add_native_model(model, QFileInfo(model).completeBaseName(), position);
         });
+        connect(viewport, &RecaverViewport::objectModelEditRequested, this, [this, viewport](int index, const QPoint& position) {
+            if (active_native_viewport() != viewport) return;
+            const auto path = native_object_glb(index);
+            if (!path.isEmpty()) edit_native_model(path);
+            else show_native_object_menu(index, position);
+        });
         connect(viewport, &RecaverViewport::objectMenuRequested, this,
                 [this, viewport](int index, const QPoint& position) {
             if (active_native_viewport() == viewport) show_native_object_menu(index, position);
@@ -3571,6 +3639,8 @@ void RubyMainWindow::open_native_scene(const QString& path) {
                 m_sync_viewport_toolbar();
         });
         viewport->openScene(path, tab->resources->directory());
+    } else if (tab->refreshAssets && tab->viewport->refreshSceneAssets()) {
+        tab->refreshAssets = false;
     }
     if (m_mode_tabs->currentIndex() == Tab3D && scene_has_user_text_edits(path) &&
         !apply_unsaved_scene_text_to_viewport(path))
@@ -3882,7 +3952,7 @@ void RubyMainWindow::open_folder_workspace(const QString& folder) {
 
 void RubyMainWindow::onOpenFile() {
     QString file = QFileDialog::getOpenFileName(this, "Open Swordigo Asset", QString(),
-        "Swordigo Assets (*.pod *.POD *.glb *.GLB *.gltf *.GLTF *.obj *.OBJ *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scl *.SCL *.scene *.SCENE *.scn *.SCN *.lua *.LUA *.swdm *.SWDM *.gmesh *.gdata *.GDATA *.gopt *.GOPT *.gplayer *.GPLAYER *.gstate *.GSTATE *.scmap *.SCMAP *.sounds *.SOUNDS *.fnt *.FNT *.atlas *.ATLAS *.fr *.FR);;FileRift Markdown (*.md);;All Files (*)");
+        "Swordigo Assets (*.pod *.POD *.wmesh *.glb *.GLB *.gltf *.GLTF *.obj *.OBJ *.pvr *.PVR *.tex *.TEX *.png *.PNG *.jpg *.JPG *.scl *.SCL *.scene *.SCENE *.scn *.SCN *.lua *.LUA *.swdm *.SWDM *.gmesh *.gdata *.GDATA *.gopt *.GOPT *.gplayer *.GPLAYER *.gstate *.GSTATE *.scmap *.SCMAP *.sounds *.SOUNDS *.fnt *.FNT *.atlas *.ATLAS *.fr *.FR);;FileRift Markdown (*.md);;All Files (*)");
     if (!file.isEmpty()) {
         open_external_file(file);
     }
@@ -3922,6 +3992,13 @@ void RubyMainWindow::onExportApk() {
 }
 
 void RubyMainWindow::onSaveFile() {
+#if AEVORA_HAS_RECAVER
+    if (m_active_doc >= 0 && m_docs[m_active_doc].kind == "model" &&
+        m_model_sketch && m_model_sketch->editing()) {
+        m_model_sketch->save();
+        return;
+    }
+#endif
     if (m_active_doc < 0 && m_doc_tabs && m_doc_tabs->currentIndex() >= 0) {
         m_active_doc = m_doc_tabs->currentIndex();
     }
@@ -4621,6 +4698,16 @@ void RubyMainWindow::add_native_model(const QString& path, const QString& displa
     const QFileInfo input(path);
     const QString name = displayName.isEmpty() ? input.completeBaseName() : displayName;
     const QString extension = input.suffix().toLower();
+    if (extension == "wmesh") {
+        boost::shared_ptr<Caver::WorldMeshAsset> mesh(new Caver::WorldMeshAsset);
+        if (!mesh->LoadFromWMesh(path.toStdString()) || mesh->IsEmpty() ||
+            !viewport->appendWorldMeshObject({}, mesh, name, false, placement)) {
+            set_status_indication(tr("Couldn't place WorldMesh %1.").arg(input.fileName()), "#EF4444", 6000);
+        } else {
+            set_status_indication(tr("Added %1 as a local WorldMesh.").arg(name), "#22C55E", 4000);
+        }
+        return;
+    }
     QString modelFile = path;
     QMap<QString, QString> sidecars;
     std::optional<QTemporaryDir> conversion;
@@ -4975,6 +5062,9 @@ QString RubyMainWindow::kind_of_file(const QString& path) const {
     const QString ext = QFileInfo(path).suffix().toLower();
     if (ext == "scmap") return "scmap";
     if (ext == "gdata" || ext == "gamedata") return "gamedata";
+#if AEVORA_HAS_RECAVER
+    if (ext == "wmesh") return "model";
+#endif
     if (ext == "pod" || ext == "glb" || ext == "gltf" || ext == "obj" || ext == "fbx") return "model";
     // QImage decodes all of these natively (no extra plugins required); .pvr/
     // .tex go through the platform PVR/ETC1/ETC2/ASTC decoder.
@@ -5324,7 +5414,12 @@ void RubyMainWindow::sync_views() {
         m_outliner_stack->setCurrentWidget(tab->inspector->outliner());
         m_world_mesh_stack->setCurrentWidget(tab->inspector->worldMesh());
     } else {
-        m_inspector_stack->setCurrentIndex(0);
+        if (active_kind == "model" && m_model_sketch && m_model_sketch->editing()) {
+            m_inspector_stack->setCurrentWidget(m_model_sketch);
+            m_model_sketch->show();
+        } else {
+            m_inspector_stack->setCurrentIndex(0);
+        }
         m_outliner_stack->setCurrentIndex(0);
         m_world_mesh_stack->setCurrentIndex(0);
     }
@@ -5535,12 +5630,29 @@ void RubyMainWindow::refresh_tab_labels() {
         if (ProjectManager::instance().is_vanilla_resource(doc.path)) {
             name += " [Vanilla]";
         }
-        const QString marker = m_dirty_scripts.contains(doc.path) ? "● " : QString();
+        bool dirty = m_dirty_scripts.contains(doc.path);
+#if AEVORA_HAS_RECAVER
+        dirty = dirty || (m_model_sketch && m_model_sketch->dirty(doc.path));
+#endif
+        const QString marker = dirty ? "● " : QString();
         if (m_doc_tabs->tabText(i) != marker + name)
             m_doc_tabs->setTabText(i, marker + name);
     }
     refresh_workspace_context();
 }
+
+#if AEVORA_HAS_RECAVER
+void RubyMainWindow::edit_native_model(const QString& path) {
+    open_document(path);
+    if (m_active_doc >= 0 && QFileInfo(m_docs[m_active_doc].path) == QFileInfo(path) &&
+        m_model_sketch->begin()) {
+        m_model_sketch_button->setText(tr("Exit Sketch"));
+        sync_views();
+        m_inspector_dock->show();
+        m_inspector_dock->raise();
+    }
+}
+#endif
 
 void RubyMainWindow::activate_document(int index) {
     if (index < 0 || index >= m_docs.size()) {
@@ -5602,7 +5714,15 @@ void RubyMainWindow::activate_document(int index) {
             auto& projects = ProjectManager::instance();
             const QString localRes = ProjectManager::resource_directory(workspace_root());
             const QString resDir = !localRes.isEmpty() ? localRes : projects.vanilla_resources_dir();
-            if (m_recaver_model_viewport->openModel(doc.path, resDir)) {
+            const bool modelLoaded = m_recaver_model_viewport->openModel(doc.path, resDir);
+            m_model_sketch->activate(doc.path, resDir);
+            m_model_sketch_button->show();
+            m_model_convert_btn->setVisible(!doc.path.endsWith(QStringLiteral(".wmesh"), Qt::CaseInsensitive));
+            m_model_sketch_button->setEnabled(ModelSketchPanel::supports(doc.path));
+            m_model_sketch_button->setText(m_model_sketch->editing() ? tr("Exit Sketch") : tr("Sketch"));
+            m_model_sketch_button->setToolTip(ModelSketchPanel::supports(doc.path)
+                ? tr("Open the model for editing") : tr("This model format is view only"));
+            if (modelLoaded) {
                 QStringList clips = m_recaver_model_viewport->animationClips();
                 m_animation_controls->set_clips(clips, m_recaver_model_viewport->activeAnimationClip());
                 m_animation_controls->set_frame_count(m_recaver_model_viewport->frameCount());
@@ -5643,6 +5763,8 @@ void RubyMainWindow::activate_document(int index) {
             auto& projects = ProjectManager::instance();
             const QString localRes = ProjectManager::resource_directory(workspace_root());
             const QString resDir = !localRes.isEmpty() ? localRes : projects.vanilla_resources_dir();
+            m_model_sketch->activate({}, {});
+            m_model_sketch_button->hide();
             if (m_recaver_model_viewport->openTexture(doc.path, resDir))
                 ruby::core::ProjectContext::instance().set_status("Texture in 3D: " + doc.path);
             else
@@ -5735,6 +5857,12 @@ void RubyMainWindow::close_document(int index, bool persist_session) {
     snapshot_active_script();
     if (!persist_session) ++m_loading_doc;
     const RubyDocEntry doc = m_docs[index];
+#if AEVORA_HAS_RECAVER
+    if (m_model_sketch && !m_model_sketch->finish(doc.path)) {
+        if (!persist_session && m_loading_doc > 0) --m_loading_doc;
+        return;
+    }
+#endif
     if (m_dirty_scripts.contains(doc.path)) {
         const auto choice = QMessageBox::question(
             this, "Unsaved changes",

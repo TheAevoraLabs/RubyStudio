@@ -113,7 +113,7 @@ QStringList modelDropPaths(const QMimeData& mime) {
         if (!url.isLocalFile()) continue;
         const QFileInfo file(url.toLocalFile());
         const auto suffix = file.suffix().toLower();
-        if (file.isFile() && (suffix == "glb" || suffix == "pod"))
+        if (file.isFile() && (suffix == "glb" || suffix == "pod" || suffix == "wmesh"))
             paths.append(file.absoluteFilePath());
     }
     return paths;
@@ -315,7 +315,10 @@ struct RecaverViewport::State {
     bool meshPreviewDirty = false;
     bool pendingOpen = false;
     std::optional<QPointF> contextPress;
+    unsigned int objectMenuGeneration = 0;
+    int contextRow = -1;
     std::optional<QPointF> overlapPress;
+    Caver::Editor::ObjectHandle lastSelectedHandle;
     int lastSelection = -1;
     QList<int> lastSelectionSet;
 };
@@ -334,7 +337,7 @@ RecaverViewport::RecaverViewport(QWidget* parent)
     setMouseTracking(true);
     state_->timer.setInterval(16);
     applyStudioTheme();
-    state_->worldMeshTool->setOnMeshMutated([this] { notifySceneMutated(); });
+    state_->worldMeshTool->setOnMeshMutated([this] { commitWorldMeshEdit(true); });
     connect(&state_->timer, &QTimer::timeout, this, qOverload<>(&RecaverViewport::update));
     connect(&state_->meshBake, &QFutureWatcher<QByteArray>::finished, this, [this] {
         state_->meshBakeRunning = false;
@@ -400,7 +403,8 @@ bool RecaverViewport::openSceneImpl(const QString& path, const QString& resource
     state_->resources = resources;
     state_->error.clear();
     state_->renderer->SceneOpened();
-    state_->worldMeshTool->onSceneOpened(state_->session.get());
+    clearPendingPicks();
+    state_->worldMeshTool->resetSelection();
     reportSelection();
     if (legacyUpgraded) emit sceneModified();
     emit stateChanged();
@@ -506,7 +510,8 @@ void RecaverViewport::paintGL() {
 
     const auto changes = state_->renderer->Render(defaultFramebufferObject(),
         qRound(width() * ratio), qRound(height() * ratio), width(), height(), seconds);
-    state_->worldMeshTool->onFrameUpdate(state_->session.get(), seconds, width(), height());
+    if (const auto* camera = state_->session->GetDisplayCamera())
+        state_->worldMeshTool->setView(*camera, snapTranslate() ? snapGridStep() : 0.0f);
     state_->worldMeshTool->renderGL(state_->session.get(), selectedObjectIndex(),
                                     qRound(width() * ratio), qRound(height() * ratio), width(), height());
     if (state_->renderer->MeshObject() >= 0) {
@@ -1476,6 +1481,7 @@ bool RecaverViewport::replayTransform(bool redo) {
         update();
         return true;
     }
+    clearPendingPicks();
     if (index >= 0 && selectedObjectIndices().contains(index))
         selectObjects(selectedObjectIndices(), index);
     else
@@ -1579,6 +1585,26 @@ bool RecaverViewport::removeSelection() {
            applySceneEdit(ruby::native_scene::removeObjects(sceneBytes(), selectedObjectIndices()), -1);
 }
 
+bool RecaverViewport::refreshSceneAssets() {
+    if (!hasScene() || isSimulating() || hasPlacementDraft() ||
+        !context() || !context()->isValid()) return false;
+    makeCurrent();
+    bool reloaded;
+    {
+        const CurrentEngineContext scoped(state_->renderer->Context());
+        reloaded = state_->renderer->RefreshSceneAssets();
+    }
+    doneCurrent();
+    if (reloaded) {
+        clearPendingPicks();
+        state_->worldMeshTool->resetSelection();
+        reportSelection();
+        emit stateChanged();
+        update();
+    }
+    return reloaded;
+}
+
 bool RecaverViewport::applySceneEdit(const QByteArray& bytes, int select, bool requireModel,
                                       bool requireModelCollision) {
     if (!hasScene() || isSimulating() || bytes.isNull()) return false;
@@ -1590,6 +1616,8 @@ bool RecaverViewport::applySceneEdit(const QByteArray& bytes, int select, bool r
     }
     doneCurrent();
     if (changed) {
+        clearPendingPicks();
+        state_->worldMeshTool->resetSelection();
         reportSelection();
         emit stateChanged();
         reportTransformEdit(select);
@@ -1900,7 +1928,6 @@ bool RecaverViewport::redo() { return replayTransform(true); }
 void RecaverViewport::frameScene() {
     state_->renderer->Key(ViewportKey::Frame, true);
     state_->renderer->Key(ViewportKey::Frame, false);
-    state_->worldMeshTool->onFrameScene(state_->session.get(), selectedObjectIndex());
     update();
 }
 
@@ -2008,15 +2035,57 @@ void RecaverViewport::setShowViewCube(bool show) {
 bool RecaverViewport::showViewCube() const { return state_->renderer->ShowViewCube(); }
 bool RecaverViewport::canEditMesh() const { return state_->renderer->CanEditMesh(); }
 
-void RecaverViewport::notifySceneMutated() {
-    emit sceneModified();
-    emit stateChanged();
+bool RecaverViewport::commitWorldMeshEdit(bool embedGeometry) {
+    const int index = selectedObjectIndex();
+    const auto inspected = inspectObject(index);
+    if (!inspected || inspected->locked || isSimulating() || hasPlacementDraft()) return false;
+    auto* owner = state_->session->FindObject(state_->session->ObjectAt(index));
+    if (!owner) return false;
+    auto* mesh = static_cast<Caver::WorldMeshComponent*>(
+        owner->ComponentWithInterface(Caver::WorldMeshComponent::Interface()));
+    if (!mesh) return false;
+
+    const auto component = std::find_if(inspected->components.begin(), inspected->components.end(),
+        [mesh](const auto& row) {
+            return (row.className == QStringLiteral("WorldMesh") ||
+                    row.className == QStringLiteral("WorldMeshComponent")) &&
+                   row.id.value_or(0) == mesh->m_identifier;
+        });
+    if (component == inspected->components.end()) return false;
+
+    Caver::Proto::Component encoded;
+    if (!encoded.ParseFromArray(component->source.constData(), component->source.size())) return false;
+    Caver::WorldMeshComponent snapshot;
+    snapshot.InitWithComponent(mesh);
+    // Geometry edits on an imported local file belong to this scene revision.
+    // Preserve the external file so Undo can recover the original reference.
+    if (embedGeometry && !snapshot.IsLinkedTemplate() && !snapshot.LocalWMeshPath().empty())
+        snapshot.SetLocalAsset(snapshot.Asset(), {});
+    snapshot.SaveToProtobufMessage(&encoded);
+    encoded.set_class_name(component->className.toStdString());
+
+    QString error;
+    if (editComponent(index, *component, QByteArray::fromStdString(encoded.SerializeAsString()), error))
+        return true;
+
+    // The document remained unchanged. Restore the live component before the
+    // next draw so an unsuccessful commit cannot masquerade as a saved edit.
+    Caver::Proto::Component before;
+    if (before.ParseFromArray(component->source.constData(), component->source.size())) {
+        Caver::WorldMeshComponent original;
+        original.LoadFromProtobufMessage(before);
+        mesh->InitWithComponent(&original);
+        mesh->Prepare();
+    }
+    emit errorOccurred(error);
     update();
+    return false;
 }
 
 bool RecaverViewport::appendWorldMeshObject(const QString& templateName,
                                             const boost::shared_ptr<Caver::WorldMeshAsset>& asset,
-                                            const QString& name, bool linked) {
+                                            const QString& name, bool linked,
+                                            std::optional<QVector3D> placement) {
     if (!hasScene() || isSimulating()) return false;
     const int index = objectCount();
     QSet<QString> names;
@@ -2026,7 +2095,7 @@ bool RecaverViewport::appendWorldMeshObject(const QString& templateName,
     for (int suffix = 2; names.contains(unique); ++suffix)
         unique = (name.isEmpty() ? QStringLiteral("world_mesh") : name) + QString::number(suffix);
 
-    const QVector3D pos = placementPoint();
+    const QVector3D pos = placement.value_or(placementPoint());
     Caver::Proto::SceneObject objProto;
     objProto.set_identifier(unique.toStdString());
     auto* p = objProto.mutable_position();
@@ -2043,8 +2112,6 @@ bool RecaverViewport::appendWorldMeshObject(const QString& templateName,
         tempComp.SetSharedAsset(asset, templateName.toStdString());
     } else {
         tempComp.SetLocalAsset(asset ? asset->Clone() : boost::shared_ptr<Caver::WorldMeshAsset>(), "");
-        if (!templateName.isEmpty())
-            tempComp.SetTemplateName(templateName.toStdString());
     }
     tempComp.SaveToProtobufMessage(compProto);
 
@@ -2080,7 +2147,13 @@ void RecaverViewport::selectObjects(const QList<int>& indices, int primary) {
 void RecaverViewport::reportSelection() {
     const int selection = selectedObjectIndex();
     const auto indices = selectedObjectIndices();
-    if (selection != state_->lastSelection || indices != state_->lastSelectionSet) {
+    const auto handle = selection >= 0 ? state_->session->ObjectAt(static_cast<std::size_t>(selection))
+                                        : Caver::Editor::ObjectHandle{};
+    const bool changedPrimary = selection != state_->lastSelection ||
+        handle.generation != state_->lastSelectedHandle.generation;
+    if (changedPrimary || indices != state_->lastSelectionSet) {
+        if (changedPrimary) state_->worldMeshTool->resetSelection();
+        state_->lastSelectedHandle = handle;
         state_->lastSelection = selection;
         state_->lastSelectionSet = indices;
         emit selectionChanged(selectedObject());
@@ -2095,8 +2168,15 @@ void RecaverViewport::reportTransformEdit(int index) {
     update();
 }
 
-void RecaverViewport::resetInput() {
+void RecaverViewport::clearPendingPicks() {
     state_->overlapPress.reset();
+    state_->contextPress.reset();
+    state_->contextRow = -1;
+    ++state_->objectMenuGeneration;
+}
+
+void RecaverViewport::resetInput() {
+    clearPendingPicks();
     state_->renderer->FocusLost();
     state_->worldMeshTool->onFocusLost();
     for (auto button : {Caver::GameControlButton1, Caver::GameControlButton2, Caver::GameControlButton3})
@@ -2115,8 +2195,12 @@ void RecaverViewport::hideEvent(QHideEvent* event) {
     QOpenGLWidget::hideEvent(event);
 }
 
+void RecaverViewport::focusInEvent(QFocusEvent* event) {
+    state_->renderer->FocusGained();
+    QOpenGLWidget::focusInEvent(event);
+}
+
 void RecaverViewport::focusOutEvent(QFocusEvent* event) {
-    state_->contextPress.reset();
     resetInput();
     QOpenGLWidget::focusOutEvent(event);
 }
@@ -2248,7 +2332,7 @@ void RecaverViewport::mousePressEvent(QMouseEvent* event) {
             return;
         }
         state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
-        if (!isSimulating() && state_->worldMeshTool->onPointerButton(
+        if (!isSimulating() && !hasPlacementDraft() && state_->worldMeshTool->onPointerButton(
                 state_->session.get(), selectedObjectIndex(), *button, true, width(), height())) {
             event->accept();
             update();
@@ -2275,7 +2359,7 @@ void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (const auto button = mouseButton(event->button())) {
         state_->worldMeshTool->onPointerMoved(event->position().x(), event->position().y());
-        if (!isSimulating() && state_->worldMeshTool->onPointerButton(
+        if (!isSimulating() && !hasPlacementDraft() && state_->worldMeshTool->onPointerButton(
                 state_->session.get(), selectedObjectIndex(), *button, false, width(), height())) {
             event->accept();
             update();
@@ -2293,8 +2377,16 @@ void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
                 const int row = state_->renderer->PickObject(pos.x(), pos.y(), defaultFramebufferObject(),
                     qRound(width() * scale), qRound(height() * scale), width(), height());
                 doneCurrent();
-                if (row >= 0)
-                    emit objectMenuRequested(row, event->globalPosition().toPoint());
+                state_->contextRow = row;
+                const auto generation = ++state_->objectMenuGeneration;
+                const auto global = event->globalPosition().toPoint();
+                const auto handle = row >= 0 ? state_->session->ObjectAt(static_cast<std::size_t>(row))
+                                             : Caver::Editor::ObjectHandle{};
+                QTimer::singleShot(QApplication::doubleClickInterval(), this, [this, row, global, generation, handle] {
+                    if (generation != state_->objectMenuGeneration) return;
+                    state_->contextRow = -1;
+                    if (row >= 0 && state_->session->FindObject(handle)) emit objectMenuRequested(row, global);
+                });
             }
         }
         event->accept();
@@ -2303,9 +2395,21 @@ void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
     QOpenGLWidget::mouseReleaseEvent(event);
 }
 
+void RecaverViewport::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton && state_->contextRow >= 0 && !isSimulating()) {
+        ++state_->objectMenuGeneration;
+        state_->contextPress.reset();
+        const int row = std::exchange(state_->contextRow, -1);
+        emit objectModelEditRequested(row, event->globalPosition().toPoint());
+        event->accept();
+        return;
+    }
+    QOpenGLWidget::mouseDoubleClickEvent(event);
+}
+
 void RecaverViewport::wheelEvent(QWheelEvent* event) {
     const float steps = event->angleDelta().y() / 120.0f;
-    state_->worldMeshTool->onWheel(steps);
+    state_->renderer->PointerMoved(event->position().x(), event->position().y());
     state_->renderer->Wheel(steps);
     event->accept();
 }
@@ -2324,7 +2428,6 @@ void RecaverViewport::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (const auto key = cameraKey(event->key())) {
-        state_->worldMeshTool->onKey(*key, true);
         state_->renderer->Key(*key, true);
         event->accept();
         return;
@@ -2340,7 +2443,6 @@ void RecaverViewport::keyPressEvent(QKeyEvent* event) {
 void RecaverViewport::keyReleaseEvent(QKeyEvent* event) {
     if (event->isAutoRepeat()) return;
     if (const auto key = cameraKey(event->key())) {
-        state_->worldMeshTool->onKey(*key, false);
         state_->renderer->Key(*key, false);
         event->accept();
         return;

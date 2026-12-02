@@ -453,7 +453,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/render/video/(Linux|Windows)VideoDecoder\\.cpp$")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/editor/(EditorOverlay|EditorViewport|ModelViewport)\\.cpp$")
 
+    file(GLOB caver_meshopt_sources CONFIGURE_DEPENDS "${caver_thirdparty}/meshoptimizer/src/*.cpp")
     add_library(caver_android_objs OBJECT
+        ${caver_meshopt_sources}
         ${caver_proto_cc}
         ${caver_engine_sources}
     )
@@ -709,6 +711,7 @@ if(ENABLE_RECAVER)
         src/studio/recaver_viewport.cpp
         src/studio/recaver_viewport.h
         src/studio/recaver_model_viewport.cpp
+        src/studio/model_sketch_panel.cpp
         src/studio/recaver_model_viewport.h
         src/studio/world_mesh_viewport_tool.cpp
         src/studio/world_mesh_viewport_tool.h

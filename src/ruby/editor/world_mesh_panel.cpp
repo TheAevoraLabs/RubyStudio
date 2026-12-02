@@ -1,4 +1,6 @@
 #include "world_mesh_panel.h"
+#include <QSaveFile>
+#include "caver/proto/Scene.pb.h"
 
 #include "studio/recaver_viewport.h"
 #include "studio/world_mesh_viewport_tool.h"
@@ -184,7 +186,7 @@ WorldMeshPanel::WorldMeshPanel(RecaverViewport* viewport, QWidget* parent)
 
     auto* selForm = new QFormLayout;
     m_templateMode = new QComboBox(selBox);
-    m_templateMode->addItems({tr("Linked Template (Shared .wmesh)"), tr("Unlinked Local Static (Per-Scene)")});
+    m_templateMode->addItems({tr("Linked Template (Shared .wmesh)"), tr("Local Copy (Per-Scene)")});
     m_templateNameEdit = new QLineEdit(selBox);
     m_localPathEdit = new QLineEdit(selBox);
     m_collisionEnabled = new QCheckBox(tr("Collision Enabled"), selBox);
@@ -209,11 +211,13 @@ WorldMeshPanel::WorldMeshPanel(RecaverViewport* viewport, QWidget* parent)
             m_viewport->editorSession()->ObjectAt(static_cast<size_t>(idx)));
         if (!obj) return;
         if (!obj->ComponentWithInterface(Caver::WorldMeshComponent::Interface())) {
-            auto* comp = Caver::WorldMeshComponent::Create();
-            comp->SetLocalAsset(buildProceduralAsset(), "");
-            obj->AddComponent(comp);
-            comp->Prepare();
-            m_viewport->notifySceneMutated();
+            Caver::WorldMeshComponent mesh;
+            mesh.SetLocalAsset(buildProceduralAsset(), {});
+            Caver::Proto::Component encoded;
+            mesh.SaveToProtobufMessage(&encoded);
+            QString error;
+            if (!m_viewport->appendComponents({idx}, {QByteArray::fromStdString(encoded.SerializeAsString())}, error))
+                QMessageBox::warning(this, tr("Attach WorldMesh"), error);
             refreshFromSelection();
         }
     });
@@ -222,9 +226,9 @@ WorldMeshPanel::WorldMeshPanel(RecaverViewport* viewport, QWidget* parent)
     connect(m_loadWMeshBtn, &QPushButton::clicked, this, &WorldMeshPanel::onLoadWMesh);
     connect(m_collisionEnabled, &QCheckBox::toggled, this, [this](bool enabled) {
         if (m_updating) return;
-        if (auto* comp = selectedComponent()) {
+        if (auto* comp = editableComponent()) {
             comp->SetCollisionEnabled(enabled);
-            if (m_viewport) m_viewport->notifySceneMutated();
+            if (m_viewport) m_viewport->commitWorldMeshEdit();
         }
     });
     mainLayout->addWidget(selBox);
@@ -446,6 +450,15 @@ Caver::WorldMeshComponent* WorldMeshPanel::selectedComponent(Caver::SceneObject*
         obj->ComponentWithInterface(Caver::WorldMeshComponent::Interface()));
 }
 
+Caver::WorldMeshComponent* WorldMeshPanel::editableComponent() const {
+    Caver::SceneObject* owner = nullptr;
+    auto* component = selectedComponent(&owner);
+    if (!component || !owner || owner->IsInLockedGroup() ||
+        m_viewport->isSimulating() || m_viewport->hasPlacementDraft())
+        return nullptr;
+    return component;
+}
+
 void WorldMeshPanel::refreshFromSelection() {
     const QSignalBlocker b1(m_templateMode);
     const QSignalBlocker b2(m_collisionEnabled);
@@ -472,7 +485,10 @@ void WorldMeshPanel::refreshFromSelection() {
     }
 
     m_attachBtn->setVisible(false);
-    m_statusLabel->setText(tr("Selected WorldMesh: %1").arg(QString::fromStdString(obj->m_identifier)));
+    m_statusLabel->setText(comp->IsLinkedTemplate()
+        ? tr("%1 is linked. Choose Local Copy to edit its geometry or materials.")
+            .arg(QString::fromStdString(obj->m_identifier))
+        : tr("Selected WorldMesh: %1").arg(QString::fromStdString(obj->m_identifier)));
     m_templateMode->setCurrentIndex(comp->IsLinkedTemplate() ? 0 : 1);
     m_templateNameEdit->setText(QString::fromStdString(comp->TemplateName()));
     m_localPathEdit->setText(QString::fromStdString(comp->LocalWMeshPath()));
@@ -568,16 +584,10 @@ void WorldMeshPanel::applyGeneratedAsset(bool createNewObject) {
         return;
     }
 
-    auto* comp = selectedComponent();
-    if (!comp) return;
-    if (comp->IsLinkedTemplate() && !comp->TemplateName().empty()) {
-        if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
-            registry->RegisterAsset(comp->TemplateName(), asset);
-        comp->SetSharedAsset(asset, comp->TemplateName());
-    } else {
-        comp->SetLocalAsset(asset, comp->LocalWMeshPath());
-    }
-    m_viewport->notifySceneMutated();
+    auto* comp = editableComponent();
+    if (!comp || comp->IsLinkedTemplate()) return;
+    comp->SetLocalAsset(asset, {});
+    m_viewport->commitWorldMeshEdit(true);
     refreshFromSelection();
 }
 
@@ -643,10 +653,11 @@ void WorldMeshPanel::onImportGLB() {
 }
 
 void WorldMeshPanel::onRebuildCollision() {
-    auto* comp = selectedComponent();
+    auto* comp = editableComponent();
     if (!comp) return;
+    if (comp->IsLinkedTemplate()) return;
     comp->RebuildCollision();
-    if (m_viewport) m_viewport->notifySceneMutated();
+    if (m_viewport) m_viewport->commitWorldMeshEdit(true);
     refreshFromSelection();
 }
 
@@ -659,25 +670,22 @@ void WorldMeshPanel::onSaveWMesh() {
         if (path.isEmpty()) return;
         m_localPathEdit->setText(path);
     }
-    if (comp->SaveLocalWMesh(path.toStdString())) {
-        if (!comp->TemplateName().empty() && m_viewport) {
-            if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
-                registry->RegisterAsset(comp->TemplateName(), comp->Asset(), path.toStdString());
-        }
-        if (m_viewport) m_viewport->notifySceneMutated();
-    } else {
+    std::vector<uint8_t> bytes;
+    QSaveFile file(path);
+    if (!comp->Asset()->SaveToBytes(bytes) || !file.open(QIODevice::WriteOnly) ||
+        file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size()) !=
+            static_cast<qint64>(bytes.size()) || !file.commit())
         QMessageBox::warning(this, tr("Save .wmesh"), tr("Failed to save %1").arg(path));
-    }
 }
 
 void WorldMeshPanel::onLoadWMesh() {
-    auto* comp = selectedComponent();
+    auto* comp = editableComponent();
     if (!comp) return;
     const QString path = QFileDialog::getOpenFileName(this, tr("Load .wmesh"), {}, tr("WorldMesh (*.wmesh)"));
     if (path.isEmpty()) return;
     m_localPathEdit->setText(path);
     if (comp->LoadLocalWMesh(path.toStdString())) {
-        if (m_viewport) m_viewport->notifySceneMutated();
+        if (m_viewport) m_viewport->commitWorldMeshEdit();
         refreshFromSelection();
     } else {
         QMessageBox::warning(this, tr("Load .wmesh"), tr("Failed to load %1").arg(path));
@@ -686,17 +694,23 @@ void WorldMeshPanel::onLoadWMesh() {
 
 void WorldMeshPanel::onTemplateModeChanged(int index) {
     if (m_updating) return;
-    auto* comp = selectedComponent();
+    auto* comp = editableComponent();
     if (!comp) return;
     if (index == 0) {
         auto key = m_templateNameEdit->text().trimmed().toStdString();
         if (key.empty()) key = comp->TemplateName();
-        if (auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry())
-            comp->SetSharedAsset(registry->FindAsset(key), key);
+        auto* registry = m_viewport->editorSession()->GetWorldTemplateRegistry();
+        const auto asset = registry ? registry->FindAsset(key) : boost::shared_ptr<Caver::WorldMeshAsset>{};
+        if (!asset) {
+            QMessageBox::warning(this, tr("Link WorldMesh"), tr("The named WorldMesh template is unavailable."));
+            refreshFromSelection();
+            return;
+        }
+        comp->SetSharedAsset(asset, key);
     } else {
         comp->UnlinkTemplate();
     }
-    if (m_viewport) m_viewport->notifySceneMutated();
+    if (m_viewport) m_viewport->commitWorldMeshEdit();
     refreshFromSelection();
 }
 
@@ -716,8 +730,8 @@ void WorldMeshPanel::onMaterialSelected(int index) {
 }
 
 void WorldMeshPanel::onPickTintColor() {
-    auto* comp = selectedComponent();
-    if (!comp || !comp->Asset()) return;
+    auto* comp = editableComponent();
+    if (!comp || comp->IsLinkedTemplate() || !comp->Asset()) return;
     const int subIdx = m_submeshCombo->currentIndex();
     if (subIdx < 0 || static_cast<size_t>(subIdx) >= comp->Asset()->Submeshes().size()) return;
     const uint32_t matIdx = comp->Asset()->Submeshes()[static_cast<size_t>(subIdx)].materialIndex;
@@ -733,12 +747,12 @@ void WorldMeshPanel::onPickTintColor() {
     next.a = static_cast<float>(picked.alphaF());
     comp->SetMaterialTint(matIdx, next);
     comp->SetTint(next);
-    if (m_viewport) m_viewport->notifySceneMutated();
+    if (m_viewport) m_viewport->commitWorldMeshEdit(true);
 }
 
 void WorldMeshPanel::onApplyMaterial() {
-    auto* comp = selectedComponent();
-    if (!comp || !comp->Asset()) return;
+    auto* comp = editableComponent();
+    if (!comp || comp->IsLinkedTemplate() || !comp->Asset()) return;
     const int subIdx = m_submeshCombo->currentIndex();
     if (subIdx < 0 || static_cast<size_t>(subIdx) >= comp->Asset()->Submeshes().size()) return;
     const uint32_t matIdx = comp->Asset()->Submeshes()[static_cast<size_t>(subIdx)].materialIndex;
@@ -758,7 +772,7 @@ void WorldMeshPanel::onApplyMaterial() {
         mat.roughness = static_cast<float>(m_roughness->value());
         mat.doubleSided = m_doubleSided->isChecked();
     }
-    if (m_viewport) m_viewport->notifySceneMutated();
+    if (m_viewport) m_viewport->commitWorldMeshEdit(true);
 }
 
 } // namespace ruby

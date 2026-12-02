@@ -194,6 +194,28 @@ void RubyMainWindow::delete_native_selection() {
         viewport->removeSelection();
 }
 
+QString RubyMainWindow::native_object_glb(int index) const {
+    const auto* viewport = active_native_viewport();
+    if (!viewport || m_active_doc < 0) return {};
+    const auto info = viewport->inspectObject(index);
+    if (!info) return {};
+    const auto& doc = m_docs[m_active_doc];
+    const auto resources = m_native_scenes.value(doc.path).resources;
+    QStringList roots = SceneResources::lookupDirectories(doc.path, workspace_root(), {});
+    if (resources) roots.prepend(resources->directory());
+    for (const auto& mesh : info->meshes) {
+        if (!mesh.endsWith(QStringLiteral(".glb"), Qt::CaseInsensitive) &&
+            !QFileInfo(mesh).suffix().isEmpty()) continue;
+        const auto path = mesh.endsWith(QStringLiteral(".glb"), Qt::CaseInsensitive)
+            ? mesh : mesh + QStringLiteral(".glb");
+        for (const auto& root : roots) {
+            const QFileInfo candidate(QDir(root).filePath(path));
+            if (candidate.isFile()) return candidate.canonicalFilePath();
+        }
+    }
+    return {};
+}
+
 void RubyMainWindow::show_native_object_menu(int index, const QPoint& position) {
     auto* viewport = active_native_viewport();
     if (!viewport || viewport->isSimulating() || index < 0 || index >= viewport->objectCount()) return;
@@ -208,6 +230,9 @@ void RubyMainWindow::show_native_object_menu(int index, const QPoint& position) 
     menu.addAction(tr("Select Under Cursor"), viewport, [viewport, position] {
         QTimer::singleShot(0, viewport, [viewport, position] { viewport->showObjectsUnderCursor(position); });
     });
+    const auto glb = native_object_glb(index);
+    if (!glb.isEmpty())
+        menu.addAction(tr("Edit Model"), this, [this, glb] { edit_native_model(glb); });
     menu.addSeparator();
     menu.addAction(tr("Copy"), this, [this] { copy_native_selection(); });
     menu.addAction(tr("Cut"), this, [this] { copy_native_selection(true); })->setEnabled(removable);

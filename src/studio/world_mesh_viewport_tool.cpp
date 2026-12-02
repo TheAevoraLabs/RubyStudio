@@ -2,6 +2,7 @@
 
 #include "caver/component/WorldMeshComponent.h"
 #include "caver/editor/EditorSession.h"
+#include "caver/editor/ModelSketch.h"
 #include "caver/editor/EditorViewport.h"
 #include "caver/render/WorldMeshAsset.h"
 #include "caver/scene/Scene.h"
@@ -168,81 +169,22 @@ void WorldMeshViewportTool::releaseGL() {
     m_glReady = false;
 }
 
-void WorldMeshViewportTool::onSceneOpened(Caver::Editor::EditorSession* session) {
+void WorldMeshViewportTool::setView(const Caver::Camera& camera, float gridSnap) {
+    *m_camera = camera;
+    m_gridSnap = std::isfinite(gridSnap) && gridSnap > 0.0f ? gridSnap : 0.0f;
+}
+
+void WorldMeshViewportTool::resetSelection() {
+    m_meshStrokeChanged = false;
+    m_splineStrokeChanged = false;
     m_hasSelectedVertex = false;
     m_draggingGizmo = false;
     m_draggingBrush = false;
     m_draggingSpline = false;
     m_hasHoverHit = false;
-    m_yaw = 0.0f;
-    m_pitch = 0.0f;
-    m_lookX = m_lookY = m_panX = m_panY = m_wheel = 0.0f;
-    if (session && session->GetScene() && session->GetScene()->m_camera) {
-        *m_camera = *session->GetScene()->m_camera;
-        m_camera->EvaluateViewMatrix();
-    }
-}
-
-void WorldMeshViewportTool::onViewportResized(int width, int height) {
-    if (width > 0 && height > 0) {
-        m_camera->m_screenRect = {0, 0, static_cast<float>(width), static_cast<float>(height)};
-        m_camera->SetAspectRatio(static_cast<float>(width) / height);
-    }
-}
-
-void WorldMeshViewportTool::onFrameUpdate(Caver::Editor::EditorSession* /*session*/,
-                                          float seconds, int width, int height) {
-    if (width <= 0 || height <= 0) return;
-    const float step = std::max(0.001f, std::min(seconds, 0.1f));
-    m_yaw = std::remainder(m_yaw - m_lookX * 0.005f, 2.0f * kPi);
-    m_pitch = std::max(-1.45f, std::min(1.45f, m_pitch - m_lookY * 0.005f));
-    const float hy = m_yaw * 0.5f;
-    const float hp = m_pitch * 0.5f;
-    m_camera->m_rotation = {
-        std::cos(hy) * std::sin(hp),
-        std::sin(hy) * std::cos(hp),
-        -std::sin(hy) * std::sin(hp),
-        std::cos(hy) * std::cos(hp)
-    };
-    m_camera->m_screenRect = {0, 0, static_cast<float>(width), static_cast<float>(height)};
-    m_camera->SetAspectRatio(static_cast<float>(width) / height);
-    m_camera->EvaluateViewMatrix();
-
-    auto pressed = [this](Caver::Editor::ViewportKey k) {
-        return m_keys[static_cast<size_t>(k)] ? 1.0f : 0.0f;
-    };
-    const float rate = std::max(100.0f, std::abs(m_camera->m_position.z)) * 1.2f;
-    const float move = rate * step * (pressed(Caver::Editor::ViewportKey::Fast) ? 3.0f : 1.0f);
-    const float panScale = std::max(40.0f, std::abs(m_camera->m_position.z)) / height;
-    const float rightAmt = (pressed(Caver::Editor::ViewportKey::Right) - pressed(Caver::Editor::ViewportKey::Left)) * move - m_panX * panScale;
-    const float upAmt = (pressed(Caver::Editor::ViewportKey::Up) - pressed(Caver::Editor::ViewportKey::Down)) * move + m_panY * panScale;
-    const float fwdAmt = (pressed(Caver::Editor::ViewportKey::Forward) - pressed(Caver::Editor::ViewportKey::Backward)) * move + m_wheel * std::max(20.0f, rate * 0.12f);
-
-    // Move along camera basis (matching Caver::Matrix4 invViewMatrix)
-    const auto& inv = m_camera->m_invViewMatrix;
-    Caver::Vector3 right{inv.m[0], inv.m[1], inv.m[2]};
-    Caver::Vector3 up{inv.m[4], inv.m[5], inv.m[6]};
-    Caver::Vector3 back{inv.m[8], inv.m[9], inv.m[10]};
-    m_camera->m_position.x += right.x * rightAmt + up.x * upAmt - back.x * fwdAmt;
-    m_camera->m_position.y += right.y * rightAmt + up.y * upAmt - back.y * fwdAmt;
-    m_camera->m_position.z += right.z * rightAmt + up.z * upAmt - back.z * fwdAmt;
-    m_camera->EvaluateViewMatrix();
-    m_lookX = m_lookY = m_panX = m_panY = m_wheel = 0.0f;
 }
 
 void WorldMeshViewportTool::onPointerMoved(float x, float y) {
-    if (m_pointerInside) {
-        const float dx = x - m_pointerX;
-        const float dy = y - m_pointerY;
-        if (m_lookDown) {
-            m_lookX += dx;
-            m_lookY += dy;
-        }
-        if (m_panDown) {
-            m_panX += dx;
-            m_panY += dy;
-        }
-    }
     m_pointerX = x;
     m_pointerY = y;
     m_pointerInside = true;
@@ -251,14 +193,6 @@ void WorldMeshViewportTool::onPointerMoved(float x, float y) {
 bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* session, int selectedObjectIndex,
                                             Caver::Editor::ViewportButton button, bool down,
                                             int width, int height) {
-    if (button == Caver::Editor::ViewportButton::Look) {
-        m_lookDown = down;
-        return false;
-    }
-    if (button == Caver::Editor::ViewportButton::Pan) {
-        m_panDown = down;
-        return false;
-    }
     if (button != Caver::Editor::ViewportButton::Select) return false;
 
     if (!down) {
@@ -266,6 +200,7 @@ bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* sessio
         m_draggingGizmo = false;
         m_draggingBrush = false;
         m_draggingSpline = false;
+        commitGesture();
         return wasInteracting;
     }
 
@@ -292,6 +227,9 @@ bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* sessio
         return false;
     }
 
+    if (!obj || obj->IsInLockedGroup() || comp->IsLinkedTemplate())
+        return false;
+
     if (m_mode == WorldMeshToolMode::VertexSelect) {
         if (m_hasSelectedVertex && m_selSubmesh < asset->Submeshes().size()) {
             const auto& sub = asset->Submeshes()[m_selSubmesh];
@@ -300,16 +238,15 @@ bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* sessio
                 Caver::Vector3 worldV = transformPoint(worldMat, {v.pos[0], v.pos[1], v.pos[2]});
                 int axis = pickGizmoAxis(worldV, m_pointerX, m_pointerY, width, height);
                 if (axis >= 0) {
+                    Caver::Vector3 ro, rd;
+                    const auto& inv = m_camera->m_invViewMatrix;
+                    const auto planeN = normV({inv.m[8], inv.m[9], inv.m[10]});
+                    if (!computeRay(m_pointerX, m_pointerY, width, height, ro, rd) ||
+                        !rayPlaneIntersect(ro, rd, worldV, planeN, m_dragStartWorld))
+                        return false;
                     m_activeGizmoAxis = axis;
                     m_draggingGizmo = true;
                     m_dragStartVertexLocal = {v.pos[0], v.pos[1], v.pos[2]};
-                    Caver::Vector3 ro, rd;
-                    if (computeRay(m_pointerX, m_pointerY, width, height, ro, rd)) {
-                        Caver::Vector3 planeN = normV({m_camera->m_invViewMatrix.m[8],
-                                                       m_camera->m_invViewMatrix.m[9],
-                                                       m_camera->m_invViewMatrix.m[10]});
-                        rayPlaneIntersect(ro, rd, worldV, planeN, m_dragStartWorld);
-                    }
                     return true;
                 }
             }
@@ -343,7 +280,7 @@ bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* sessio
     }
 
     if (m_mode == WorldMeshToolMode::FaceBevel) {
-        if (bevelSubmeshFace(*asset, subIdx, triIdx, m_brush.bevelInset)) {
+        if (Caver::Editor::InsetWorldMeshFace(*asset, subIdx, triIdx, m_brush.bevelInset)) {
             comp->RebuildCollision();
             if (m_onMeshMutated) m_onMeshMutated();
         }
@@ -359,34 +296,24 @@ bool WorldMeshViewportTool::onPointerButton(Caver::Editor::EditorSession* sessio
     return false;
 }
 
-void WorldMeshViewportTool::onWheel(float steps) {
-    m_wheel += steps;
-}
-
-void WorldMeshViewportTool::onKey(Caver::Editor::ViewportKey key, bool down) {
-    m_keys[static_cast<size_t>(key)] = down;
-}
-
 void WorldMeshViewportTool::onFocusLost() {
-    m_lookDown = m_panDown = false;
-    std::fill(std::begin(m_keys), std::end(m_keys), false);
+    m_pointerInside = false;
     m_draggingGizmo = m_draggingBrush = m_draggingSpline = false;
-}
-
-void WorldMeshViewportTool::onFrameScene(Caver::Editor::EditorSession* session, int selectedObjectIndex) {
-    if (!session || selectedObjectIndex < 0) return;
-    Caver::Editor::ObjectTransform xform;
-    if (session->GetObjectTransform(session->ObjectAt(static_cast<size_t>(selectedObjectIndex)), &xform)) {
-        m_camera->m_position = {xform.position.x, xform.position.y, xform.position.z + 320.0f};
-        m_yaw = m_pitch = 0.0f;
-        m_camera->m_rotation = {0, 0, 0, 1};
-        m_camera->EvaluateViewMatrix();
-    }
+    commitGesture();
 }
 
 void WorldMeshViewportTool::setMode(WorldMeshToolMode mode) {
     m_mode = mode;
     m_draggingGizmo = m_draggingBrush = m_draggingSpline = false;
+}
+
+void WorldMeshViewportTool::commitGesture() {
+    const bool meshChanged = m_meshStrokeChanged;
+    const bool splineChanged = m_splineStrokeChanged;
+    m_meshStrokeChanged = false;
+    m_splineStrokeChanged = false;
+    if (meshChanged && m_onMeshMutated) m_onMeshMutated();
+    if (splineChanged && m_onSplineChanged) m_onSplineChanged(m_splinePoints);
 }
 
 void WorldMeshViewportTool::setSplineControlPoints(const std::vector<Caver::Vector3>& pts) {
@@ -576,81 +503,24 @@ void WorldMeshViewportTool::applyBrushAt(Caver::WorldMeshComponent* comp,
     const float r2 = r * r;
     const float strength = m_brush.strength * sign * 0.25f;
     bool mutated = false;
-    const auto& submeshes = asset->Submeshes();
-    for (size_t s = 0; s < submeshes.size(); ++s) {
-        const auto& verts = submeshes[s].vertices;
-        for (size_t v = 0; v < verts.size(); ++v) {
-            float dx = verts[v].pos[0] - localHit.x;
-            float dy = verts[v].pos[1] - localHit.y;
-            float dz = verts[v].pos[2] - localHit.z;
-            float d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 < r2) {
-                float falloff = 1.0f - std::sqrt(d2) / r;
-                falloff = falloff * falloff * (3.0f - 2.0f * falloff);
-                Caver::Vector3 delta{
-                    localNormal.x * strength * falloff,
-                    localNormal.y * strength * falloff,
-                    localNormal.z * strength * falloff
-                };
-                if (comp->TranslateVertex(s, v, delta)) {
-                    mutated = true;
-                }
-            }
+    for (auto& submesh : asset->Submeshes()) {
+        for (auto& vertex : submesh.vertices) {
+            const float dx = vertex.pos[0] - localHit.x;
+            const float dy = vertex.pos[1] - localHit.y;
+            const float dz = vertex.pos[2] - localHit.z;
+            const float d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 >= r2) continue;
+            const float falloff = 1.0f - std::sqrt(d2) / r;
+            const float change = strength * falloff * falloff * (3.0f - 2.0f * falloff);
+            if (change == 0.0f) continue;
+            vertex.pos[0] += localNormal.x * change;
+            vertex.pos[1] += localNormal.y * change;
+            vertex.pos[2] += localNormal.z * change;
+            mutated = true;
         }
     }
-    if (mutated && m_onMeshMutated) m_onMeshMutated();
-}
-
-bool WorldMeshViewportTool::bevelSubmeshFace(Caver::WorldMeshAsset& asset,
-                                             size_t submeshIndex, uint32_t triIndex, float inset) {
-    if (submeshIndex >= asset.Submeshes().size()) return false;
-    auto& sub = asset.Submeshes()[submeshIndex];
-    if (static_cast<size_t>(triIndex) * 3 + 2 >= sub.indices.size()) return false;
-
-    uint32_t i0 = sub.indices[triIndex * 3 + 0];
-    uint32_t i1 = sub.indices[triIndex * 3 + 1];
-    uint32_t i2 = sub.indices[triIndex * 3 + 2];
-    if (i0 >= sub.vertices.size() || i1 >= sub.vertices.size() || i2 >= sub.vertices.size()) return false;
-
-    Caver::WorldMeshVertex v0 = sub.vertices[i0];
-    Caver::WorldMeshVertex v1 = sub.vertices[i1];
-    Caver::WorldMeshVertex v2 = sub.vertices[i2];
-
-    float cx = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0f;
-    float cy = (v0.pos[1] + v1.pos[1] + v2.pos[1]) / 3.0f;
-    float cz = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0f;
-    float t = std::clamp(inset, 0.05f, 0.9f);
-
-    auto makeInset = [&](const Caver::WorldMeshVertex& v) {
-        Caver::WorldMeshVertex out = v;
-        out.pos[0] = v.pos[0] + (cx - v.pos[0]) * t;
-        out.pos[1] = v.pos[1] + (cy - v.pos[1]) * t;
-        out.pos[2] = v.pos[2] + (cz - v.pos[2]) * t;
-        return out;
-    };
-
-    uint32_t b0 = static_cast<uint32_t>(sub.vertices.size());
-    sub.vertices.push_back(makeInset(v0));
-    uint32_t b1 = static_cast<uint32_t>(sub.vertices.size());
-    sub.vertices.push_back(makeInset(v1));
-    uint32_t b2 = static_cast<uint32_t>(sub.vertices.size());
-    sub.vertices.push_back(makeInset(v2));
-
-    // Replace original center face with inset triangle
-    sub.indices[triIndex * 3 + 0] = b0;
-    sub.indices[triIndex * 3 + 1] = b1;
-    sub.indices[triIndex * 3 + 2] = b2;
-
-    // Add 3 bevel skirt quads (6 triangles)
-    auto addQuad = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
-        sub.indices.push_back(a); sub.indices.push_back(b); sub.indices.push_back(c);
-        sub.indices.push_back(a); sub.indices.push_back(c); sub.indices.push_back(d);
-    };
-    addQuad(i0, i1, b1, b0);
-    addQuad(i1, i2, b2, b1);
-    addQuad(i2, i0, b0, b2);
-    asset.RecalculateBounds();
-    return true;
+    if (mutated) comp->RebuildCollision();
+    m_meshStrokeChanged |= mutated;
 }
 
 void WorldMeshViewportTool::drawLines(const std::vector<LineVertex>& lines, const float mvp[16], float lineWidth) {
@@ -707,9 +577,15 @@ void WorldMeshViewportTool::renderGL(Caver::Editor::EditorSession* session, int 
                         hitWorld.z - m_dragStartWorld.z
                     };
                     Caver::Vector3 axisDelta{0, 0, 0};
-                    if (m_activeGizmoAxis == 0) axisDelta.x = deltaWorld.x;
-                    else if (m_activeGizmoAxis == 1) axisDelta.y = deltaWorld.y;
-                    else axisDelta.z = deltaWorld.z;
+                    const auto start = transformPoint(worldMat, m_dragStartVertexLocal);
+                    const auto delta = [this](float origin, float movement) {
+                        if (m_gridSnap == 0.0f || std::abs(movement) <= 0.0001f)
+                            return movement;
+                        return std::round((origin + movement) / m_gridSnap) * m_gridSnap - origin;
+                    };
+                    if (m_activeGizmoAxis == 0) axisDelta.x = delta(start.x, deltaWorld.x);
+                    else if (m_activeGizmoAxis == 1) axisDelta.y = delta(start.y, deltaWorld.y);
+                    else axisDelta.z = delta(start.z, deltaWorld.z);
                     Caver::Matrix4 inv = invertMatrix4(worldMat);
                     Caver::Vector3 localDelta = transformDir(inv, axisDelta);
                     Caver::Vector3 newPos{
@@ -717,8 +593,12 @@ void WorldMeshViewportTool::renderGL(Caver::Editor::EditorSession* session, int 
                         m_dragStartVertexLocal.y + localDelta.y,
                         m_dragStartVertexLocal.z + localDelta.z
                     };
-                    if (comp->SetVertexPosition(m_selSubmesh, m_selVertex, newPos)) {
-                        if (m_onMeshMutated) m_onMeshMutated();
+                    const auto& submeshes = comp->Asset()->Submeshes();
+                    if (m_selSubmesh < submeshes.size() &&
+                        m_selVertex < submeshes[m_selSubmesh].vertices.size()) {
+                        const auto& current = submeshes[m_selSubmesh].vertices[m_selVertex].pos;
+                        if (newPos.x != current[0] || newPos.y != current[1] || newPos.z != current[2])
+                            m_meshStrokeChanged |= comp->SetVertexPosition(m_selSubmesh, m_selVertex, newPos);
                     }
                 }
             }
@@ -728,9 +608,18 @@ void WorldMeshViewportTool::renderGL(Caver::Editor::EditorSession* session, int 
             if (computeRay(m_pointerX, m_pointerY, logicalWidth, logicalHeight, ro, rd)) {
                 Caver::Vector3 hitWorld;
                 if (rayPlaneIntersect(ro, rd, m_splineDragPlanePoint, m_splineDragPlaneNormal, hitWorld)) {
+                    if (m_gridSnap > 0.0f) {
+                        hitWorld.x = std::round(hitWorld.x / m_gridSnap) * m_gridSnap;
+                        hitWorld.y = std::round(hitWorld.y / m_gridSnap) * m_gridSnap;
+                        hitWorld.z = std::round(hitWorld.z / m_gridSnap) * m_gridSnap;
+                    }
                     Caver::Matrix4 inv = invertMatrix4(worldMat);
-                    m_splinePoints[static_cast<size_t>(m_selectedSplinePt)] = transformPoint(inv, hitWorld);
-                    if (m_onSplineChanged) m_onSplineChanged(m_splinePoints);
+                    auto& current = m_splinePoints[static_cast<size_t>(m_selectedSplinePt)];
+                    const auto position = transformPoint(inv, hitWorld);
+                    if (position.x != current.x || position.y != current.y || position.z != current.z) {
+                        current = position;
+                        m_splineStrokeChanged = true;
+                    }
                 }
             }
         } else if (m_mode == WorldMeshToolMode::TerrainBrush ||

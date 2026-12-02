@@ -267,7 +267,7 @@ QIcon get_doc_icon() {
 
 // Predefined extension to icon mapping
 QIcon get_file_icon(const QString& ext) {
-    if (ext == "pod" || ext == "glb" || ext == "gltf" || ext == "obj" || ext == "fbx")
+    if (ext == "pod" || ext == "glb" || ext == "gltf" || ext == "obj" || ext == "fbx" || ext == "wmesh")
         return get_pod_icon();
     if (ext == "scene" || ext == "scn")
         return get_scene_icon();
@@ -310,6 +310,7 @@ public:
             if (isDir(index)) return QStringLiteral("Folder");
             const QString ext = QFileInfo(filePath(index)).suffix().toLower();
             if (ext == "pod") return QStringLiteral("POD Model");
+            if (ext == "wmesh") return QStringLiteral("WorldMesh");
             if (ext == "pvr" || ext == "tex") return QStringLiteral("PVR Texture");
             if (ext == "glb" || ext == "gltf") return QStringLiteral("glTF Model");
             if (ext == "obj") return QStringLiteral("Wavefront Model");
@@ -474,7 +475,7 @@ AssetBrowserPanel::AssetBrowserPanel(QWidget* parent) : QWidget(parent) {
     types->setAccessibleName(tr("Asset type"));
     types->addItem(tr("All types"), QStringList{});
     types->addItem(tr("Scenes and maps"), QStringList{"scene", "scn", "scmap"});
-    types->addItem(tr("Models and meshes"), QStringList{"pod", "glb", "gltf", "obj", "fbx", "swdm", "gmesh", "rbm"});
+    types->addItem(tr("Models and meshes"), QStringList{"pod", "glb", "gltf", "obj", "fbx", "swdm", "gmesh", "rbm", "wmesh"});
     types->addItem(tr("Textures"), QStringList{"pvr", "tex", "png", "jpg", "jpeg", "atlas"});
     types->addItem(tr("Libraries and scripts"), QStringList{"scl", "lua", "fr"});
     types->addItem(tr("Audio"), QStringList{"wav", "mp3", "ogg", "sounds"});

@@ -35,6 +35,7 @@
 
 class RecaverViewport;
 class RecaverModelViewport;
+class ModelSketchPanel;
 class QLabel;
 class QPushButton;
 class QCheckBox;
@@ -178,6 +179,7 @@ private:
         RecaverInspector* inspector;
         QString previewedMarkup;
         bool edited = false;
+        bool refreshAssets = false;
     };
     QHash<QString, NativeSceneTab> m_native_scenes;
     QStackedWidget* m_inspector_stack = nullptr;
@@ -192,6 +194,8 @@ private:
     void paste_native_selection(bool duplicate = false);
     void delete_native_selection();
     void show_native_object_menu(int index, const QPoint& globalPosition);
+    QString native_object_glb(int index) const;
+    void edit_native_model(const QString& path);
     void open_native_object_picker();
     void add_native_model(const QString& path, const QString& displayName,
                           std::optional<QVector3D> placement = {});
@@ -354,6 +358,8 @@ private:
     ruby::viewport::Viewport3DWidget* m_viewport_3d = nullptr;
 #if AEVORA_HAS_RECAVER
     RecaverModelViewport*             m_recaver_model_viewport = nullptr;
+    ModelSketchPanel*                  m_model_sketch = nullptr;
+    QPushButton*                       m_model_sketch_button = nullptr;
 #endif
     ruby::editor::ScriptIDEWidget*    m_script_ide = nullptr;
     ruby::panels::TextureViewerPanel* m_texture_viewer = nullptr;
