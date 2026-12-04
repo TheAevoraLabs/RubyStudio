@@ -16,6 +16,7 @@
 #include "caver/component/SpriteComponent.h"
 #include "caver/component/WaterMeshComponent.h"
 #include "caver/component/MonsterAI3DComponent.h"
+#include "caver/component/NavigationComponents3D.h"
 #include "caver/component/PhysicsObjectComponent.h"
 #include "caver/component/ProgramComponent.h"
 #include "caver/core/Camera.h"
@@ -23,6 +24,7 @@
 #include "caver/component/WorldMeshComponent.h"
 #include "caver/editor/EditorSession.h"
 #include "caver/editor/EditorViewport.h"
+#include "caver/editor/SceneObjectRoles.h"
 #include "caver/gui/GameOverlayView.h"
 #include "caver/render/RenderingContext.h"
 #include "caver/render/WorldMeshAsset.h"
@@ -42,6 +44,8 @@
 #include <QHash>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QCryptographicHash>
+#include <QSettings>
 #include <QToolTip>
 #include <QMimeData>
 #include <QOpenGLContext>
@@ -253,6 +257,13 @@ bool canAddModelCollision(const Caver::SceneObject& object) {
     return false;
 }
 
+QString cameraBookmarkKey(const QString& scene) {
+    auto path = QFileInfo(scene).canonicalFilePath();
+    if (path.isEmpty()) path = QFileInfo(scene).absoluteFilePath();
+    return QStringLiteral("ruby/studio/editorCamera/%1").arg(QString::fromLatin1(
+        QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex()));
+}
+
 std::optional<ViewportKey> cameraKey(int key) {
     switch (key) {
     case Qt::Key_W: return ViewportKey::Forward;
@@ -288,6 +299,7 @@ Caver::GameControlButton gameButton(int key) {
 }
 
 struct RecaverViewport::State {
+    bool meshLodPreview = false;
     std::unique_ptr<Caver::Editor::EditorSession> session = std::make_unique<Caver::Editor::EditorSession>();
     std::unique_ptr<Caver::Editor::EditorViewport> renderer = std::make_unique<Caver::Editor::EditorViewport>(*session);
     std::unique_ptr<ruby::WorldMeshViewportTool> worldMeshTool = std::make_unique<ruby::WorldMeshViewportTool>();
@@ -318,6 +330,9 @@ struct RecaverViewport::State {
     unsigned int objectMenuGeneration = 0;
     int contextRow = -1;
     std::optional<QPointF> overlapPress;
+    std::optional<QPointF> cameraMarkerPress;
+    bool controlPreviewHero = false;
+    QSet<int> previewHeroKeys;
     Caver::Editor::ObjectHandle lastSelectedHandle;
     int lastSelection = -1;
     QList<int> lastSelectionSet;
@@ -349,6 +364,7 @@ RecaverViewport::RecaverViewport(QWidget* parent)
 }
 
 RecaverViewport::~RecaverViewport() {
+    saveCameraBookmark();
     if (context()) disconnect(context(), nullptr, this, nullptr);
     cleanupGL(false);
 }
@@ -371,6 +387,8 @@ bool RecaverViewport::openSceneImpl(const QString& path, const QString& resource
         return true;
     }
 
+    if (!state_->path.isEmpty() && state_->path != path)
+        saveCameraBookmark();
     // A caller outside paintGL must make the widget's share group current.
     QByteArray upgradedBytes;
     bool legacyUpgraded = false;
@@ -403,6 +421,14 @@ bool RecaverViewport::openSceneImpl(const QString& path, const QString& resource
     state_->resources = resources;
     state_->error.clear();
     state_->renderer->SceneOpened();
+    if (!path.isEmpty()) {
+        const auto values = QSettings().value(cameraBookmarkKey(path)).toList();
+        if (values.size() == 6) {
+            state_->renderer->RestoreCameraBookmark({
+                {values[0].toFloat(), values[1].toFloat(), values[2].toFloat()},
+                values[3].toFloat(), values[4].toFloat(), values[5].toFloat()});
+        }
+    }
     clearPendingPicks();
     state_->worldMeshTool->resetSelection();
     reportSelection();
@@ -474,6 +500,7 @@ void RecaverViewport::cleanupGL(bool recreate) {
     doneCurrent();
     if (recreate) {
         state_->session = std::make_unique<Caver::Editor::EditorSession>();
+        state_->session->SetMeshLodPreview(state_->meshLodPreview);
         state_->renderer = std::make_unique<Caver::Editor::EditorViewport>(*state_->session);
         state_->lastSelection = -1;
         state_->lastSelectionSet.clear();
@@ -544,6 +571,11 @@ void RecaverViewport::paintGL() {
         drawTerrainOverlays();
     if (changes.transformedObject >= 0) reportTransformEdit(changes.transformedObject);
     if (changes.sceneMutated) emit sceneModified();
+    if (changes.shapeEdit.object >= 0) {
+        const auto edit = changes.shapeEdit;
+        // Rebuilding a scene switches the Qt GL context. Commit after painting.
+        QMetaObject::invokeMethod(this, [this, edit] { commitShapeEdit(edit); }, Qt::QueuedConnection);
+    }
     reportSelection();
     if (changes.simulationChanged) emit stateChanged();
     if (changes.lightingChanged) emit gameLightingChanged(gameLighting());
@@ -791,6 +823,16 @@ ruby::RuntimeSnapshot RecaverViewport::runtimeSnapshot(const QString& target) co
             {tr("Lua behavior started"), flag(navigation.luaStarted)},
         }});
     }
+    if (const auto* agent = static_cast<const Caver::NavigationAgent3DComponent*>(
+            object->ComponentWithInterface(Caver::NavigationAgent3DComponent::Interface()))) {
+        const auto* scene = object->m_scene;
+        snapshot.sections.append({tr("Navigation Agent 3D"), {
+            {tr("Enabled"), flag(agent->Enabled())},
+            {tr("Status"), scene && scene->Is3DSession()
+                ? QString::fromLatin1(Caver::NavigationStatusName(agent->Status())) : tr("Inactive in this scene mode")},
+            {tr("Destination"), agent->HasDestination() ? runtimeVector(agent->Destination()) : tr("None")},
+        }});
+    }
     if (const auto* controller = static_cast<const Caver::AnimationControllerComponent*>(
             object->ComponentWithInterface(Caver::AnimationControllerComponent::Interface()))) {
         ruby::RuntimeSection animation{tr("Animation"), {
@@ -822,6 +864,12 @@ ruby::RuntimeSnapshot RecaverViewport::runtimeSnapshot(const QString& target) co
     return snapshot;
 }
 bool RecaverViewport::gameLighting() const { return state_->renderer->GameLighting(); }
+
+void RecaverViewport::setMeshLodPreview(bool enabled) {
+    state_->meshLodPreview = enabled;
+    state_->session->SetMeshLodPreview(enabled);
+    update();
+}
 
 void RecaverViewport::setGameLighting(bool enabled) {
     if (gameLighting() == enabled) return;
@@ -947,6 +995,11 @@ std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int ind
         return std::nullopt;
 
     ruby::InspectedSceneObject inspection;
+    inspection.sceneIndex = index;
+    using Role = Caver::Editor::SceneObjectRole;
+    const auto role = state_->renderer->ObjectRole(index);
+    if (role != Role::Anchor)
+        inspection.roleLabel = QString::fromUtf8(Caver::Editor::SceneObjectRoleInfo(role).label);
     inspection.name = QString::fromStdString(authored.identifier());
     inspection.templateName = QString::fromStdString(authored.template_name());
     inspection.templateResolved = bool(object->m_template);
@@ -1057,6 +1110,35 @@ std::optional<ruby::InspectedSceneObject> RecaverViewport::inspectObject(int ind
               (component.origin != ruby::ComponentOrigin::Override || templateIds.value(*component.id) == 1);
         component.templateDependent = component.origin == ruby::ComponentOrigin::Inherited &&
             (templateParents.contains(*component.id) || activeParents.contains(*component.id));
+    }
+    QStringList preferred;
+    switch (role) {
+    case Role::Spawn: preferred = {"SpawnPoint"}; break;
+    case Role::Portal: preferred = {"Portal"}; break;
+    case Role::PointLight:
+    case Role::LightRig: preferred = {"Light"}; break;
+    case Role::CameraRegion: preferred = {"UtilityShape", "CollisionShape"}; break;
+    case Role::TeleportRegion:
+    case Role::Trigger:
+    case Role::Collider: preferred = {"CollisionShape"}; break;
+    case Role::UtilityShape: preferred = {"UtilityShape"}; break;
+    case Role::Effects: preferred = {"FireEmitter", "ParticleEmitter", "SimpleGlow"}; break;
+    case Role::Audio: preferred = {"SoundEffect"}; break;
+    case Role::Program: preferred = {"Program"}; break;
+    case Role::Trigger3D: preferred = {"Trigger3D"}; break;
+    case Role::Anchor:
+    case Role::TeleportDestination: break;
+    }
+    for (const auto& name : preferred) {
+        const auto item = std::find_if(inspection.components.cbegin(), inspection.components.cend(),
+            [&name](const auto& candidate) {
+                return !candidate.source.isEmpty() &&
+                    (candidate.className == name || candidate.className == name + "Component");
+            });
+        if (item != inspection.components.cend()) {
+            inspection.roleComponent = static_cast<int>(item - inspection.components.cbegin());
+            break;
+        }
     }
     return inspection;
 }
@@ -1182,6 +1264,37 @@ bool RecaverViewport::appendComponents(const QList<int>& indices, const QList<QB
     }
     if (indices.size() > 1) selectObjects(indices, primary);
     return true;
+}
+
+void RecaverViewport::commitShapeEdit(const Caver::Editor::ViewportShapeEdit& edit) {
+    const auto handle = state_->session->ObjectAt(edit.object);
+    if (handle.generation != edit.generation || isSimulating() || hasPlacementDraft()) return;
+
+    const auto object = inspectObject(edit.object);
+    if (!object || object->locked) return;
+    const ruby::InspectedComponent* target = nullptr;
+    Caver::Proto::Component packet;
+    for (const auto& component : object->components) {
+        if (component.id.value_or(0) != edit.component || component.source.isEmpty()) continue;
+        Caver::Proto::Component candidate;
+        if (!candidate.ParseFromArray(component.source.constData(), component.source.size()) ||
+            !candidate.HasExtension(Caver::Proto::ShapeComponent::extension)) continue;
+        if (target) {
+            emit errorOccurred(tr("More than one shape uses component ID %1. Give the shapes unique IDs before editing.")
+                                   .arg(edit.component));
+            return;
+        }
+        target = &component;
+        packet.Swap(&candidate);
+    }
+    if (!target || !Caver::Editor::ResizeAuthoredShape(packet, edit.before, edit.after)) {
+        emit errorOccurred(tr("This shape has no editable geometry in the scene or its template."));
+        return;
+    }
+
+    QString error;
+    if (!editComponent(edit.object, *target, QByteArray::fromStdString(packet.SerializeAsString()), error))
+        emit errorOccurred(error);
 }
 
 bool RecaverViewport::editComponent(int index, const ruby::InspectedComponent& component,
@@ -2171,6 +2284,7 @@ void RecaverViewport::reportTransformEdit(int index) {
 void RecaverViewport::clearPendingPicks() {
     state_->overlapPress.reset();
     state_->contextPress.reset();
+    state_->cameraMarkerPress.reset();
     state_->contextRow = -1;
     ++state_->objectMenuGeneration;
 }
@@ -2179,6 +2293,9 @@ void RecaverViewport::resetInput() {
     clearPendingPicks();
     state_->renderer->FocusLost();
     state_->worldMeshTool->onFocusLost();
+    state_->controlPreviewHero = false;
+    state_->previewHeroKeys.clear();
+    updatePreviewHeroInput();
     for (auto button : {Caver::GameControlButton1, Caver::GameControlButton2, Caver::GameControlButton3})
         state_->session->SetGameControl(button, false);
 }
@@ -2189,7 +2306,17 @@ void RecaverViewport::showEvent(QShowEvent* event) {
     state_->timer.start();
 }
 
+void RecaverViewport::saveCameraBookmark() const {
+    Caver::Editor::ViewportCameraBookmark bookmark;
+    if (state_->path.isEmpty() || !hasScene() || !state_->renderer->GetCameraBookmark(bookmark))
+        return;
+    const auto& p = bookmark.position;
+    QSettings().setValue(cameraBookmarkKey(state_->path),
+                         QVariantList{p.x, p.y, p.z, bookmark.yaw, bookmark.pitch, bookmark.distance});
+}
+
 void RecaverViewport::hideEvent(QHideEvent* event) {
+    saveCameraBookmark();
     state_->timer.stop();
     resetInput();
     QOpenGLWidget::hideEvent(event);
@@ -2321,7 +2448,86 @@ void RecaverViewport::showObjectsUnderCursor(const QPoint& globalPosition) {
     menu->popup(globalPosition);
 }
 
+bool RecaverViewport::previewGameCamera() const {
+    return state_->session->IsGameCameraPreview();
+}
+
+bool RecaverViewport::spawnCameraAt(const QPointF& position) const {
+    return !isSimulating() && !previewGameCamera() && !hasPlacementDraft() && !isEditingMesh() &&
+           state_->renderer->HitSpawnCameraMarker(position.x(), position.y(), width(), height());
+}
+
+void RecaverViewport::showPreviewControls(const QPoint& globalPosition) {
+    auto* menu = new QMenu(this);
+    const auto add = [&](const QString& label, auto handler) {
+        auto* action = menu->addAction(label);
+        connect(action, &QAction::triggered, this, handler);
+        return action;
+    };
+    Caver::Camera camera;
+    Caver::Editor::ObjectHandle source;
+    const bool hasSpawn = state_->session->GetSpawnCamera(camera, &source);
+    add(previewGameCamera() ? tr("Return to Editor Camera") : tr("View Through Game Camera"), [this] {
+        if (state_->session->SetGameCameraPreview(!previewGameCamera())) {
+            emit stateChanged();
+            update();
+        }
+    })->setEnabled(hasSpawn || isSimulating() || previewGameCamera());
+    if (hasSpawn && !isSimulating()) {
+        auto* spawn = add(tr("Select Source Spawn Point"), [this, source] {
+            if (!state_->session->FindObject(source)) return;
+            state_->session->SetGameCameraPreview(false);
+            selectObject(static_cast<int>(source.index));
+            emit stateChanged();
+            update();
+        });
+        spawn->setToolTip(tr("The game camera follows the spawn. Move this object to change both positions."));
+        menu->setToolTipsVisible(true);
+    }
+    if (isSimulating()) {
+        menu->addSeparator();
+        const bool hasHero = state_->session->PreviewHero();
+        const bool controlling = state_->controlPreviewHero;
+        add(controlling ? tr("Release Preview Hero (H)") : tr("Control Preview Hero (H)"), [this, controlling] {
+            setFocus(Qt::ShortcutFocusReason);
+            resetInput();
+            state_->controlPreviewHero = !controlling;
+            emit stateChanged();
+        })->setEnabled(hasHero && isPlaying());
+        add(hasHero ? tr("Despawn Preview Hero") : tr("Spawn Preview Hero"), [this, hasHero] {
+            makeCurrent();
+            {
+                const CurrentEngineContext scoped(state_->renderer->Context());
+                state_->session->SetPreviewHeroSpawned(!hasHero);
+            }
+            doneCurrent();
+            resetInput();
+            emit stateChanged();
+            update();
+        });
+    }
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->popup(globalPosition);
+}
+
+void RecaverViewport::updatePreviewHeroInput() {
+    const auto axis = [this](int positive, int negative) {
+        return static_cast<float>(state_->previewHeroKeys.contains(positive)) -
+               static_cast<float>(state_->previewHeroKeys.contains(negative));
+    };
+    state_->session->SetPreviewMove(axis(Qt::Key_D, Qt::Key_A), axis(Qt::Key_W, Qt::Key_S));
+}
+
 void RecaverViewport::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && spawnCameraAt(event->position())) {
+        state_->cameraMarkerPress = event->position();
+        event->accept();
+        return;
+    }
+    if (previewGameCamera() && !isSimulating() && event->button() == Qt::LeftButton) {
+        event->accept();
+        return;
+    }
     if (const auto button = mouseButton(event->button())) {
         setFocus(Qt::MouseFocusReason);
         if (*button == ViewportButton::Select && event->modifiers().testFlag(Qt::AltModifier) &&
@@ -2340,7 +2546,7 @@ void RecaverViewport::mousePressEvent(QMouseEvent* event) {
         }
         state_->renderer->PointerMoved(event->position().x(), event->position().y());
         state_->renderer->PointerButton(*button, true, event->modifiers().testAnyFlags(
-            Qt::ControlModifier | Qt::ShiftModifier));
+            Qt::ControlModifier | Qt::ShiftModifier), event->modifiers().testFlag(Qt::AltModifier));
         if (*button == ViewportButton::Look && !isSimulating() && !hasPlacementDraft())
             state_->contextPress = event->position();
         event->accept();
@@ -2350,6 +2556,17 @@ void RecaverViewport::mousePressEvent(QMouseEvent* event) {
 }
 
 void RecaverViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && state_->cameraMarkerPress) {
+        state_->cameraMarkerPress.reset();
+        if (spawnCameraAt(event->position()))
+            showPreviewControls(event->globalPosition().toPoint());
+        event->accept();
+        return;
+    }
+    if (previewGameCamera() && !isSimulating() && event->button() == Qt::LeftButton) {
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && state_->overlapPress) {
         const auto press = std::exchange(state_->overlapPress, {});
         if ((event->position() - *press).manhattanLength() <= QApplication::startDragDistance())
@@ -2422,6 +2639,32 @@ void RecaverViewport::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (event->isAutoRepeat()) return;
+    if (event->key() == Qt::Key_Escape && (state_->controlPreviewHero || previewGameCamera())) {
+        if (state_->controlPreviewHero) resetInput();
+        else state_->session->SetGameCameraPreview(false);
+        emit stateChanged();
+        update();
+        event->accept();
+        return;
+    }
+    if (event->key() == Qt::Key_H && isPlaying() && state_->session->PreviewHero() &&
+        !event->modifiers().testAnyFlags(Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) {
+        if (state_->controlPreviewHero) resetInput();
+        else {
+            resetInput();
+            state_->controlPreviewHero = true;
+        }
+        emit stateChanged();
+        event->accept();
+        return;
+    }
+    if (state_->controlPreviewHero && (event->key() == Qt::Key_W || event->key() == Qt::Key_A ||
+        event->key() == Qt::Key_S || event->key() == Qt::Key_D)) {
+        state_->previewHeroKeys.insert(event->key());
+        updatePreviewHeroInput();
+        event->accept();
+        return;
+    }
     if (!isSimulating() && event->key() == Qt::Key_Escape) {
         selectObject(-1);
         event->accept();
@@ -2442,6 +2685,11 @@ void RecaverViewport::keyPressEvent(QKeyEvent* event) {
 
 void RecaverViewport::keyReleaseEvent(QKeyEvent* event) {
     if (event->isAutoRepeat()) return;
+    if (state_->previewHeroKeys.remove(event->key())) {
+        updatePreviewHeroInput();
+        event->accept();
+        return;
+    }
     if (const auto key = cameraKey(event->key())) {
         state_->renderer->Key(*key, false);
         event->accept();

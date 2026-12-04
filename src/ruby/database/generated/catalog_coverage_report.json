@@ -1,108 +1,108 @@
 {
   "counts": {
-    "components": 94,
-    "cpp_plugins": 146,
+    "components": 96,
+    "cpp_plugins": 147,
     "enums": 22,
-    "lua_apis": 758,
+    "lua_apis": 762,
     "lua_events": 28,
-    "messages": 147,
+    "messages": 151,
     "unresolved_lua_registrations": 16
   },
   "unresolved_lua_registrations": [
     {
       "cfunc": "CharacterDropQuickly",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2213",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2430",
       "symbol": "DropQuickly"
     },
     {
       "cfunc": "CharacterStartJumping",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2214",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2431",
       "symbol": "StartJumping"
     },
     {
       "cfunc": "CharacterStopJumping",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2215",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2432",
       "symbol": "StopJumping"
     },
     {
       "cfunc": "CharacterCancelCasting",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2216",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2433",
       "symbol": "CancelCasting"
     },
     {
       "cfunc": "CharacterFinishCasting",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2217",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2434",
       "symbol": "FinishCasting"
     },
     {
       "cfunc": "CharacterDie",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2218",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2435",
       "symbol": "Die"
     },
     {
       "cfunc": "CharacterUse",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2219",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2436",
       "symbol": "Use"
     },
     {
       "cfunc": "CharacterHurt",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2220",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2437",
       "symbol": "Hurt"
     },
     {
       "cfunc": "CharacterSwing",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2221",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2438",
       "symbol": "Swing"
     },
     {
       "cfunc": "CharacterStopSwing",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2222",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2439",
       "symbol": "StopSwing"
     },
     {
       "cfunc": "CharacterCanDoSomething",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2223",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2440",
       "symbol": "CanDoSomething"
     },
     {
       "cfunc": "CharacterCanBeginCasting",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2224",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2441",
       "symbol": "CanBeginCasting"
     },
     {
       "cfunc": "CharacterCanUse",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2225",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2442",
       "symbol": "CanUse"
     },
     {
       "cfunc": "CharacterCanJump",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2226",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2443",
       "symbol": "CanJump"
     },
     {
       "cfunc": "CharacterCanSwing",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2227",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2444",
       "symbol": "CanSwing"
     },
     {
       "cfunc": "CharacterCanPickup",
       "reason": "C++ binding body not in same translation unit",
-      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2228",
+      "registration": "CaverEngine/engine/caver/mod/ModLuaApi.cpp:2445",
       "symbol": "CanPickup"
     }
   ]

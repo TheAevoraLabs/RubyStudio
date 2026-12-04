@@ -3,12 +3,14 @@
 #include "ruby/theme/ruby_theme.h"
 
 #include "caver/editor/ModelViewport.h"
+#include "caver/model/GLBLoader.h"
 #include "caver/render/RenderingContext.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QOpenGLContext>
@@ -17,8 +19,10 @@
 #include <QTimer>
 #include <QSet>
 #include <QWheelEvent>
+#include <QtConcurrentRun>
 
 #include <algorithm>
+#include <exception>
 #include <optional>
 #include <utility>
 
@@ -62,11 +66,25 @@ std::optional<ViewportKey> cameraKey(int key) {
 } // namespace
 
 struct RecaverModelViewport::State {
+    bool meshLodPreview = false;
     std::unique_ptr<Caver::Editor::ModelViewport> viewport =
         std::make_unique<Caver::Editor::ModelViewport>();
     QTimer timer;
     QElapsedTimer elapsed;
     QSet<int> movementKeys;
+
+    struct OpenRequest {
+        QString path;
+        QString resources;
+        quint64 generation;
+    };
+    QFutureWatcher<boost::shared_ptr<Caver::GLBLoader>> glbWatcher;
+    std::optional<OpenRequest> queuedGLB;
+    std::optional<OpenRequest> currentGLB;
+    std::optional<OpenRequest> preparedRequest;
+    boost::shared_ptr<Caver::GLBLoader> preparedGLB;
+    quint64 loadGeneration = 0;
+    bool loading = false;
 
     PendingKind pendingKind = PendingKind::None;
     QString pendingPath;
@@ -101,7 +119,24 @@ RecaverModelViewport::RecaverModelViewport(QWidget* parent)
     state_->timer.setInterval(16);
     applyStudioTheme();
     connect(&state_->timer, &QTimer::timeout, this, [this] {
-        if (isPlaying() || !state_->movementKeys.isEmpty()) update();
+        if (isPlaying() || !state_->movementKeys.isEmpty() ||
+            (state_->viewport && state_->viewport->HasPendingMeshLoads())) update();
+    });
+    connect(&state_->glbWatcher, &QFutureWatcherBase::finished, this, [this] {
+        auto request = std::exchange(state_->currentGLB, std::nullopt);
+        if (!request) return;
+        if (request->generation == state_->loadGeneration) {
+            state_->preparedRequest = std::move(request);
+            try {
+                state_->preparedGLB = state_->glbWatcher.result();
+            } catch (const std::exception&) {
+                state_->preparedGLB.reset();
+            }
+            installPreparedGLB();
+        }
+        // Do not keep the finished import and its buffers alive in the watcher.
+        state_->glbWatcher.setFuture({});
+        startNextGLB();
     });
 }
 
@@ -143,7 +178,7 @@ void RecaverModelViewport::initializeGL() {
         return;
     }
     state_->elapsed.start();
-    loadPending();
+    if (!installPreparedGLB()) loadPending();
 }
 
 void RecaverModelViewport::cleanupGL(bool recreate) {
@@ -172,8 +207,9 @@ void RecaverModelViewport::cleanupGL(bool recreate) {
         state_->viewport->SetShowBounds(bounds);
         state_->viewport->SetShowViewCube(cube);
         state_->viewport->SetGameLighting(lighting);
+        state_->viewport->SetMeshLodPreview(state_->meshLodPreview);
         applyStudioTheme();
-        if (kind != PendingKind::None && !path.isEmpty()) {
+        if (!state_->loading && kind != PendingKind::None && !path.isEmpty()) {
             state_->pendingKind = kind;
             state_->pendingPath = path;
             state_->pendingResources = res;
@@ -196,11 +232,19 @@ bool RecaverModelViewport::loadPending() {
 }
 
 bool RecaverModelViewport::openModel(const QString& modelPath, const QString& resourcesDirectory) {
+    cancelPendingModelLoad();
     state_->error.clear();
     state_->sketchBytes.clear();
     state_->sketchPart = state_->sketchElement = -1;
     state_->sketchDragging = false;
     state_->pendingResources = resourcesDirectory;
+    if (modelPath.endsWith(QStringLiteral(".glb"), Qt::CaseInsensitive) && QFileInfo(modelPath).isFile()) {
+        state_->queuedGLB = State::OpenRequest{modelPath, resourcesDirectory, state_->loadGeneration};
+        state_->loading = true;
+        startNextGLB();
+        update();
+        return true;
+    }
     if (!context() || !context()->isValid() || !state_->viewport->Context()) {
         state_->pendingKind = PendingKind::Model;
         state_->pendingPath = modelPath;
@@ -226,8 +270,56 @@ bool RecaverModelViewport::openModel(const QString& modelPath, const QString& re
     return true;
 }
 
+void RecaverModelViewport::cancelPendingModelLoad() {
+    ++state_->loadGeneration;
+    state_->queuedGLB.reset();
+    state_->preparedRequest.reset();
+    state_->preparedGLB.reset();
+    state_->pendingKind = PendingKind::None;
+    state_->pendingPath.clear();
+    state_->loading = false;
+}
+
+bool RecaverModelViewport::modelLoading() const { return state_->loading; }
+
+void RecaverModelViewport::startNextGLB() {
+    if (state_->currentGLB || !state_->queuedGLB) return;
+    state_->currentGLB = std::exchange(state_->queuedGLB, std::nullopt);
+    const QString path = state_->currentGLB->path;
+    state_->glbWatcher.setFuture(QtConcurrent::run([path]() -> boost::shared_ptr<Caver::GLBLoader> {
+        boost::shared_ptr<Caver::GLBLoader> loader(new Caver::GLBLoader);
+        if (!loader->ReadLocalModelFromFile(path.toStdString())) return {};
+        return loader;
+    }));
+}
+
+bool RecaverModelViewport::installPreparedGLB() {
+    if (!state_->preparedRequest || !context() || !context()->isValid() ||
+        !state_->viewport || !state_->viewport->Context()) return false;
+    const auto request = std::exchange(state_->preparedRequest, std::nullopt);
+    auto prepared = std::move(state_->preparedGLB);
+    state_->loading = false;
+    const bool ownedContext = QOpenGLContext::currentContext() != context();
+    if (ownedContext) makeCurrent();
+    const bool loaded = prepared && state_->viewport->LoadPreparedGLB(
+        request->path.toStdString(), request->resources.toStdString(), prepared);
+    if (!prepared) state_->viewport->Clear();
+    if (ownedContext) doneCurrent();
+    if (!loaded) {
+        state_->error = prepared ? QString::fromStdString(state_->viewport->ErrorString())
+                                 : tr("Could not read GLB: %1").arg(QFileInfo(request->path).fileName());
+        emit errorOccurred(state_->error);
+    } else {
+        const auto& stats = state_->viewport->Stats();
+        emit modelLoaded(QFileInfo(request->path).fileName(), stats.meshCount, stats.vertexCount);
+    }
+    update();
+    return true;
+}
+
 bool RecaverModelViewport::previewSketch(const QString& path, const QString& resources,
                                          const QByteArray& bytes) {
+    cancelPendingModelLoad();
     state_->sketchBytes = bytes;
     if (!context() || !context()->isValid() || !state_->viewport->Context()) {
         state_->pendingKind = PendingKind::Model;
@@ -281,6 +373,7 @@ void RecaverModelViewport::frameSketchSelection() {
 }
 
 bool RecaverModelViewport::openTexture(const QString& imagePath, const QString& resourcesDirectory) {
+    cancelPendingModelLoad();
     state_->error.clear();
     state_->sketchBytes.clear();
     state_->sketchPart = state_->sketchElement = -1;
@@ -309,8 +402,7 @@ bool RecaverModelViewport::openTexture(const QString& imagePath, const QString& 
 }
 
 void RecaverModelViewport::clear() {
-    state_->pendingKind = PendingKind::None;
-    state_->pendingPath.clear();
+    cancelPendingModelLoad();
     state_->error.clear();
     if (state_->viewport && state_->viewport->Context() && context() && context()->isValid()) {
         makeCurrent();
@@ -432,6 +524,12 @@ void RecaverModelViewport::setShowViewCube(bool show) {
 }
 bool RecaverModelViewport::showViewCube() const { return state_->viewport && state_->viewport->ShowViewCube(); }
 
+void RecaverModelViewport::setMeshLodPreview(bool enabled) {
+    state_->meshLodPreview = enabled;
+    state_->viewport->SetMeshLodPreview(enabled);
+    update();
+}
+
 void RecaverModelViewport::setGameLighting(bool enabled) {
     if (!state_->viewport) return;
     state_->viewport->SetGameLighting(enabled);
@@ -440,12 +538,14 @@ void RecaverModelViewport::setGameLighting(bool enabled) {
 bool RecaverModelViewport::gameLighting() const { return state_->viewport && state_->viewport->GameLighting(); }
 
 void RecaverModelViewport::paintGL() {
-    if (!state_->viewport || !state_->viewport->Context() || (!hasModel() && !hasTexture())) {
+    if (state_->loading || !state_->viewport || !state_->viewport->Context() || (!hasModel() && !hasTexture())) {
         QPainter painter(this);
         painter.fillRect(rect(), state_->canvasColor);
         painter.setPen(state_->textColor);
         painter.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
-                         state_->error.isEmpty() ? tr("Select a 3D model or texture to preview.") : state_->error);
+                         state_->loading ? tr("Loading model…")
+                                         : (state_->error.isEmpty() ? tr("Select a 3D model or texture to preview.")
+                                                                    : state_->error));
         return;
     }
     const float seconds = state_->elapsed.restart() / 1000.0f;
@@ -453,6 +553,12 @@ void RecaverModelViewport::paintGL() {
     state_->viewport->Render(defaultFramebufferObject(),
                              qRound(width() * ratio), qRound(height() * ratio),
                              width(), height(), seconds);
+    if (state_->viewport->HasPendingMeshLoads()) {
+        QPainter painter(this);
+        painter.setPen(state_->textColor);
+        painter.drawText(rect().adjusted(12, 12, -12, -12), Qt::AlignTop | Qt::AlignLeft,
+                         tr("Streaming visible geometry…"));
+    }
 }
 
 void RecaverModelViewport::showEvent(QShowEvent* event) {

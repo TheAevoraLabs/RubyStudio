@@ -23,6 +23,7 @@ void set_pod_file_loader(PODFileLoader loader);
 struct PODMesh {
     std::vector<float>    positions;   // flat xyz, 3 floats per vertex
     std::vector<float>    normals;     // flat xyz, 3 floats per vertex
+    std::vector<uint8_t>  export_colors; // optional RGBA for derived GLB exports
     std::vector<float>    uvs;         // flat uv,  2 floats per vertex
     std::vector<float>    tangents;    // flat xyz + w (handedness), 4 floats per vertex
                                       // (DCC importers: glTF TANGENT / OBJ ext.tangent)
@@ -62,6 +63,8 @@ struct PODMesh {
 struct PODMaterial {
     std::string name;
     int diffuse_texture_index = -1; // index into texture_filenames
+    float export_roughness = 1.0f;
+    bool export_double_sided = false;
     float opacity = 1.0f;          // matOpacity (3002), default 1
     float diffuse[3] = {1, 1, 1};  // matDiffuse (3004), default [1,1,1]
 };

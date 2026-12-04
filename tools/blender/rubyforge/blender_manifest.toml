@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "rubyforge_bridge"
+version = "1.3.0"
+name = "RubyForge Bridge"
+tagline = "Edit Ruby models and return GLB models and POD clips"
+maintainer = "Quantum Creeper / Aevora Labs"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export", "Game Engine", "Animation"]
+
+[permissions]
+files = "Read staging sessions and publish returned model files"

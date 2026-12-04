@@ -1,16 +1,16 @@
 # FileRift Components & Schema Reference (Generated)
 
-Total registered components: **94** | Enums: **22**
+Total registered components: **96** | Enums: **22**
 
 ## Sprite (`SpriteComponent`)
-- **Extension Tag**: `100` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:123`
+- **Extension Tag**: `100` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:124`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `texture_name` | 1 | `string` | length-delimited | `-` | `-` |
 
 ## Model (`ModelComponent`)
-- **Extension Tag**: `101` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:124`
+- **Extension Tag**: `101` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:125`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -24,7 +24,7 @@ Total registered components: **94** | Enums: **22**
 | `diffuse_color` | 8 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## KeyframeAnimation (`KeyframeAnimationComponent`)
-- **Extension Tag**: `102` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:125`
+- **Extension Tag**: `102` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:126`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -35,7 +35,7 @@ Total registered components: **94** | Enums: **22**
 | `speed_multiplier` | 4 | `float` | 32-bit | `-` | `-` |
 
 ## BlendAnimation (`BlendAnimationComponent`)
-- **Extension Tag**: `103` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:126`
+- **Extension Tag**: `103` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:127`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -45,7 +45,7 @@ Total registered components: **94** | Enums: **22**
 | `reverse_blend_time` | 4 | `float` | 32-bit | `-` | `-` |
 
 ## GroundPolygon (`GroundPolygonComponent`)
-- **Extension Tag**: `110` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:127`
+- **Extension Tag**: `110` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:128`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -59,7 +59,7 @@ Total registered components: **94** | Enums: **22**
 | `unsafe_ground` | 8 | `bool` | varint | `-` | `-` |
 
 ## GroundMesh (`GroundMeshComponent`)
-- **Extension Tag**: `111` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:128`
+- **Extension Tag**: `111` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:129`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -73,7 +73,7 @@ Total registered components: **94** | Enums: **22**
 | `transparent` | 11 | `bool` | varint | `-` | `-` |
 
 ## GroundMeshGenerator (`GroundMeshGeneratorComponent`)
-- **Extension Tag**: `112` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:129`
+- **Extension Tag**: `112` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:130`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -90,7 +90,7 @@ Total registered components: **94** | Enums: **22**
 | `hat_width_offset2` | 11 | `float` | 32-bit | `-` | `0.0f` |
 
 ## WaterMesh (`WaterMeshComponent`)
-- **Extension Tag**: `114` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:130`
+- **Extension Tag**: `114` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:131`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -100,10 +100,10 @@ Total registered components: **94** | Enums: **22**
 | `surface_color` | 4 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## WorldMesh (`WorldMeshComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:131`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:132`
 
 ## Body3D (`Body3DComponent`)
-- **Extension Tag**: `561` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:132`
+- **Extension Tag**: `561` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:133`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -115,9 +115,10 @@ Total registered components: **94** | Enums: **22**
 | `floor_snap_length` | 6 | `float` | 32-bit | `5` | `-` |
 | `mode` | 7 | `int32` | varint | `0` | `Body3DMode::Static` |
 | `shape_type` | 8 | `int32` | varint | `1` | `Body3DShapeType::Box` |
+| `box_half_extents` | 9 | `Vector3` | length-delimited | `-` | `-` |
 
 ## CharController3D (`CharController3DComponent`)
-- **Extension Tag**: `562` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:133`
+- **Extension Tag**: `562` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:134`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -134,16 +135,55 @@ Total registered components: **94** | Enums: **22**
 | `jump_speed_scale` | 11 | `float` | 32-bit | `1.46` | `-` |
 
 ## Platform3D (`Platform3DComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:134`
+- **Extension Tag**: `565` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:135`
+
+| Field | Tag | Type | Wire | Schema Default | Runtime Default |
+|---|---|---|---|---|---|
+| `end_offset` | 1 | `Vector3` | length-delimited | `-` | `0.0f, 5.0f, 0.0f` |
+| `angular_velocity` | 2 | `Vector3` | length-delimited | `-` | `0.0f, 0.0f, 0.0f` |
+| `speed` | 3 | `float` | 32-bit | `2` | `2.0f` |
+| `pause_time` | 4 | `float` | 32-bit | `0.5` | `0.5f` |
+| `ping_pong` | 5 | `bool` | varint | `true` | `true` |
+| `active` | 6 | `bool` | varint | `true` | `true` |
 
 ## Trigger3D (`Trigger3DComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:135`
+- **Extension Tag**: `566` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:136`
+
+| Field | Tag | Type | Wire | Schema Default | Runtime Default |
+|---|---|---|---|---|---|
+| `radius` | 1 | `float` | 32-bit | `2` | `2.0f` |
+| `half_extents` | 2 | `Vector3` | length-delimited | `-` | `2.0f, 2.0f, 2.0f` |
+| `use_box` | 3 | `bool` | varint | `false` | `false` |
+| `target_tag` | 4 | `string` | length-delimited | `hero` | `"hero"` |
+| `one_shot` | 5 | `bool` | varint | `false` | `false` |
+| `enter_message` | 6 | `int32` | varint | `-` | `0` |
+| `exit_message` | 7 | `int32` | varint | `-` | `0` |
+| `message_target` | 8 | `string` | length-delimited | `-` | `-` |
+| `on_enter` | 9 | `Program` | length-delimited | `-` | `-` |
+| `on_exit` | 10 | `Program` | length-delimited | `-` | `-` |
 
 ## MonsterAI3D (`MonsterAI3DComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:136`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:137`
+
+## NavigationAgent3D (`NavigationAgent3DComponent`)
+- **Extension Tag**: `567` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:138`
+
+| Field | Tag | Type | Wire | Schema Default | Runtime Default |
+|---|---|---|---|---|---|
+| `enabled` | 1 | `bool` | varint | `true` | `-` |
+| `repath_interval` | 2 | `float` | 32-bit | `0.45` | `-` |
+| `arrival_radius` | 3 | `float` | 32-bit | `6` | `-` |
+
+## NavigationRegion3D (`NavigationRegion3DComponent`)
+- **Extension Tag**: `568` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:139`
+
+| Field | Tag | Type | Wire | Schema Default | Runtime Default |
+|---|---|---|---|---|---|
+| `asset` | 1 | `string` | length-delimited | `-` | `-` |
+| `enabled` | 2 | `bool` | varint | `true` | `-` |
 
 ## WorldWind (`WorldWindComponent`)
-- **Extension Tag**: `563` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:137`
+- **Extension Tag**: `563` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:140`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -155,7 +195,7 @@ Total registered components: **94** | Enums: **22**
 | `breeze_rate` | 6 | `float` | 32-bit | `10` | `-` |
 
 ## Entity (`EntityComponent`)
-- **Extension Tag**: `152` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:138`
+- **Extension Tag**: `152` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:141`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -163,14 +203,14 @@ Total registered components: **94** | Enums: **22**
 | `physics_enabled` | 2 | `bool` | varint | `true` | `-` |
 
 ## EntityInfo (`EntityInfoComponent`)
-- **Extension Tag**: `164` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:139`
+- **Extension Tag**: `164` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:142`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `entity_class` | 1 | `string` | length-delimited | `-` | `-` |
 
 ## EntityController (`EntityControllerComponent`)
-- **Extension Tag**: `161` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:140`
+- **Extension Tag**: `161` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:143`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -184,14 +224,14 @@ Total registered components: **94** | Enums: **22**
 | `movement_behavior` | 8 | `EntityControllerComponent.MovementBehavior` | varint | `-` | `0` |
 
 ## EntityAction (`EntityActionComponent`)
-- **Extension Tag**: `162` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:141`
+- **Extension Tag**: `162` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:144`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `on_activate` | 1 | `Program` | length-delimited | `-` | `-` |
 
 ## CharController (`CharControllerComponent`)
-- **Extension Tag**: `151` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:142`
+- **Extension Tag**: `151` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:145`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -217,14 +257,14 @@ Total registered components: **94** | Enums: **22**
 | `fast_max_jump_time` | 17 | `float` | 32-bit | `-` | `0.11f` |
 
 ## HeroEntity (`HeroEntityComponent`)
-- **Extension Tag**: `165` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:143`
+- **Extension Tag**: `165` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:146`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `on_item_get` | 1 | `Program` | length-delimited | `-` | `-` |
 
 ## BushController (`BushControllerComponent`)
-- **Extension Tag**: `153` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:144`
+- **Extension Tag**: `153` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:147`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -233,7 +273,7 @@ Total registered components: **94** | Enums: **22**
 | `cut_sound_id` | 3 | `int32` | varint | `-` | `-` |
 
 ## ElevatorController (`ElevatorControllerComponent`)
-- **Extension Tag**: `154` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:145`
+- **Extension Tag**: `154` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:148`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -241,7 +281,7 @@ Total registered components: **94** | Enums: **22**
 | `mode` | 2 | `ElevatorControllerComponent.Mode` | varint | `-` | `ModeWait` |
 
 ## ModelTransformController (`ModelTransformControllerComponent`)
-- **Extension Tag**: `104` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:146`
+- **Extension Tag**: `104` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:149`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -252,14 +292,14 @@ Total registered components: **94** | Enums: **22**
 | `rotation_speed` | 5 | `float` | 32-bit | `-` | `0.0f` |
 
 ## Properties (`PropertiesComponent`)
-- **Extension Tag**: `210` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:147`
+- **Extension Tag**: `210` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:150`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `on_load` | 1 | `Program` | length-delimited | `-` | `-` |
 
 ## Shadow (`ShadowComponent`)
-- **Extension Tag**: `131` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:148`
+- **Extension Tag**: `131` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:151`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -268,7 +308,7 @@ Total registered components: **94** | Enums: **22**
 | `offset` | 3 | `Vector3` | length-delimited | `-` | `-` |
 
 ## ObjectLinkController (`ObjectLinkControllerComponent`)
-- **Extension Tag**: `125` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:149`
+- **Extension Tag**: `125` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:152`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -279,10 +319,10 @@ Total registered components: **94** | Enums: **22**
 | `world_offset` | 4 | `Vector3` | length-delimited | `-` | `-` |
 
 ## Transform (`TransformComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:150`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:153`
 
 ## AnimationController (`AnimationControllerComponent`)
-- **Extension Tag**: `149` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:151`
+- **Extension Tag**: `149` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:154`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -291,7 +331,7 @@ Total registered components: **94** | Enums: **22**
 | `self_update` | 3 | `bool` | varint | `-` | `false` |
 
 ## CharAnimController (`CharAnimControllerComponent`)
-- **Extension Tag**: `150` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:152`
+- **Extension Tag**: `150` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:155`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -303,14 +343,14 @@ Total registered components: **94** | Enums: **22**
 | `cast_animation_id` | 8 | `int32` | varint | `-` | `-` |
 
 ## Background (`BackgroundComponent`)
-- **Extension Tag**: `200` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:153`
+- **Extension Tag**: `200` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:156`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `texture_name` | 1 | `string` | length-delimited | `-` | `-` |
 
 ## TextureMapping (`TextureMappingComponent`)
-- **Extension Tag**: `113` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:154`
+- **Extension Tag**: `113` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:157`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -319,10 +359,10 @@ Total registered components: **94** | Enums: **22**
 | `offset` | 3 | `Vector2` | length-delimited | `-` | `-` |
 
 ## UtilityShape (`UtilityShapeComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:155`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:158`
 
 ## CollisionShape (`CollisionShapeComponent`)
-- **Extension Tag**: `121` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:156`
+- **Extension Tag**: `121` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:159`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -341,7 +381,7 @@ Total registered components: **94** | Enums: **22**
 | `on_receive_damage` | 12 | `Program` | length-delimited | `-` | `-` |
 
 ## BoneControlledCollisionShape (`BoneControlledCollisionShapeComponent`)
-- **Extension Tag**: `124` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:157`
+- **Extension Tag**: `124` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:160`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -349,7 +389,7 @@ Total registered components: **94** | Enums: **22**
 | `controlling_bone_name` | 2 | `string` | length-delimited | `-` | `-` |
 
 ## Damage (`DamageComponent`)
-- **Extension Tag**: `122` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:158`
+- **Extension Tag**: `122` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:161`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -364,7 +404,7 @@ Total registered components: **94** | Enums: **22**
 | `can_be_blocked` | 9 | `bool` | varint | `true` | `true` |
 
 ## Health (`HealthComponent`)
-- **Extension Tag**: `123` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:159`
+- **Extension Tag**: `123` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:162`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -373,7 +413,7 @@ Total registered components: **94** | Enums: **22**
 | `bar_offset` | 3 | `Vector2` | length-delimited | `-` | `-` |
 
 ## SwingableWeapon (`SwingableWeaponComponent`)
-- **Extension Tag**: `400` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:160`
+- **Extension Tag**: `400` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:163`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -392,7 +432,7 @@ Total registered components: **94** | Enums: **22**
 | `damage_impact_sound_id` | 6 | `int32` | varint | `-` | `-` |
 
 ## SwingableWeaponController (`SwingableWeaponControllerComponent`)
-- **Extension Tag**: `401` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:161`
+- **Extension Tag**: `401` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:164`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -401,7 +441,7 @@ Total registered components: **94** | Enums: **22**
 | `weapon_template_name` | 3 | `string` | length-delimited | `-` | `-` |
 
 ## Swing (`SwingComponent`)
-- **Extension Tag**: `402` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:162`
+- **Extension Tag**: `402` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:165`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -412,14 +452,14 @@ Total registered components: **94** | Enums: **22**
 | `end_frame` | 7 | `float` | 32-bit | `-` | `0.0f` |
 
 ## WeaponTrail (`WeaponTrailComponent`)
-- **Extension Tag**: `404` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:163`
+- **Extension Tag**: `404` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:166`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `color` | 1 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## WeaponGlow (`WeaponGlowComponent`)
-- **Extension Tag**: `403` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:164`
+- **Extension Tag**: `403` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:167`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -429,7 +469,7 @@ Total registered components: **94** | Enums: **22**
 | `width` | 4 | `float` | 32-bit | `-` | `15.0f` |
 
 ## Light (`LightComponent`)
-- **Extension Tag**: `130` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:165`
+- **Extension Tag**: `130` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:168`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -442,7 +482,7 @@ Total registered components: **94** | Enums: **22**
 | `offset` | 6 | `Vector3` | length-delimited | `-` | `-` |
 
 ## PhysicsObject (`PhysicsObjectComponent`)
-- **Extension Tag**: `159` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:166`
+- **Extension Tag**: `159` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:169`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -456,7 +496,7 @@ Total registered components: **94** | Enums: **22**
 | `elasticity` | 8 | `float` | 32-bit | `-` | `-` |
 
 ## PhysicsPlatform (`PhysicsPlatformComponent`)
-- **Extension Tag**: `163` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:167`
+- **Extension Tag**: `163` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:170`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -466,7 +506,7 @@ Total registered components: **94** | Enums: **22**
 | `min_speed` | 4 | `float` | 32-bit | `-` | `0.2f` |
 
 ## BreakableObject (`BreakableObjectComponent`)
-- **Extension Tag**: `160` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:168`
+- **Extension Tag**: `160` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:171`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -476,10 +516,10 @@ Total registered components: **94** | Enums: **22**
 | `on_break` | 4 | `Program` | length-delimited | `-` | `-` |
 
 ## Shatter (`ShatterComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:169`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:172`
 
 ## MonsterEntity (`MonsterEntityComponent`)
-- **Extension Tag**: `158` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:170`
+- **Extension Tag**: `158` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:173`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -489,7 +529,7 @@ Total registered components: **94** | Enums: **22**
 | `default_death_animation` | 4 | `bool` | varint | `-` | `true` |
 
 ## Attack (`AttackComponent`)
-- **Extension Tag**: `306` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:171`
+- **Extension Tag**: `306` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:174`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -508,14 +548,14 @@ Total registered components: **94** | Enums: **22**
 | `animation_end_blend_time` | 10 | `float` | 32-bit | `-` | `0.2f` |
 
 ## WalkingMonsterController (`WalkingMonsterControllerComponent`)
-- **Extension Tag**: `303` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:172`
+- **Extension Tag**: `303` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:175`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `walk_animation_id` | 1 | `int32` | varint | `-` | `-` |
 
 ## ChargingMonsterController (`ChargingMonsterControllerComponent`)
-- **Extension Tag**: `304` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:173`
+- **Extension Tag**: `304` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:176`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -526,7 +566,7 @@ Total registered components: **94** | Enums: **22**
 | `run_acceleration` | 5 | `float` | 32-bit | `-` | `300.0f` |
 
 ## SnappingMonsterController (`SnappingMonsterControllerComponent`)
-- **Extension Tag**: `305` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:174`
+- **Extension Tag**: `305` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:177`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -537,7 +577,7 @@ Total registered components: **94** | Enums: **22**
 | `attack_sound_id` | 5 | `int32` | varint | `-` | `-` |
 
 ## LeapingMonsterController (`LeapingMonsterControllerComponent`)
-- **Extension Tag**: `307` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:175`
+- **Extension Tag**: `307` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:178`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -545,7 +585,7 @@ Total registered components: **94** | Enums: **22**
 | `leap_attack_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## SkellyMonsterController (`SkellyMonsterControllerComponent`)
-- **Extension Tag**: `308` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:176`
+- **Extension Tag**: `308` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:179`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -553,7 +593,7 @@ Total registered components: **94** | Enums: **22**
 | `attack_area_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## StaticMonsterController (`StaticMonsterControllerComponent`)
-- **Extension Tag**: `309` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:177`
+- **Extension Tag**: `309` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:180`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -561,7 +601,7 @@ Total registered components: **94** | Enums: **22**
 | `sound_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## ShootingMonsterController (`ShootingMonsterControllerComponent`)
-- **Extension Tag**: `310` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:178`
+- **Extension Tag**: `310` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:181`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -569,10 +609,10 @@ Total registered components: **94** | Enums: **22**
 | `shoot_animation_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## ProjectileMonsterController (`ProjectileMonsterControllerComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:179`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:182`
 
 ## BatMonsterController (`BatMonsterControllerComponent`)
-- **Extension Tag**: `311` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:180`
+- **Extension Tag**: `311` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:183`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -580,7 +620,7 @@ Total registered components: **94** | Enums: **22**
 | `flap_sound_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## BouncingMonsterController (`BouncingMonsterControllerComponent`)
-- **Extension Tag**: `312` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:181`
+- **Extension Tag**: `312` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:184`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -590,21 +630,21 @@ Total registered components: **94** | Enums: **22**
 | `jump_speed` | 4 | `float` | 32-bit | `-` | `450.0f` |
 
 ## MonsterDeathController (`MonsterDeathControllerComponent`)
-- **Extension Tag**: `313` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:182`
+- **Extension Tag**: `313` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:185`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `particle_emitter_id` | 1 | `int32` | varint | `-` | `-` |
 
 ## GenericMonsterController (`GenericMonsterControllerComponent`)
-- **Extension Tag**: `314` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:183`
+- **Extension Tag**: `314` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:186`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `walk_animation_id` | 1 | `int32` | varint | `-` | `-` |
 
 ## ParticleEmitter (`ParticleEmitterComponent`)
-- **Extension Tag**: `250` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:184`
+- **Extension Tag**: `250` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:187`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -619,7 +659,7 @@ Total registered components: **94** | Enums: **22**
 | `rotation` | 10 | `Vector3` | length-delimited | `-` | `-` |
 
 ## Particle (`ParticleComponent`)
-- **Extension Tag**: `251` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:185`
+- **Extension Tag**: `251` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:188`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -627,10 +667,10 @@ Total registered components: **94** | Enums: **22**
 | `size` | 2 | `float` | 32-bit | `-` | `0.0f` |
 
 ## MagicParticleEmitter (`MagicParticleEmitterComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:186`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:189`
 
 ## FireEmitter (`FireEmitterComponent`)
-- **Extension Tag**: `253` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:187`
+- **Extension Tag**: `253` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:190`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -644,7 +684,7 @@ Total registered components: **94** | Enums: **22**
 | `particle_spread` | 8 | `Vector3` | length-delimited | `-` | `-` |
 
 ## SimpleGlow (`SimpleGlowComponent`)
-- **Extension Tag**: `254` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:188`
+- **Extension Tag**: `254` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:191`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -657,14 +697,14 @@ Total registered components: **94** | Enums: **22**
 | `pulse_time` | 6 | `float` | 32-bit | `-` | `0.0f` |
 
 ## ParticleObject (`ParticleObjectComponent`)
-- **Extension Tag**: `255` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:189`
+- **Extension Tag**: `255` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:192`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `model_id` | 1 | `int32` | varint | `-` | `-` |
 
 ## OrbitController (`OrbitControllerComponent`)
-- **Extension Tag**: `256` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:190`
+- **Extension Tag**: `256` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:193`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -673,7 +713,7 @@ Total registered components: **94** | Enums: **22**
 | `orbit_distance` | 3 | `float` | 32-bit | `-` | `0.0f` |
 
 ## PortalEffect (`PortalEffectComponent`)
-- **Extension Tag**: `507` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:191`
+- **Extension Tag**: `507` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:194`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -683,10 +723,10 @@ Total registered components: **94** | Enums: **22**
 | `speed` | 4 | `Vector3` | length-delimited | `-` | `-` |
 
 ## ParticleField (`ParticleFieldComponent`)
-- **Extension Tag**: `257` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:192`
+- **Extension Tag**: `257` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:195`
 
 ## SoundEffect (`SoundEffectComponent`)
-- **Extension Tag**: `140` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:193`
+- **Extension Tag**: `140` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:196`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -695,7 +735,7 @@ Total registered components: **94** | Enums: **22**
 | `delay` | 2 | `float` | 32-bit | `-` | `0.0f` |
 
 ## Portal (`PortalComponent`)
-- **Extension Tag**: `500` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:194`
+- **Extension Tag**: `500` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:197`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -705,7 +745,7 @@ Total registered components: **94** | Enums: **22**
 | `tap_to_enter` | 3 | `bool` | varint | `-` | `false` |
 
 ## SpawnPoint (`SpawnPointComponent`)
-- **Extension Tag**: `501` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:195`
+- **Extension Tag**: `501` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:198`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -713,7 +753,7 @@ Total registered components: **94** | Enums: **22**
 | `spawn_offset` | 2 | `Vector3` | length-delimited | `-` | `-` |
 
 ## Touchable (`TouchableComponent`)
-- **Extension Tag**: `504` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:196`
+- **Extension Tag**: `504` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:199`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -721,7 +761,7 @@ Total registered components: **94** | Enums: **22**
 | `on_touch` | 2 | `Program` | length-delimited | `-` | `-` |
 
 ## PressureTrigger (`PressureTriggerComponent`)
-- **Extension Tag**: `155` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:197`
+- **Extension Tag**: `155` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:200`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -731,7 +771,7 @@ Total registered components: **94** | Enums: **22**
 | `on_release` | 3 | `Program` | length-delimited | `-` | `-` |
 
 ## DoorController (`DoorControllerComponent`)
-- **Extension Tag**: `156` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:198`
+- **Extension Tag**: `156` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:201`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -742,10 +782,10 @@ Total registered components: **94** | Enums: **22**
 | `open` | 4 | `bool` | varint | `-` | `false` |
 
 ## RotatingBackground (`RotatingBackgroundComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:199`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:202`
 
 ## CollectableItem (`CollectableItemComponent`)
-- **Extension Tag**: `502` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:200`
+- **Extension Tag**: `502` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:203`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -757,7 +797,7 @@ Total registered components: **94** | Enums: **22**
 | `on_collect` | 3 | `Program` | length-delimited | `-` | `-` |
 
 ## ItemDrop (`ItemDropComponent`)
-- **Extension Tag**: `505` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:201`
+- **Extension Tag**: `505` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:204`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -768,7 +808,7 @@ Total registered components: **94** | Enums: **22**
 | `can_drop_default_items` | 5 | `bool` | varint | `-` | `false` |
 
 ## Program (`ProgramComponent`)
-- **Extension Tag**: `157` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:202`
+- **Extension Tag**: `157` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:205`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -778,7 +818,7 @@ Total registered components: **94** | Enums: **22**
 | `program` | 2 | `Program` | length-delimited | `-` | `-` |
 
 ## OverlayText (`OverlayTextComponent`)
-- **Extension Tag**: `506` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:203`
+- **Extension Tag**: `506` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:206`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -788,20 +828,20 @@ Total registered components: **94** | Enums: **22**
 | `sprite_offset` | 4 | `Vector2` | length-delimited | `-` | `-` |
 
 ## TextBubble (`TextBubbleComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:204`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:207`
 
 ## TransformController (`TransformControllerComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:205`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:208`
 
 ## MagicBomb (`MagicBombComponent`)
-- **Extension Tag**: `556` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:206`
+- **Extension Tag**: `556` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:209`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
 | `color` | 1 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## MagicBolt (`MagicBoltComponent`)
-- **Extension Tag**: `550` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:207`
+- **Extension Tag**: `550` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:210`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -812,7 +852,7 @@ Total registered components: **94** | Enums: **22**
 | `speed` | 5 | `float` | 32-bit | `-` | `0.0f` |
 
 ## MagicHookshot (`MagicHookshotComponent`)
-- **Extension Tag**: `557` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:208`
+- **Extension Tag**: `557` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:211`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -823,16 +863,16 @@ Total registered components: **94** | Enums: **22**
 | `color` | 4 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## HookshotTrail (`HookshotTrailComponent`)
-- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:209`
+- **Extension Tag**: `0` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:212`
 
 ## DimensionSpell (`DimensionSpellComponent`)
-- **Extension Tag**: `560` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:210`
+- **Extension Tag**: `560` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:213`
 
 ## DimensionObject (`DimensionObjectComponent`)
-- **Extension Tag**: `559` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:211`
+- **Extension Tag**: `559` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:214`
 
 ## MagicExplosion (`MagicExplosionComponent`)
-- **Extension Tag**: `551` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:212`
+- **Extension Tag**: `551` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:215`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -843,7 +883,7 @@ Total registered components: **94** | Enums: **22**
 | `sound_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## Skill (`SkillComponent`)
-- **Extension Tag**: `552` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:213`
+- **Extension Tag**: `552` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:216`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -852,7 +892,7 @@ Total registered components: **94** | Enums: **22**
 | `origin` | 2 | `Vector2` | length-delimited | `-` | `-` |
 
 ## MagicSpellCast (`MagicSpellCastComponent`)
-- **Extension Tag**: `553` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:214`
+- **Extension Tag**: `553` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:217`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -860,7 +900,7 @@ Total registered components: **94** | Enums: **22**
 | `sound_effect_id` | 2 | `int32` | varint | `-` | `-` |
 
 ## FireBreath (`FireBreathComponent`)
-- **Extension Tag**: `554` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:215`
+- **Extension Tag**: `554` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:218`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|
@@ -869,7 +909,7 @@ Total registered components: **94** | Enums: **22**
 | `color` | 3 | `FloatColor` | length-delimited | `-` | `-` |
 
 ## ProjectileController (`ProjectileControllerComponent`)
-- **Extension Tag**: `555` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:216`
+- **Extension Tag**: `555` | **Provenance**: `CaverEngine/engine/caver/component/ComponentFactory.cpp:219`
 
 | Field | Tag | Type | Wire | Schema Default | Runtime Default |
 |---|---|---|---|---|---|

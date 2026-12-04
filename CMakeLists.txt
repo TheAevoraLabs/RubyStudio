@@ -647,6 +647,14 @@ add_executable(ruby_studio
     ${LUA_SOURCES}
     src/ruby/database/generated/catalog.qrc
     src/ruby/docs/docs.qrc
+    src/studio/blender_bridge.cpp
+)
+
+qt_add_resources(ruby_studio ruby_blender
+    PREFIX "/ruby/blender"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/tools/blender"
+    FILES tools/blender/bootstrap.py tools/blender/rubyforge/__init__.py
+          tools/blender/rubyforge/pod_patch.py tools/blender/rubyforge/gltf_tracks.py
 )
 
 qt_add_resources(ruby_studio ruby_branding

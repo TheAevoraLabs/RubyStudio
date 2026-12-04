@@ -1,6 +1,6 @@
 # CaverEngine Lua API Reference (Generated)
 
-Total verified Lua bindings: **758** | Events: **28**
+Total verified Lua bindings: **762** | Events: **28**
 
 ## AnimationController
 
@@ -75,463 +75,463 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Button
 
 ### `Button:Delete() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1033`
-
-### `Button:GetDimensions() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:998`
-
-### `Button:GetID() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:968`
-
-### `Button:GetPosition() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:978`
-
-### `Button:GetPositionX() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:980`
-
-### `Button:GetPositionY() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:982`
-
-### `Button:GetSize() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1000`
-
-### `Button:GetText() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1021`
-
-### `Button:IsDeleted() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1035`
-
-### `Button:IsDragging() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:974`
-
-### `Button:IsPressed() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:970`
-
-### `Button:MakeMovable(arg1: boolean?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1029`
-
-### `Button:OnClick() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1038`
-
-### `Button:OnPress() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1040`
-
-### `Button:OnRelease() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1042`
-
-### `Button:SetAlpha(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1003`
-
-### `Button:SetBackgroundAlpha(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1005`
-
-### `Button:SetBackgroundColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1009`
-
-### `Button:SetBackgroundResource(arg1: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1007`
-
-### `Button:SetBorderColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1011`
-
-### `Button:SetBorderWidth(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1013`
-
-### `Button:SetClickable(arg1: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:988`
-
-### `Button:SetCornerRadius(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1015`
-
-### `Button:SetDimensions(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:994`
-
-### `Button:SetHidden(arg1: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:984`
-
-### `Button:SetPosition(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:976`
-
-### `Button:SetRadius(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1017`
-
-### `Button:SetScale(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:992`
-
-### `Button:SetScaling(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:990`
-
-### `Button:SetSize(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:996`
-
-### `Button:SetText(arg1: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1019`
-
-### `Button:SetTextColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1027`
-
-### `Button:SetTextScale(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1024`
-
-### `Button:SetVisible(arg1: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:986`
-
-### `Button:SimulateClick() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:971`
-
-### `Button:delete() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1032`
-
-### `Button:getDimensions() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:997`
-
-### `Button:getID() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:967`
-
-### `Button:getPosition() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:977`
-
-### `Button:getPositionX() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:979`
-
-### `Button:getPositionY() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:981`
-
-### `Button:getSize() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:999`
-
-### `Button:getText() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1020`
-
-### `Button:isDeleted() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1034`
-
-### `Button:isDragging() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:973`
-
-### `Button:isPressed() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:969`
-
-### `Button:makeMovable(arg1: boolean?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1028`
-
-### `Button:onClick() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1037`
-
-### `Button:onPress() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1039`
-
-### `Button:onRelease() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1041`
-
-### `Button:setAlignment() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1031`
-
-### `Button:setAlpha(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1002`
-
-### `Button:setAlwaysActive() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1036`
-
-### `Button:setBackgroundAlpha(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1004`
-
-### `Button:setBackgroundColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1008`
-
-### `Button:setBackgroundResource(arg1: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1006`
-
-### `Button:setBorderColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1010`
-
-### `Button:setBorderWidth(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1012`
-
-### `Button:setClickable(arg1: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:987`
-
-### `Button:setConfined() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1001`
-
-### `Button:setCornerRadius(arg1: number) -> unknown`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1014`
 
-### `Button:setDimensions(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:993`
+### `Button:GetDimensions() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:979`
 
-### `Button:setHidden(arg1: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:983`
+### `Button:GetID() -> string`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:949`
 
-### `Button:setPadding() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1030`
+### `Button:GetPosition() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:959`
 
-### `Button:setPosition(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:975`
+### `Button:GetPositionX() -> number`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:961`
 
-### `Button:setRadius(arg1: number) -> unknown`
+### `Button:GetPositionY() -> number`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:963`
+
+### `Button:GetSize() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:981`
+
+### `Button:GetText() -> string`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1002`
+
+### `Button:IsDeleted() -> boolean`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1016`
 
-### `Button:setScale(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:991`
+### `Button:IsDragging() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:955`
 
-### `Button:setScaling(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:989`
+### `Button:IsPressed() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:951`
 
-### `Button:setSize(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:995`
+### `Button:MakeMovable(arg1: boolean?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1010`
 
-### `Button:setText(arg1: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1018`
+### `Button:OnClick() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1019`
 
-### `Button:setTextColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1026`
+### `Button:OnPress() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1021`
 
-### `Button:setTextFont() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1022`
-
-### `Button:setTextScale(arg1: number) -> unknown`
+### `Button:OnRelease() -> unknown`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1023`
 
-### `Button:setTextSizeSp(arg1: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1025`
+### `Button:SetAlpha(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:984`
 
-### `Button:setVisible(arg1: boolean) -> unknown`
+### `Button:SetBackgroundAlpha(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:986`
+
+### `Button:SetBackgroundColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:990`
+
+### `Button:SetBackgroundResource(arg1: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:988`
+
+### `Button:SetBorderColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:992`
+
+### `Button:SetBorderWidth(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:994`
+
+### `Button:SetClickable(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:969`
+
+### `Button:SetCornerRadius(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:996`
+
+### `Button:SetDimensions(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:975`
+
+### `Button:SetHidden(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:965`
+
+### `Button:SetPosition(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:957`
+
+### `Button:SetRadius(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:998`
+
+### `Button:SetScale(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:973`
+
+### `Button:SetScaling(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:971`
+
+### `Button:SetSize(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:977`
+
+### `Button:SetText(arg1: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1000`
+
+### `Button:SetTextColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1008`
+
+### `Button:SetTextScale(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1005`
+
+### `Button:SetVisible(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:967`
+
+### `Button:SimulateClick() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:952`
+
+### `Button:delete() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1013`
+
+### `Button:getDimensions() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:978`
+
+### `Button:getID() -> string`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:948`
+
+### `Button:getPosition() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:958`
+
+### `Button:getPositionX() -> number`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:960`
+
+### `Button:getPositionY() -> number`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:962`
+
+### `Button:getSize() -> tuple<2>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:980`
+
+### `Button:getText() -> string`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1001`
+
+### `Button:isDeleted() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1015`
+
+### `Button:isDragging() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:954`
+
+### `Button:isPressed() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:950`
+
+### `Button:makeMovable(arg1: boolean?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1009`
+
+### `Button:onClick() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1018`
+
+### `Button:onPress() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1020`
+
+### `Button:onRelease() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1022`
+
+### `Button:setAlignment() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1012`
+
+### `Button:setAlpha(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:983`
+
+### `Button:setAlwaysActive() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1017`
+
+### `Button:setBackgroundAlpha(arg1: number) -> unknown`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:985`
 
-### `Button:simulateClick() -> boolean`
+### `Button:setBackgroundColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:989`
+
+### `Button:setBackgroundResource(arg1: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:987`
+
+### `Button:setBorderColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:991`
+
+### `Button:setBorderWidth(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:993`
+
+### `Button:setClickable(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:968`
+
+### `Button:setConfined() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:982`
+
+### `Button:setCornerRadius(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:995`
+
+### `Button:setDimensions(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:974`
+
+### `Button:setHidden(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:964`
+
+### `Button:setPadding() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1011`
+
+### `Button:setPosition(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:956`
+
+### `Button:setRadius(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:997`
+
+### `Button:setScale(arg1: number) -> unknown`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:972`
+
+### `Button:setScaling(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:970`
+
+### `Button:setSize(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:976`
+
+### `Button:setText(arg1: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:999`
+
+### `Button:setTextColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1007`
+
+### `Button:setTextFont() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1003`
+
+### `Button:setTextScale(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1004`
+
+### `Button:setTextSizeSp(arg1: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1006`
+
+### `Button:setVisible(arg1: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:966`
+
+### `Button:simulateClick() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:953`
 
 ## ButtonController
 
 ### `ButtonController.Create(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1171`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1152`
 
 ### `ButtonController.Delete() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1177`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1158`
 
 ### `ButtonController.DeleteAll() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1182`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1163`
 
 ### `ButtonController.GetButton() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1172`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1153`
 
 ### `ButtonController.GetPosition() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1197`
-
-### `ButtonController.GetPositionX() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1195`
-
-### `ButtonController.GetPositionY() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1196`
-
-### `ButtonController.IsDragging() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1181`
-
-### `ButtonController.IsPressed() -> boolean`
 - **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1178`
 
-### `ButtonController.MakeMovable(arg2: boolean?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1173`
-
-### `ButtonController.New(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1169`
-
-### `ButtonController.SetAlignment() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1194`
-
-### `ButtonController.SetAlpha(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1183`
-
-### `ButtonController.SetBackgroundAlpha(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1200`
-
-### `ButtonController.SetBackgroundColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1188`
-
-### `ButtonController.SetBackgroundResource(arg2: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1199`
-
-### `ButtonController.SetBorderColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1189`
-
-### `ButtonController.SetBorderWidth(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1190`
-
-### `ButtonController.SetClickable(arg2: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1174`
-
-### `ButtonController.SetCornerRadius(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1191`
-
-### `ButtonController.SetDimensions(arg2: number, arg3: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1193`
-
-### `ButtonController.SetHidden(arg2: boolean) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1175`
-
-### `ButtonController.SetPadding() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1192`
-
-### `ButtonController.SetPosition(arg2: number, arg3: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1198`
-
-### `ButtonController.SetScaling(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1184`
-
-### `ButtonController.SetText(arg2: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1185`
-
-### `ButtonController.SetTextColor() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1187`
-
-### `ButtonController.SetTextScale(arg2: number) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1186`
-
-### `ButtonController.SetVisible(arg2: boolean) -> unknown`
+### `ButtonController.GetPositionX() -> number`
 - **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1176`
 
-### `ButtonController.SimulateClick() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1179`
+### `ButtonController.GetPositionY() -> number`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1177`
 
-### `ButtonController.new(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
+### `ButtonController.IsDragging() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1162`
+
+### `ButtonController.IsPressed() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1159`
+
+### `ButtonController.MakeMovable(arg2: boolean?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1154`
+
+### `ButtonController.New(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1150`
+
+### `ButtonController.SetAlignment() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1175`
+
+### `ButtonController.SetAlpha(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1164`
+
+### `ButtonController.SetBackgroundAlpha(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1181`
+
+### `ButtonController.SetBackgroundColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1169`
+
+### `ButtonController.SetBackgroundResource(arg2: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1180`
+
+### `ButtonController.SetBorderColor() -> unknown`
 - **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1170`
 
+### `ButtonController.SetBorderWidth(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1171`
+
+### `ButtonController.SetClickable(arg2: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1155`
+
+### `ButtonController.SetCornerRadius(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1172`
+
+### `ButtonController.SetDimensions(arg2: number, arg3: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1174`
+
+### `ButtonController.SetHidden(arg2: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1156`
+
+### `ButtonController.SetPadding() -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1173`
+
+### `ButtonController.SetPosition(arg2: number, arg3: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1179`
+
+### `ButtonController.SetScaling(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1165`
+
+### `ButtonController.SetText(arg2: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1166`
+
+### `ButtonController.SetTextColor() -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1168`
+
+### `ButtonController.SetTextScale(arg2: number) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1167`
+
+### `ButtonController.SetVisible(arg2: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1157`
+
+### `ButtonController.SimulateClick() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1160`
+
+### `ButtonController.new(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1151`
+
 ### `ButtonController.simulateClick() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1180`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1161`
 
 ## Camera
 
 ### `Camera.FocusAtPoint(arg2: boolean) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:955`
-
-### `Camera.FocusAtShape() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:956`
-
-### `Camera.FollowObject() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:957`
-
-### `Camera.FollowShape() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:958`
-
-### `Camera.GetForwardDirection() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:970`
-
-### `Camera.GetOrbit() -> tuple<3>`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:974`
-
-### `Camera.GetPosition() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:969`
-
-### `Camera.GetViewportBounds(arg1: number) -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:964`
 
-### `Camera.GetVisibleAreaSize(arg1: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:967`
+### `Camera.FocusAtShape() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:965`
 
-### `Camera.Is3DMode() -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:972`
-
-### `Camera.IsObjectVisible() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:962`
-
-### `Camera.IsPointVisible() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:961`
-
-### `Camera.IsSphereVisible(arg1: number, arg2: number, arg3: number, arg4: number) -> boolean?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:968`
-
-### `Camera.JumpToFocus() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:959`
-
-### `Camera.ProjectRayNormal(arg1: number, arg2: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:977`
-
-### `Camera.ProjectRayOrigin(arg1: number, arg2: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:976`
-
-### `Camera.ResetFocus() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:954`
-
-### `Camera.Rumble() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:960`
-
-### `Camera.ScreenToWorld(arg1: number, arg2: number) -> unknown`
+### `Camera.FollowObject() -> void`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:966`
 
-### `Camera.Set3DMode(arg1: boolean) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:971`
+### `Camera.FollowShape() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:967`
 
-### `Camera.SetLockOnTarget() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:975`
+### `Camera.GetForwardDirection() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:979`
 
-### `Camera.SetOrbit(arg1: number?, arg2: number?, arg3: number?) -> void`
+### `Camera.GetOrbit() -> tuple<3>`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:983`
+
+### `Camera.GetPosition() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:978`
+
+### `Camera.GetViewportBounds(arg1: number) -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:973`
 
+### `Camera.GetVisibleAreaSize(arg1: number) -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:976`
+
+### `Camera.Is3DMode() -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:981`
+
+### `Camera.IsObjectVisible() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:971`
+
+### `Camera.IsPointVisible() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:970`
+
+### `Camera.IsSphereVisible(arg1: number, arg2: number, arg3: number, arg4: number) -> boolean?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:977`
+
+### `Camera.JumpToFocus() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:968`
+
+### `Camera.ProjectRayNormal(arg1: number, arg2: number) -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:986`
+
+### `Camera.ProjectRayOrigin(arg1: number, arg2: number) -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:985`
+
+### `Camera.ResetFocus() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:963`
+
+### `Camera.Rumble() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:969`
+
+### `Camera.ScreenToWorld(arg1: number, arg2: number) -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:975`
+
+### `Camera.Set3DMode(arg1: boolean) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:980`
+
+### `Camera.SetLockOnTarget() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:984`
+
+### `Camera.SetOrbit(arg1: number?, arg2: number?, arg3: number?) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:982`
+
 ### `Camera.WorldToScreen(arg1: number, arg2: number, arg3: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:965`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:974`
 
 ## Camera3D
 
 ### `Camera3D.ConfigureSpringArm(arg1: number, arg2: number?) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1025`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1034`
 
 ### `Camera3D.Enable(arg1: boolean) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:982`
-
-### `Camera3D.Focus(arg1: number, arg2: number, arg3: number) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:997`
-
-### `Camera3D.Follow(arg2: number?, arg3: number?, arg4: number?) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1008`
-
-### `Camera3D.GetArmLength() -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1032`
-
-### `Camera3D.GetFocus() -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1039`
-
-### `Camera3D.GetForwardDirection() -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:991`
 
+### `Camera3D.Focus(arg1: number, arg2: number, arg3: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1006`
+
+### `Camera3D.Follow(arg2: number?, arg3: number?, arg4: number?) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1017`
+
+### `Camera3D.GetArmLength() -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1041`
+
+### `Camera3D.GetFocus() -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1048`
+
+### `Camera3D.GetForwardDirection() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1000`
+
 ### `Camera3D.GetOrbit() -> tuple<3>`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:985`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:994`
 
 ### `Camera3D.GetPosition() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:990`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:999`
 
 ### `Camera3D.IsActive() -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:983`
-
-### `Camera3D.IsSphereVisible(arg1: number, arg2: number, arg3: number, arg4: number) -> boolean?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:996`
-
-### `Camera3D.JumpToFocus() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:988`
-
-### `Camera3D.ProjectRayNormal(arg1: number, arg2: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:993`
-
-### `Camera3D.ProjectRayOrigin(arg1: number, arg2: number) -> number?`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:992`
 
+### `Camera3D.IsSphereVisible(arg1: number, arg2: number, arg3: number, arg4: number) -> boolean?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1005`
+
+### `Camera3D.JumpToFocus() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:997`
+
+### `Camera3D.ProjectRayNormal(arg1: number, arg2: number) -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1002`
+
+### `Camera3D.ProjectRayOrigin(arg1: number, arg2: number) -> number?`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1001`
+
 ### `Camera3D.ResetFocus() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:987`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:996`
 
 ### `Camera3D.Rumble() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:989`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:998`
 
 ### `Camera3D.ScreenToWorld(arg1: number, arg2: number) -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:995`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1004`
 
 ### `Camera3D.SetLockOnTarget() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:986`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:995`
 
 ### `Camera3D.SetOrbit(arg1: number?, arg2: number?, arg3: number?) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:984`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:993`
 
 ### `Camera3D.WorldToScreen(arg1: number, arg2: number, arg3: number) -> number?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:994`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/CameraController.cpp:1003`
 
 ## CharController
 
@@ -550,67 +550,67 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Character
 
 ### `Character.AddFlag() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1247`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1256`
 
 ### `Character.AddItem() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1234`
-
-### `Character.AddQuest() -> void`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1243`
 
+### `Character.AddQuest() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1252`
+
 ### `Character.AddQuestText() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1245`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1254`
 
 ### `Character.AddSceneFlag() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1249`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1258`
 
 ### `Character.AddSkill() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1237`
-
-### `Character.HasFlag() -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1246`
 
+### `Character.HasFlag() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1255`
+
 ### `Character.HasItem() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1232`
-
-### `Character.HasQuest() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1240`
-
-### `Character.HasSceneFlag() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1248`
-
-### `Character.HasSkill() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1236`
-
-### `Character.IsQuestCompleted() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1242`
-
-### `Character.IsQuestInProgress() -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1241`
 
-### `Character.ItemCount() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1233`
+### `Character.HasQuest() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1249`
 
-### `Character.NumCoins() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1238`
+### `Character.HasSceneFlag() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1257`
 
-### `Character.RegisterTreasure() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1250`
+### `Character.HasSkill() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1245`
 
-### `Character.RegisterTreasureCollection() -> void`
+### `Character.IsQuestCompleted() -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1251`
 
+### `Character.IsQuestInProgress() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1250`
+
+### `Character.ItemCount() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1242`
+
+### `Character.NumCoins() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1247`
+
+### `Character.RegisterTreasure() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1259`
+
+### `Character.RegisterTreasureCollection() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1260`
+
 ### `Character.RemoveItem() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1235`
-
-### `Character.SetNumCoins() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1239`
-
-### `Character.SetQuestCompleted() -> void`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1244`
 
+### `Character.SetNumCoins() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1248`
+
+### `Character.SetQuestCompleted() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1253`
+
 ### `Character.SetSceneFlag() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1254`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1263`
 
 ## CollectableItem
 
@@ -646,34 +646,34 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Component.Entity
 
 ### `Component.Entity.FacingDirection(arg2: integer?) -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2258`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2475`
 
 ### `Component.Entity.Gravity(arg2: number?) -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2257`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2474`
 
 ## Component.Health
 
 ### `Component.Health.CurrentHealth(arg2: integer?) -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2244`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2461`
 
 ### `Component.Health.MaxHealth(arg2: integer?) -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2245`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2462`
 
 ## Component.Mana
 
 ### `Component.Mana.CurrentMana(arg2: integer?) -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2250`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2467`
 
 ### `Component.Mana.CurrentManaPercent() -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2252`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2469`
 
 ### `Component.Mana.MaxMana() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2251`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2468`
 
 ## Component.Physics
 
 ### `Component.Physics.GroundDeceleration(arg2: number?) -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2263`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2480`
 
 ## Damage
 
@@ -694,19 +694,19 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Drawer
 
 ### `Drawer:addButton(arg1: number?, arg2: number?, arg3: number?, arg4: number?, arg5: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1083`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1064`
 
 ### `Drawer:getPressedItem() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1085`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1066`
 
 ### `Drawer:removeAllItems() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1087`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1068`
 
 ### `Drawer:setHidden() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1086`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1067`
 
 ### `Drawer:setStyle() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1084`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1065`
 
 ## ElevatorController
 
@@ -736,37 +736,40 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Entity3D
 
 ### `Entity3D.CanSee() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2138`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2255`
+
+### `Entity3D.GetDetectedTarget() -> SceneObject`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2248`
 
 ### `Entity3D.GetMotion() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2134`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2251`
 
 ### `Entity3D.GetTarget() -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2131`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2247`
 
 ### `Entity3D.GetTuning() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2133`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2250`
 
 ### `Entity3D.Jump(arg2: number) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2137`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2254`
 
 ### `Entity3D.LookAt(arg2: Vector3) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2139`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2256`
 
 ### `Entity3D.MoveToward(arg2: Vector3, arg5: number?) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2136`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2253`
 
 ### `Entity3D.SetAnimationOverride(arg2: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2141`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2258`
 
 ### `Entity3D.SetMoveIntent(arg2: Vector3) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2135`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2252`
 
 ### `Entity3D.SetTarget(arg2: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2132`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2249`
 
 ### `Entity3D.TryAttack() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2140`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2257`
 
 ## EntityController
 
@@ -848,77 +851,77 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Fs
 
 ### `Fs.attributes(arg1: string, arg2: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:269`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:250`
 
 ### `Fs.dir(arg1: string) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:271`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:252`
 
 ### `Fs.exists(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:270`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:251`
 
 ### `Fs.mkdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:267`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:248`
 
 ### `Fs.rmdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:268`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:249`
 
 ### `Fs.touch(arg1: string, arg2: number?, arg3: number?) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:272`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:253`
 
 ## Fs.Dir
 
 ### `Fs.Dir:close() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:278`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:259`
 
 ## Game
 
 ### `Game.CurrentLevelName() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1268`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1277`
 
 ### `Game.DefaultMusicName() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1270`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1279`
 
 ### `Game.EnterPortal() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1269`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1278`
 
 ### `Game.FadeIn() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1265`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1274`
 
 ### `Game.FadeOut() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1264`
-
-### `Game.Flash() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1267`
-
-### `Game.GotoCredits() -> void`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1273`
 
+### `Game.Flash() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1276`
+
+### `Game.GotoCredits() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1282`
+
 ### `Game.HideItemInfoPopup() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1262`
-
-### `Game.IncCounter() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1272`
-
-### `Game.IsItemUnique() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1260`
-
-### `Game.SetCinematicMode() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1266`
-
-### `Game.SetDefaultMusicName() -> void`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1271`
 
+### `Game.IncCounter() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1281`
+
+### `Game.IsItemUnique() -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1269`
+
+### `Game.SetCinematicMode() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1275`
+
+### `Game.SetDefaultMusicName() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1280`
+
 ### `Game.ShowItemBuyPopup() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1263`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1272`
 
 ### `Game.ShowItemInfoPopup() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1261`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1270`
 
 ### `Game.ShowNotification() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1258`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1267`
 
 ### `Game.TitleForItem() -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1259`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/gui/GameViewController.cpp:1268`
 
 ## Geometry2D
 
@@ -1022,7 +1025,7 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Input3D
 
 ### `Input3D.GetMoveVector() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2162`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2379`
 
 ## Keyboard
 
@@ -1130,79 +1133,79 @@ Total verified Lua bindings: **758** | Events: **28**
 - **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaPlatform.cpp:172`
 
 ### `LNI.GetClipboard() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:233`
-
-### `LNI.GetDeviceModel() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:237`
-
-### `LNI.GetGameSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:245`
-
-### `LNI.GetLocale() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:238`
-
-### `LNI.GetPlatform() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:235`
-
-### `LNI.GetSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:247`
-
-### `LNI.GetTimeMS() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:239`
-
-### `LNI.GetUnixTime() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:241`
-
-### `LNI.KeepScreenOn(arg1: boolean) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:252`
-
-### `LNI.OpenURL(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:228`
-
-### `LNI.SetClipboard(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:230`
-
-### `LNI.SetGameSpeed(arg1: number) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:242`
-
-### `LNI.SetSpeed(arg1: number) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:244`
-
-### `LNI.ShowToast(arg1: string) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:250`
-
-### `LNI.Vibrate(arg1: integer) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:248`
-
-### `LNI.copyToClipboard(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:232`
-
-### `LNI.getClipboard() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:234`
-
-### `LNI.getGameSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:246`
-
-### `LNI.getPlatform() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:236`
-
-### `LNI.getTimeMS() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:240`
-
-### `LNI.openURL(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:229`
-
-### `LNI.setClipboard(arg1: string) -> boolean`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:231`
 
-### `LNI.setGameSpeed(arg1: number) -> void`
+### `LNI.GetDeviceModel() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:235`
+
+### `LNI.GetGameSpeed() -> number`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:243`
 
+### `LNI.GetLocale() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:236`
+
+### `LNI.GetPlatform() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:233`
+
+### `LNI.GetSpeed() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:245`
+
+### `LNI.GetTimeMS() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:237`
+
+### `LNI.GetUnixTime() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:239`
+
+### `LNI.KeepScreenOn(arg1: boolean) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:250`
+
+### `LNI.OpenURL(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:226`
+
+### `LNI.SetClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:228`
+
+### `LNI.SetGameSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:240`
+
+### `LNI.SetSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:242`
+
+### `LNI.ShowToast(arg1: string) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:248`
+
+### `LNI.Vibrate(arg1: integer) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:246`
+
+### `LNI.copyToClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:230`
+
+### `LNI.getClipboard() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:232`
+
+### `LNI.getGameSpeed() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:244`
+
+### `LNI.getPlatform() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:234`
+
+### `LNI.getTimeMS() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:238`
+
+### `LNI.openURL(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:227`
+
+### `LNI.setClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:229`
+
+### `LNI.setGameSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:241`
+
 ### `LNI.showToast(arg1: string) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:251`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:249`
 
 ### `LNI.vibrate(arg1: integer) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:249`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:247`
 
 ## Light
 
@@ -1261,230 +1264,230 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Mini
 
 ### `Mini.Arch() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2167`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2384`
 
 ### `Mini.DrivePuppet(arg2: number, arg3: number, arg4: number?, arg5: number?, arg6: number?, arg7: integer?, arg8: integer?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2193`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2410`
 
 ### `Mini.GetEquippedGear() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2197`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2414`
 
 ### `Mini.GetHero() -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2177`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2394`
 
 ### `Mini.GetHeroAnimState() -> tuple<3>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2196`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2413`
 
 ### `Mini.GetLevelName() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2171`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2388`
 
 ### `Mini.GetProfileID() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2169`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2386`
 
 ### `Mini.GetSceneObject(arg1: string) -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2179`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2396`
 
 ### `Mini.ListMods() -> boolean | string | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2186`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2403`
 
 ### `Mini.Log() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2188`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2405`
 
 ### `Mini.Map(arg1: number) -> number | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2191`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2408`
 
 ### `Mini.RecreateHero() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2175`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2392`
 
 ### `Mini.SceneFindAll(arg1: string?) -> SceneObject | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2181`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2398`
 
 ### `Mini.SetCoinLimit() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2185`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2402`
 
 ### `Mini.SetControlsHidden(arg1: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2173`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2390`
 
 ### `Mini.SetPuppetEquipment(arg2: string?, arg3: string?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2195`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2412`
 
 ### `Mini.SetTrinketColor() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2183`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2400`
 
 ### `Mini.SpawnPuppet(arg1: string?, arg2: string?, arg3: string?, arg4: number?, arg5: number?, arg6: integer?, arg7: integer?, arg8: integer?) -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2192`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2409`
 
 ### `Mini.ToggleDebug() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2184`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2401`
 
 ### `Mini.TriggerPuppetSwing(arg2: integer?, arg3: integer?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2194`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2411`
 
 ### `Mini.arch() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2168`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2385`
 
 ### `Mini.getHero() -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2178`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2395`
 
 ### `Mini.getLevelName() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2172`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2389`
 
 ### `Mini.getProfileID() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2170`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2387`
 
 ### `Mini.getSceneObject(arg1: string) -> SceneObject`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2180`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2397`
 
 ### `Mini.listMods() -> boolean | string | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2187`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2404`
 
 ### `Mini.log() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2189`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2406`
 
 ### `Mini.map(arg1: number) -> number | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2190`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2407`
 
 ### `Mini.recreateHero() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2176`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2393`
 
 ### `Mini.sceneFindAll(arg1: string?) -> SceneObject | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2182`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2399`
 
 ### `Mini.setControlsHidden(arg1: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2174`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2391`
 
 ## Mini.Character
 
 ### `Mini.Character.CanBeginCasting() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2224`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2441`
 
 ### `Mini.Character.CanDoSomething() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2223`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2440`
 
 ### `Mini.Character.CanJump() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2226`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2443`
 
 ### `Mini.Character.CanPickup() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2228`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2445`
 
 ### `Mini.Character.CanSwing() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2227`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2444`
 
 ### `Mini.Character.CanUse() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2225`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2442`
 
 ### `Mini.Character.CancelCasting() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2216`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2433`
 
 ### `Mini.Character.Die() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2218`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2435`
 
 ### `Mini.Character.DropQuickly() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2213`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2430`
 
 ### `Mini.Character.ExpForLevel(arg1: integer) -> integer`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2235`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2452`
 
 ### `Mini.Character.FinishCasting() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2217`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2434`
 
 ### `Mini.Character.GetAirJumpUsed() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2210`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2427`
 
 ### `Mini.Character.GetCoins() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2238`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2455`
 
 ### `Mini.Character.GetExp() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2233`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2450`
 
 ### `Mini.Character.GetJumpHeight() -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2208`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2425`
 
 ### `Mini.Character.GetJumpSpeed() -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2206`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2423`
 
 ### `Mini.Character.GetLevel() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2231`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2448`
 
 ### `Mini.Character.GetLevelAttributes() -> integer?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2236`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2453`
 
 ### `Mini.Character.GetRunSpeed() -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2204`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2421`
 
 ### `Mini.Character.GetWalkSpeed() -> number?`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2202`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2419`
 
 ### `Mini.Character.Hurt() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2220`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2437`
 
 ### `Mini.Character.ResetAirJumpCount() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2212`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2429`
 
 ### `Mini.Character.SetAirJumpUsed(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2211`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2428`
 
 ### `Mini.Character.SetCoins(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2239`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2456`
 
 ### `Mini.Character.SetExp(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2234`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2451`
 
 ### `Mini.Character.SetJumpHeight(arg1: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2209`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2426`
 
 ### `Mini.Character.SetJumpSpeed(arg1: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2207`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2424`
 
 ### `Mini.Character.SetLevel(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2232`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2449`
 
 ### `Mini.Character.SetLevelAttributes(arg1: integer, arg2: integer, arg3: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2237`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2454`
 
 ### `Mini.Character.SetRunSpeed(arg1: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2205`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2422`
 
 ### `Mini.Character.SetWalkSpeed(arg1: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2203`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2420`
 
 ### `Mini.Character.StartJumping() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2214`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2431`
 
 ### `Mini.Character.StartMovingToDirection(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2229`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2446`
 
 ### `Mini.Character.StopJumping() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2215`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2432`
 
 ### `Mini.Character.StopMovingToDirection(arg1: integer) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2230`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2447`
 
 ### `Mini.Character.StopSwing() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2222`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2439`
 
 ### `Mini.Character.Swing() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2221`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2438`
 
 ### `Mini.Character.Use() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2219`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2436`
 
 ## ModData
 
 ### `ModData.Delete() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2270`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2487`
 
 ### `ModData.Get() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2268`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2485`
 
 ### `ModData.Keys() -> table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2271`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2488`
 
 ### `ModData.Save() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2272`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2489`
 
 ### `ModData.Set() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2269`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2486`
 
 ## ModelTransformController
 
@@ -1528,96 +1531,96 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Overlay
 
 ### `Overlay:AddButton(arg1: number?, arg2: number?, arg3: number?, arg4: number?, arg5: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1050`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1031`
 
 ### `Overlay:NewButton(arg1: number?, arg2: number?, arg3: number?, arg4: number?, arg5: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1051`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1032`
 
 ### `Overlay:addButton(arg1: number?, arg2: number?, arg3: number?, arg4: number?, arg5: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1049`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1030`
 
 ### `Overlay:addDrawer() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1052`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1033`
 
 ### `Overlay:addSeekBar() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1053`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1034`
 
 ### `Overlay:addTextInput() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1054`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1035`
 
 ### `Overlay:getPinchFactor() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1065`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1046`
 
 ### `Overlay:getPosition() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1058`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1039`
 
 ### `Overlay:isPinching() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1066`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1047`
 
 ### `Overlay:makeMovable() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1063`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1044`
 
 ### `Overlay:makePinchable() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1064`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1045`
 
 ### `Overlay:remove() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1068`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1049`
 
 ### `Overlay:separator() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1055`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1036`
 
 ### `Overlay:setAlwaysActive() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1067`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1048`
 
 ### `Overlay:setBackgroundAlpha() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1060`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1041`
 
 ### `Overlay:setBackgroundColor() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1059`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1040`
 
 ### `Overlay:setCornerRadius() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1061`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1042`
 
 ### `Overlay:setDimensions() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1062`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1043`
 
 ### `Overlay:setHidden() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1056`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1037`
 
 ### `Overlay:setPosition() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1057`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1038`
 
 ## OverlayController
 
 ### `OverlayController.AddButton(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1157`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1138`
 
 ### `OverlayController.HideAll() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1164`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1145`
 
 ### `OverlayController.NewButton(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1155`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1136`
 
 ### `OverlayController.NewDrawer() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1159`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1140`
 
 ### `OverlayController.NewOverlay() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1158`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1139`
 
 ### `OverlayController.NewSeekBar() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1160`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1141`
 
 ### `OverlayController.NewTextInput() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1161`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1142`
 
 ### `OverlayController.RemoveAll() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1162`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1143`
 
 ### `OverlayController.addButton(arg1: string?, arg2: number?, arg3: number?, arg4: number?, arg5: number?, arg6: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1156`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1137`
 
 ### `OverlayController.removeAll() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1163`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1144`
 
 ## OverlayText
 
@@ -1782,39 +1785,39 @@ Total verified Lua bindings: **758** | Events: **28**
 ## Scene
 
 ### `Scene.AddObject() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:850`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:895`
 
 ### `Scene.CreateObject() -> SceneObject?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:848`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:893`
 
 ### `Scene.Find(arg1: string) -> SceneObject?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:846`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:891`
 
 ### `Scene.HasObject(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:847`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:892`
 
 ### `Scene.LineOfSight(arg1: number, arg2: number, arg3: number, arg4: number) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:856`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:901`
 - **Guards**: `may_raise_lua_error`
 
 ### `Scene.OverrideLights() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:853`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:898`
 
 ### `Scene.Raycast(arg1: number, arg2: number, arg3: number, arg4: number) -> unknown`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:855`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:900`
 - **Guards**: `may_raise_lua_error`
 
 ### `Scene.ResetLights() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:854`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:899`
 
 ### `Scene.SetGroupHidden() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:852`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:897`
 
 ### `Scene.SetPaused() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:851`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:896`
 
 ### `Scene.Spawn(arg1: string, arg2: string?) -> SceneObject?`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:849`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scene/Scene.cpp:894`
 
 ## SceneObject
 
@@ -1894,89 +1897,89 @@ Total verified Lua bindings: **758** | Events: **28**
 - **Context**: `scene_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/scene/SceneObject.cpp:1106`
 
 ### `SceneObject:Hidden() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1949`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1964`
 
 ### `SceneObject:Identifier() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1941`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1956`
 
 ### `SceneObject:Position() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1943`
-
-### `SceneObject:SetHidden(arg1: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1947`
-
-### `SceneObject:SetPosition(arg1: number, arg2: number, arg3: number?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1945`
-
-### `SceneObject:forward() -> tuple<3>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1955`
-
-### `SceneObject:getPosition3D() -> tuple<3>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1952`
-
-### `SceneObject:hidden() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1950`
-
-### `SceneObject:identifier() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1942`
-
-### `SceneObject:isOnFloor3D() -> boolean`
 - **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1958`
 
+### `SceneObject:SetHidden(arg1: boolean) -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1962`
+
+### `SceneObject:SetPosition(arg1: number, arg2: number, arg3: number?) -> void`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1960`
+
+### `SceneObject:forward() -> tuple<3>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1970`
+
+### `SceneObject:getPosition3D() -> tuple<3>`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1967`
+
+### `SceneObject:hidden() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1965`
+
+### `SceneObject:identifier() -> string`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1957`
+
+### `SceneObject:isOnFloor3D() -> boolean`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1973`
+
 ### `SceneObject:lookAt(arg1: number, arg2: number?, arg3: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1953`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1968`
 
 ### `SceneObject:moveAndSlide(arg1: number, arg2: number, arg3: number, arg4: number?) -> tuple<4>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1957`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1972`
 - **Guards**: `requires_world3d`
 
 ### `SceneObject:position() -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1944`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1959`
 
 ### `SceneObject:right() -> tuple<3>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1956`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1971`
 
 ### `SceneObject:rotateY(arg1: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1954`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1969`
 
 ### `SceneObject:setBody3DMode(arg1: integer, arg2: string, arg3: number?, arg4: number?, arg5: number?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1959`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1974`
 - **Guards**: `requires_world3d`
 
 ### `SceneObject:setHidden(arg1: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1948`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1963`
 
 ### `SceneObject:setPosition(arg1: number, arg2: number, arg3: number?) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1946`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1961`
 
 ### `SceneObject:setPosition3D(arg1: number, arg2: number, arg3: number) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1951`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:1966`
 
 ## SeekBar
 
 ### `SeekBar:getMax() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1106`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1087`
 
 ### `SeekBar:getProgress() -> number`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1104`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1085`
 
 ### `SeekBar:isTouching() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1107`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1088`
 
 ### `SeekBar:setAlwaysActive() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1102`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1083`
 
 ### `SeekBar:setClickable() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1109`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1090`
 
 ### `SeekBar:setHidden() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1108`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1089`
 
 ### `SeekBar:setMax() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1105`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1086`
 
 ### `SeekBar:setProgress() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1103`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1084`
 
 ## Skill
 
@@ -2000,7 +2003,7 @@ Total verified Lua bindings: **758** | Events: **28**
 ## SoundLibrary
 
 ### `SoundLibrary.PlayEffect() -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/audio/SoundLibrary.cpp:226`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/audio/SoundLibrary.cpp:461`
 
 ## Spell
 
@@ -2013,79 +2016,79 @@ Total verified Lua bindings: **758** | Events: **28**
 ## System
 
 ### `System.GetClipboard() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:233`
-
-### `System.GetDeviceModel() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:237`
-
-### `System.GetGameSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:245`
-
-### `System.GetLocale() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:238`
-
-### `System.GetPlatform() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:235`
-
-### `System.GetSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:247`
-
-### `System.GetTimeMS() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:239`
-
-### `System.GetUnixTime() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:241`
-
-### `System.KeepScreenOn(arg1: boolean) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:252`
-
-### `System.OpenURL(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:228`
-
-### `System.SetClipboard(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:230`
-
-### `System.SetGameSpeed(arg1: number) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:242`
-
-### `System.SetSpeed(arg1: number) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:244`
-
-### `System.ShowToast(arg1: string) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:250`
-
-### `System.Vibrate(arg1: integer) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:248`
-
-### `System.copyToClipboard(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:232`
-
-### `System.getClipboard() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:234`
-
-### `System.getGameSpeed() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:246`
-
-### `System.getPlatform() -> string`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:236`
-
-### `System.getTimeMS() -> number`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:240`
-
-### `System.openURL(arg1: string) -> boolean`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:229`
-
-### `System.setClipboard(arg1: string) -> boolean`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:231`
 
-### `System.setGameSpeed(arg1: number) -> void`
+### `System.GetDeviceModel() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:235`
+
+### `System.GetGameSpeed() -> number`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:243`
 
+### `System.GetLocale() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:236`
+
+### `System.GetPlatform() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:233`
+
+### `System.GetSpeed() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:245`
+
+### `System.GetTimeMS() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:237`
+
+### `System.GetUnixTime() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:239`
+
+### `System.KeepScreenOn(arg1: boolean) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:250`
+
+### `System.OpenURL(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:226`
+
+### `System.SetClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:228`
+
+### `System.SetGameSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:240`
+
+### `System.SetSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:242`
+
+### `System.ShowToast(arg1: string) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:248`
+
+### `System.Vibrate(arg1: integer) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:246`
+
+### `System.copyToClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:230`
+
+### `System.getClipboard() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:232`
+
+### `System.getGameSpeed() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:244`
+
+### `System.getPlatform() -> string`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:234`
+
+### `System.getTimeMS() -> number`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:238`
+
+### `System.openURL(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:227`
+
+### `System.setClipboard(arg1: string) -> boolean`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:229`
+
+### `System.setGameSpeed(arg1: number) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:241`
+
 ### `System.showToast(arg1: string) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:251`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:249`
 
 ### `System.vibrate(arg1: integer) -> void`
-- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:249`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramSystem.cpp:247`
 
 ## TextBubble
 
@@ -2101,61 +2104,61 @@ Total verified Lua bindings: **758** | Events: **28**
 ## TextInput
 
 ### `TextInput:dismiss() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1142`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1123`
 
 ### `TextInput:getSelection() -> tuple<2>`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1140`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1121`
 
 ### `TextInput:getText() -> string`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1125`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1106`
 
 ### `TextInput:isFocused() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1138`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1119`
 
 ### `TextInput:setAlpha() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1132`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1113`
 
 ### `TextInput:setAlwaysActive() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1141`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1122`
 
 ### `TextInput:setBackgroundColor() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1129`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1110`
 
 ### `TextInput:setBackgroundResource() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1128`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1109`
 
 ### `TextInput:setClickable() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1133`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1114`
 
 ### `TextInput:setDimensions() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1135`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1116`
 
 ### `TextInput:setFont() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1137`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1118`
 
 ### `TextInput:setHidden() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1127`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1108`
 
 ### `TextInput:setHint() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1126`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1107`
 
 ### `TextInput:setPadding() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1136`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1117`
 
 ### `TextInput:setPosition() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1134`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1115`
 
 ### `TextInput:setSelection() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1139`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1120`
 
 ### `TextInput:setText() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1124`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1105`
 
 ### `TextInput:setTextColor() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1130`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1111`
 
 ### `TextInput:setTextSizeSp() -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1131`
+- **Context**: `scene_lua, mod_lua` | **Call**: `method` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:1112`
 
 ## Touchable
 
@@ -2290,45 +2293,57 @@ Total verified Lua bindings: **758** | Events: **28**
 
 ## World3D
 
+### `World3D.ConfigurePlatform(arg2: Vector3, arg5: number, arg6: number?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2365`
+- **Guards**: `requires_world3d`
+
+### `World3D.ConfigureTrigger(arg2: number, arg3: string?, arg4: string?, arg5: string?) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2367`
+- **Guards**: `requires_world3d`
+
 ### `World3D.Enable(arg1: boolean) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2146`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2360`
 - **Guards**: `requires_world3d`
 
 ### `World3D.FindGroundPath(arg2: Vector3) -> table | table{x,y,z}`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2150`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2364`
 
 ### `World3D.GetSky() -> boolean | number | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2155`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2372`
 
 ### `World3D.GetWind() -> boolean | number | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2157`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2374`
 
 ### `World3D.ImportGLB(arg1: string, arg2: string?) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2152`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2369`
 
 ### `World3D.IsEnabled() -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2147`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2361`
 - **Guards**: `requires_world3d`
 
 ### `World3D.LoadWMesh(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2151`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2368`
 
 ### `World3D.OverlapSphere(arg1: number, arg2: number, arg3: number, arg4: number) -> SceneObject | number | table`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2149`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2363`
 - **Guards**: `requires_world3d`
 
 ### `World3D.Raycast(arg1: number, arg2: number, arg3: number, arg4: number, arg5: number, arg6: number, arg7: number?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2148`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2362`
+- **Guards**: `requires_world3d`
+
+### `World3D.SetPlatformActive(arg2: boolean) -> unknown`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2366`
 - **Guards**: `requires_world3d`
 
 ### `World3D.SetSky(arg1: table) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2153`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2370`
 
 ### `World3D.SetSkyPreset(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2154`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2371`
 
 ### `World3D.SetWind(arg1: table) -> void`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2156`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaApi.cpp:2373`
 
 ## async
 
@@ -2395,39 +2410,39 @@ Total verified Lua bindings: **758** | Events: **28**
 ## fs
 
 ### `fs.attributes(arg1: string, arg2: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:269`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:250`
 
 ### `fs.dir(arg1: string) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:271`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:252`
 
 ### `fs.exists(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:270`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:251`
 
 ### `fs.mkdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:267`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:248`
 
 ### `fs.rmdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:268`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:249`
 
 ### `fs.touch(arg1: string, arg2: number?, arg3: number?) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:272`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:253`
 
 ## lfs
 
 ### `lfs.attributes(arg1: string, arg2: string?) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:269`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:250`
 
 ### `lfs.dir(arg1: string) -> unknown`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:271`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:252`
 
 ### `lfs.exists(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:270`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:251`
 
 ### `lfs.mkdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:267`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:248`
 
 ### `lfs.rmdir(arg1: string) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:268`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:249`
 
 ### `lfs.touch(arg1: string, arg2: number?, arg3: number?) -> boolean`
-- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:272`
+- **Context**: `scene_lua, mod_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/mod/ModLuaFs.cpp:253`

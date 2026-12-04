@@ -37,7 +37,25 @@
 #include "ruby/tools/zypher_look.h"
 #include "tools/boulderx.h"
 
+#ifdef CAVER_BASIS_ENCODER
+#include "BasisTextureEncoder.h"
+#include "caver/model/GLBLoader.h"
+#endif
+
 int main(int argc, char* argv[]) {
+#ifdef CAVER_BASIS_ENCODER
+    if (argc >= 2 && std::string_view(argv[1]) == "--cook-glbo-v2") {
+        if (argc != 4) {
+            std::cerr << "Usage: ruby_studio --cook-glbo-v2 SOURCE.glb DESTINATION.glbo\n";
+            return 2;
+        }
+        std::string report;
+        const bool ok = Caver::GLBLoader::CookRuntimeAssetV2(
+            argv[2], argv[3], Caver::BasisTexture::EncodeForRuntime, &report);
+        (ok ? std::cout : std::cerr) << report << '\n';
+        return ok ? 0 : 1;
+    }
+#endif
 #if AEVORA_HAS_RECAVER
     constexpr auto edition = "ReCaver editor";
 #else

@@ -22,11 +22,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
-#include <QProcess>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSpinBox>
-#include <QStandardPaths>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -314,7 +312,7 @@ ModelSketchPanel::ModelSketchPanel(RecaverModelViewport* viewport, QWidget* pare
     deform->addWidget(bulge);
     meshLayout->addRow(deform);
     layout->addWidget(s.meshTools);
-    s.blender = new QPushButton(tr("Open Saved Model in Blender"), this);
+    s.blender = new QPushButton(tr("Open in Blender"), this);
     layout->addWidget(s.blender);
     s.status = new QLabel(this);
     s.status->setWordWrap(true);
@@ -442,18 +440,7 @@ ModelSketchPanel::ModelSketchPanel(RecaverModelViewport* viewport, QWidget* pare
     connect(taper, &QPushButton::clicked, this, [deformMesh] { deformMesh(WorldMeshDeformation::Taper); });
     connect(bulge, &QPushButton::clicked, this, [deformMesh] { deformMesh(WorldMeshDeformation::Bulge); });
     connect(s.blender, &QPushButton::clicked, this, [this] {
-        auto& s = *state_;
-        if (!save()) return;
-        const QString executable = QStandardPaths::findExecutable(QStringLiteral("blender"));
-        if (executable.isEmpty()) {
-            s.status->setText(tr("Ruby couldn't find Blender on your PATH."));
-            return;
-        }
-        const QString import = QStringLiteral(
-            "import bpy,sys; bpy.ops.import_scene.gltf(filepath=sys.argv[sys.argv.index('--')+1])");
-        if (!QProcess::startDetached(executable, {QStringLiteral("--python-expr"), import,
-                                                QStringLiteral("--"), s.path}))
-            s.status->setText(tr("Blender could not be started."));
+        if (save()) emit blenderRequested(state_->path);
     });
     hide();
 }
@@ -571,7 +558,7 @@ void ModelSketchPanel::rebuildTree(int selection) {
     s.mode->setVisible(!sketch->glb);
     s.meshTools->setVisible(!sketch->glb);
     s.duplicate->setVisible(sketch->glb);
-    s.blender->setVisible(sketch->glb);
+    s.blender->setVisible(true);
     s.undo->setEnabled(sketch->cursor > 0);
     s.redo->setEnabled(sketch->cursor + 1 < static_cast<int>(sketch->history.size()));
     const bool dirty = this->dirty(s.path);

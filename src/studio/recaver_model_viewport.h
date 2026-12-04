@@ -26,6 +26,8 @@ public:
     void frameSketchSelection();
     bool openTexture(const QString& imagePath, const QString& resourcesDirectory = {});
     void clear();
+    void cancelPendingModelLoad();
+    bool modelLoading() const;
 
     bool hasModel() const;
     bool hasGLB() const;
@@ -61,6 +63,7 @@ public:
     void setShowViewCube(bool show);
     bool showViewCube() const;
     void setGameLighting(bool enabled);
+    void setMeshLodPreview(bool enabled);
     bool gameLighting() const;
 
 signals:
@@ -94,6 +97,8 @@ private:
     void cleanupGL(bool recreate);
     void applyStudioTheme();
     bool loadPending();
+    void startNextGLB();
+    bool installPreparedGLB();
 
     struct State;
     std::unique_ptr<State> state_;

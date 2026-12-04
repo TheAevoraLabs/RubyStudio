@@ -36,7 +36,9 @@ bool gltf_export_glb(const PODModel& model,
                      const std::vector<GLTFTextureImage>& images,
                      const std::string& output_path,
                      std::string* err = nullptr,
-                     bool flip_v = true);
+                     bool flip_v = true,
+                     bool ruby_blender_ids = false,
+                     const std::vector<int>* pod_node_ids = nullptr);
 
 // A texture image extracted from a GLB (PNG or JPEG payload) ready for
 // conversion back into game texture formats (e.g. .pvr / .tex.png).

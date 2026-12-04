@@ -27,6 +27,16 @@
 #include <QHBoxLayout>
 #include <functional>
 #include <algorithm>
+#ifdef CAVER_BASIS_ENCODER
+#include "BasisTextureEncoder.h"
+#include <QFileDialog>
+#include <QFutureWatcher>
+#include <QImageReader>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QSaveFile>
+#include <QtConcurrentRun>
+#endif
 
 namespace {
 
@@ -267,7 +277,7 @@ QIcon get_doc_icon() {
 
 // Predefined extension to icon mapping
 QIcon get_file_icon(const QString& ext) {
-    if (ext == "pod" || ext == "glb" || ext == "gltf" || ext == "obj" || ext == "fbx" || ext == "wmesh")
+    if (ext == "pod" || ext == "glb" || ext == "glbo" || ext == "gltf" || ext == "obj" || ext == "fbx" || ext == "wmesh")
         return get_pod_icon();
     if (ext == "scene" || ext == "scn")
         return get_scene_icon();
@@ -313,6 +323,7 @@ public:
             if (ext == "wmesh") return QStringLiteral("WorldMesh");
             if (ext == "pvr" || ext == "tex") return QStringLiteral("PVR Texture");
             if (ext == "glb" || ext == "gltf") return QStringLiteral("glTF Model");
+            if (ext == "glbo") return QStringLiteral("Cooked Runtime Model");
             if (ext == "obj") return QStringLiteral("Wavefront Model");
             if (ext == "fbx") return QStringLiteral("FBX Model");
             if (ext == "lua") return QStringLiteral("Lua Script");
@@ -475,7 +486,7 @@ AssetBrowserPanel::AssetBrowserPanel(QWidget* parent) : QWidget(parent) {
     types->setAccessibleName(tr("Asset type"));
     types->addItem(tr("All types"), QStringList{});
     types->addItem(tr("Scenes and maps"), QStringList{"scene", "scn", "scmap"});
-    types->addItem(tr("Models and meshes"), QStringList{"pod", "glb", "gltf", "obj", "fbx", "swdm", "gmesh", "rbm", "wmesh"});
+    types->addItem(tr("Models and meshes"), QStringList{"pod", "glb", "glbo", "gltf", "obj", "fbx", "swdm", "gmesh", "rbm", "wmesh"});
     types->addItem(tr("Textures"), QStringList{"pvr", "tex", "png", "jpg", "jpeg", "atlas"});
     types->addItem(tr("Libraries and scripts"), QStringList{"scl", "lua", "fr"});
     types->addItem(tr("Audio"), QStringList{"wav", "mp3", "ogg", "sounds"});
@@ -826,18 +837,86 @@ void AssetBrowserPanel::onCustomContextMenu(const QPoint& pt) {
                         [this, target_folder] { emit openFolderWorkspaceRequested(target_folder); });
 
     if (idx.isValid() && !m_file_model->isDir(idx)) {
-        auto* open_act = menu->addAction("Open in Editor");
+        const QString ext = QFileInfo(selected_path).suffix().toLower();
+        auto* open_act = menu->addAction(ext == "glbo" ? tr("Open Source GLB") : tr("Open in Editor"));
         connect(open_act, &QAction::triggered, this, [this, selected_path]() {
             emit fileSelected(selected_path);
         });
 
-        const QString ext = QFileInfo(selected_path).suffix().toLower();
         if (ext == "pod") {
             auto* add_to_scene_act = menu->addAction("Add Model to Scene");
             connect(add_to_scene_act, &QAction::triggered, this, [this, selected_path]() {
                 emit addModelToSceneRequested(selected_path);
             });
         }
+        if (ext == "glb" || ext == "pod" || ext == "wmesh") {
+            auto* blender = menu->addAction(tr("Open in Blender…"));
+            connect(blender, &QAction::triggered, this, [this, selected_path] {
+                emit blenderRequested(selected_path);
+            });
+        }
+#if AEVORA_HAS_RECAVER
+        if (ext == "glb")
+            menu->addAction(tr("Optimize for Runtime…"), this,
+                            [this, selected_path] { emit optimizeModelRequested(selected_path); });
+#endif
+#ifdef CAVER_BASIS_ENCODER
+        if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp") {
+            menu->addAction(tr("Bake KTX2 Texture…"), this, [this, selected_path] {
+                using Caver::BasisTexture::Codec;
+                const QStringList profiles = {
+                    tr("ETC1S · Color"), tr("UASTC · Color"), tr("UASTC · Linear data")
+                };
+                bool accepted = false;
+                const auto choice = QInputDialog::getItem(this, tr("Bake KTX2 Texture"),
+                    tr("Texture profile"), profiles, 0, false, &accepted);
+                if (!accepted)
+                    return;
+                const QFileInfo source(selected_path);
+                const QString output = QFileDialog::getSaveFileName(this, tr("Save KTX2 Texture"),
+                    source.dir().filePath(source.completeBaseName() + ".ktx2"), tr("KTX2 textures (*.ktx2)"));
+                if (output.isEmpty())
+                    return;
+                if (QFileInfo(output).suffix().compare("ktx2", Qt::CaseInsensitive) != 0) {
+                    QMessageBox::warning(this, tr("Bake KTX2 Texture"), tr("Use a .ktx2 output filename."));
+                    return;
+                }
+
+                const auto codec = choice == profiles[0] ? Codec::ETC1S : Codec::UASTC;
+                const bool srgb = choice != profiles[2];
+                auto* job = new QFutureWatcher<QString>(this);
+                connect(job, &QFutureWatcher<QString>::finished, this, [this, job, output] {
+                    const auto error = job->result();
+                    job->deleteLater();
+                    if (error.isEmpty())
+                        QMessageBox::information(this, tr("Bake KTX2 Texture"), tr("Saved %1").arg(output));
+                    else
+                        QMessageBox::warning(this, tr("Bake KTX2 Texture"), error);
+                });
+                job->setFuture(QtConcurrent::run([selected_path, output, codec, srgb]() -> QString {
+                    QImageReader reader(selected_path);
+                    const auto size = reader.size();
+                    if (!size.isValid() || size.width() > 8192 || size.height() > 8192 ||
+                        size.width() % 4 || size.height() % 4)
+                        return tr("Width and height must be positive multiples of four, up to 8192 pixels.");
+                    const auto image = reader.read().convertToFormat(QImage::Format_RGBA8888);
+                    if (image.isNull())
+                        return reader.errorString();
+                    const auto encoded = Caver::BasisTexture::Encode(image.constBits(), image.width(),
+                                                                    image.height(), codec, srgb);
+                    if (encoded.empty())
+                        return tr("Basis Universal could not encode this texture.");
+                    QSaveFile file(output);
+                    const auto length = static_cast<qint64>(encoded.size());
+                    if (!file.open(QIODevice::WriteOnly) ||
+                        file.write(reinterpret_cast<const char*>(encoded.data()), length) != length ||
+                        !file.commit())
+                        return file.errorString();
+                    return {};
+                }));
+            });
+        }
+#endif
         if (ext == "glb" || ext == "gltf" || ext == "fbx" || ext == "obj" || ext == "pod") {
             auto* conv_act = menu->addAction("Convert to Game POD...");
             connect(conv_act, &QAction::triggered, this, [this, selected_path]() {

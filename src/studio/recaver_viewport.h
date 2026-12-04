@@ -16,6 +16,7 @@ namespace Caver {
 class WorldMeshAsset;
 namespace Editor {
 class EditorSession;
+struct ViewportShapeEdit;
 }
 }
 
@@ -83,6 +84,7 @@ public:
     ruby::RuntimeSnapshot runtimeSnapshot(const QString& target = {}) const;
     bool gameLighting() const;
     void setGameLighting(bool enabled);
+    void setMeshLodPreview(bool enabled);
 
     int objectCount() const;
     QString objectName(int index) const;
@@ -110,6 +112,8 @@ public:
     void selectObject(int index);
     void showObjectsUnderCursor(const QPoint& globalPosition);
     void frameScene();
+    void showPreviewControls(const QPoint& globalPosition);
+    bool previewGameCamera() const;
     bool undo();
     bool redo();
 
@@ -190,12 +194,16 @@ protected:
     void keyReleaseEvent(QKeyEvent* event) override;
 
 private:
+    void commitShapeEdit(const Caver::Editor::ViewportShapeEdit& edit);
     bool openSceneImpl(const QString& scenePath, const QString& resourcesDirectory,
                        const QByteArray* encodedScene);
     bool fail(const QString& message);
     void cleanupGL(bool recreate);
     void applyStudioTheme();
     void resetInput();
+    void saveCameraBookmark() const;
+    void updatePreviewHeroInput();
+    bool spawnCameraAt(const QPointF& position) const;
     void clearPendingPicks();
     bool replayTransform(bool redo);
     bool applySceneEdit(const QByteArray& bytes, int select, bool requireModel = false,

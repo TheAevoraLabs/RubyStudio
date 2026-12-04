@@ -40,6 +40,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -573,28 +574,29 @@ public:
         auto* outer = new QWidget;
         auto* f = new QFormLayout(outer);
         f->setContentsMargins(10, 10, 10, 10);
-        auto* info = new QLabel("Round-trip POD <-> GLB through Blender. Configure your executable here instead "
-                                "of relying on a machine-specific path.", outer);
+        auto* info = new QLabel("Open a POD, GLB or WorldMesh from Ruby's Asset Browser to start a RubyForge session. "
+                                "The bundled Blender add-on will open with the model.", outer);
         info->setWordWrap(true);
         f->addRow(info);
-        QLineEdit* exe = nullptr; QLineEdit* ext = nullptr;
+        QLineEdit* exe = nullptr;
         f->addRow("Blender executable", pathRow(outer, &exe, false));
-        f->addRow("Extension folder", pathRow(outer, &ext, true));
-        auto* install = new QPushButton("Install extension", outer);
-        auto* launch = new QPushButton("Launch Blender", outer);
-        f->addRow(buttons(outer, {install, launch}));
-        QSettings s;
-        exe->setText(s.value("ruby_gg/blenderExecutable").toString());
-        ext->setText(s.value("ruby_gg/blenderExtension").toString());
-        QObject::connect(launch, &QPushButton::clicked, outer, [exe] { QProcess::startDetached(exe->text(), {}); });
-        QObject::connect(install, &QPushButton::clicked, outer, [exe, ext, outer] {
-            if (exe->text().isEmpty()) { QMessageBox::warning(outer, "Blender", "Set the Blender executable first."); return; }
-            QProcess::startDetached(exe->text(), {"--background", "--python", ""});
-            QMessageBox::information(outer, "Blender",
-                "Configure the selected extension in Blender, then use the GLB bridge from the asset browser.");
+        auto* mcp = new QCheckBox("Start Blender Lab MCP for RubyForge sessions", outer);
+        mcp->setChecked(QSettings().value("ruby_gg/blenderMcp", false).toBool());
+        f->addRow(mcp);
+        QObject::connect(mcp, &QCheckBox::toggled, outer, [](bool enabled) {
+            QSettings().setValue("ruby_gg/blenderMcp", enabled);
         });
-        QObject::connect(exe, &QLineEdit::editingFinished, outer, [exe] { QSettings().setValue("ruby_gg/blenderExecutable", exe->text()); });
-        QObject::connect(ext, &QLineEdit::editingFinished, outer, [ext] { QSettings().setValue("ruby_gg/blenderExtension", ext->text()); });
+        auto* launch = new QPushButton("Launch Blender", outer);
+        f->addRow(launch);
+        exe->setText(QSettings().value("ruby_gg/blenderExecutable").toString());
+        QObject::connect(launch, &QPushButton::clicked, outer, [exe, outer] {
+            const auto path = exe->text().isEmpty() ? QStandardPaths::findExecutable("blender") : exe->text();
+            if (path.isEmpty() || !QProcess::startDetached(path, {}))
+                QMessageBox::warning(outer, "Blender", "Configure a working Blender executable first.");
+        });
+        QObject::connect(exe, &QLineEdit::editingFinished, outer, [exe] {
+            QSettings().setValue("ruby_gg/blenderExecutable", exe->text());
+        });
         return outer;
     }
 

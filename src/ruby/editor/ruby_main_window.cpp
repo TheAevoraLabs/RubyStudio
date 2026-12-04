@@ -4,11 +4,23 @@
 
 #include "ruby_main_window.h"
 #include "scene_resources.h"
+#include "studio/blender_bridge.h"
 #if AEVORA_HAS_RECAVER
 #include "studio/recaver_viewport.h"
 #include "studio/recaver_model_viewport.h"
 #include "studio/model_sketch_panel.h"
 #include "caver/render/WorldMeshAsset.h"
+#include "caver/model/GLBLoader.h"
+#ifdef CAVER_NAVIGATION_BAKER
+#include "caver/editor/EditorSession.h"
+#include "caver/navigation/Navigation3D.h"
+#include "caver/physics/World3DSession.h"
+#include "caver/scene/Scene.h"
+#endif
+#ifdef CAVER_BASIS_ENCODER
+#include "BasisTextureEncoder.h"
+#endif
+#include "caver/model/StaticMeshLod.hpp"
 #include "recaver_inspector.h"
 #include "recaver_runtime_panel.h"
 #include "tools/pod_convert.h"
@@ -123,6 +135,11 @@ static QString filerift_type_for_path(const QString& path) {
 }
 
 RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
+#if AEVORA_HAS_RECAVER
+    const QString rubyCache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (!rubyCache.isEmpty())
+        Caver::ExchangeStaticMeshLodCacheRoot(QDir(rubyCache).filePath("caver/lod").toStdString());
+#endif
     setWindowFlags(Qt::FramelessWindowHint | Qt::Window);
 #if AEVORA_HAS_RECAVER
     setWindowTitle(tr("RubyGX"));
@@ -134,7 +151,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
     // Rich docking: tabs, nesting, animation and grouped dragging so every
     // panel can be torn off, floated anywhere, and re-docked freely.
     setDockOptions(QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks |
-                   QMainWindow::AnimatedDocks | QMainWindow::GroupedDragging);
+                   QMainWindow::AnimatedDocks);
+    setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+    setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
     // ── IDE-style hierarchy ────────────────────────────────────────────────
     // Document bar (one tab per open file) sits ABOVE the viewing-mode tabs.
@@ -171,6 +190,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
     m_viewport_3d = new ruby::viewport::Viewport3DWidget(m_central);
 #if AEVORA_HAS_RECAVER
     m_recaver_model_viewport = new RecaverModelViewport(m_central);
+    m_recaver_model_viewport->setMeshLodPreview(QSettings().value("ruby/studio/meshLodPreview", false).toBool());
 #endif
     auto* page_3d = new QWidget(m_central);
     {
@@ -275,6 +295,22 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             onConvertModel(src_path);
         });
         bar_layout->addWidget(m_model_convert_btn);
+        m_model_blender_btn = new QPushButton(tr("Open in Blender"), m_model_top_bar);
+        connect(m_model_blender_btn, &QPushButton::clicked, this, [this] {
+            if (m_active_doc >= 0 && m_active_doc < m_docs.size())
+                openModelInBlender(m_docs[m_active_doc].path);
+        });
+        bar_layout->addWidget(m_model_blender_btn);
+
+#if AEVORA_HAS_RECAVER
+        m_model_optimize_btn = new QPushButton(tr("Optimize for Runtime"), m_model_top_bar);
+        m_model_optimize_btn->setToolTip(tr("Build a ReCaver GLBO beside this source GLB."));
+        connect(m_model_optimize_btn, &QPushButton::clicked, this, [this] {
+            if (m_active_doc >= 0 && m_active_doc < m_docs.size())
+                optimizeModelForRuntime(m_docs[m_active_doc].path);
+        });
+        bar_layout->addWidget(m_model_optimize_btn);
+#endif
 
         m_model_top_bar->setVisible(false);
         layout->addWidget(m_model_top_bar);
@@ -366,6 +402,14 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         tb_layout->addWidget(btn_play);
         tb_layout->addWidget(btn_pause);
         tb_layout->addWidget(btn_stop);
+        auto* btn_preview = make_btn(normal_bar, "\xef\x80\xbd", tr("Game Camera and Preview Hero"), false);
+        tb_layout->addWidget(btn_preview);
+#if AEVORA_HAS_RECAVER
+        connect(btn_preview, &QToolButton::clicked, this, [this, btn_preview] {
+            if (auto* viewport = active_native_viewport())
+                viewport->showPreviewControls(btn_preview->mapToGlobal(QPoint(0, btn_preview->height())));
+        });
+#endif
 
         tb_layout->addStretch(1);
 
@@ -380,7 +424,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         auto* cam_bounds_menu = new QMenu(btn_cam_bounds);
         btn_cam_bounds->setMenu(cam_bounds_menu);
         auto* btn_cube    = make_btn(normal_bar, "\xef\x86\xb3", tr("Toggle 3D ViewCube"), true);
-        auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Toggle Game Lighting Preview"), true, {}, QColor(0xFB, 0xBF, 0x24));
+        auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Pro Vanilla Lighting (off: Flat Lighting)"), true, {}, QColor(0xFB, 0xBF, 0x24));
         auto* btn_help    = make_btn(normal_bar, "\xef\x81\x99", tr("Viewport Controls"), false);
         btn_help->setPopupMode(QToolButton::InstantPopup);
 
@@ -548,7 +592,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             connect(act_scene_bounds, &QAction::triggered, this, [vp](bool on) {
                 vp->setShowSceneBounds(on);
             });
-            auto* act_focus_areas = cam_bounds_menu->addAction(tr("Object Focus Areas (ShapeComponent)"));
+            auto* act_focus_areas = cam_bounds_menu->addAction(tr("Camera Focus Shapes"));
             act_focus_areas->setCheckable(true);
             act_focus_areas->setChecked(vp->showObjectFocusAreas());
             connect(act_focus_areas, &QAction::triggered, this, [vp](bool on) {
@@ -1093,7 +1137,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
     QSettings settings;
     restoreGeometry(settings.value("ruby_gg/windowGeometry").toByteArray());
-    if (!restoreState(settings.value("ruby_gg/workspaceLayoutV3").toByteArray()))
+    if (!restoreState(settings.value("ruby_gg/workspaceLayoutV4").toByteArray()))
         reset_panel_layout();
 
     setAcceptDrops(true);
@@ -1104,6 +1148,8 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 #if AEVORA_HAS_RECAVER
     connect(m_recaver_model_viewport, &RecaverModelViewport::modelLoaded,
             this, &RubyMainWindow::onModelLoaded);
+    connect(m_recaver_model_viewport, &RecaverModelViewport::errorOccurred, this,
+            [](const QString& message) { ruby::core::ProjectContext::instance().set_status(message); });
 #endif
 
     // Debounced structured-edit sync (perf charter rule 1): gizmo commits and
@@ -1134,7 +1180,7 @@ RubyMainWindow::~RubyMainWindow() {
     save_project_session();
     QSettings settings;
     settings.setValue("ruby_gg/windowGeometry", saveGeometry());
-    settings.setValue("ruby_gg/workspaceLayoutV3", m_focused_workspace_state.isEmpty() ? saveState() : m_focused_workspace_state);
+    settings.setValue("ruby_gg/workspaceLayoutV4", m_focused_workspace_state.isEmpty() ? saveState() : m_focused_workspace_state);
     if (m_recaver_process) disconnect(m_recaver_process, nullptr, this, nullptr);
     delete m_recaver_process;
 #if AEVORA_HAS_RECAVER
@@ -1318,6 +1364,17 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     });
     act_effects->setCheckable(true);
     act_effects->setChecked(m_viewport_3d->render_effects());
+#if AEVORA_HAS_RECAVER
+    auto* meshLod = view_menu->addAction(tr("Preview Mesh LOD"));
+    meshLod->setCheckable(true);
+    meshLod->setChecked(QSettings().value("ruby/studio/meshLodPreview", false).toBool());
+    connect(meshLod, &QAction::toggled, this, [this](bool enabled) {
+        QSettings().setValue("ruby/studio/meshLodPreview", enabled);
+        m_recaver_model_viewport->setMeshLodPreview(enabled);
+        for (auto& tab : m_native_scenes)
+            tab.viewport->setMeshLodPreview(enabled);
+    });
+#endif
     view_menu->addAction("Authoring & Production Tools", this, &RubyMainWindow::onOpenTools);
     view_menu->addAction("Scene &Library Imports…", this, &RubyMainWindow::open_scene_imports_dialog);
     view_menu->addSeparator();
@@ -1489,6 +1546,52 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
         onConvertModel(src_path);
     });
     tools_menu->addAction("Authoring & Production Tools...", this, &RubyMainWindow::onOpenTools);
+#ifdef CAVER_NAVIGATION_BAKER
+    tools_menu->addAction(tr("Bake 3D Navigation…"), this, [this] {
+        auto* viewport = active_native_viewport();
+        auto* session = viewport ? viewport->editorSession() : nullptr;
+        auto* scene = session ? session->GetScene() : nullptr;
+        if (!scene || !scene->Is3DSession() || m_active_doc < 0 || m_active_doc >= m_docs.size()) {
+            QMessageBox::information(this, tr("Bake 3D Navigation"), tr("Open a native 3D scene first."));
+            return;
+        }
+        const QFileInfo source(m_docs[m_active_doc].path);
+        const QString suggested = source.dir().filePath(source.completeBaseName() + ".nav3d");
+        const QString output = QFileDialog::getSaveFileName(this, tr("Bake 3D Navigation"), suggested,
+                                                            tr("Navigation regions (*.nav3d)"));
+        if (output.isEmpty())
+            return;
+        auto* world = scene->GetOrCreateWorld3DSession();
+        auto geometry = world->CaptureNavigationGeometry();
+        auto* job = new QFutureWatcher<QString>(this);
+        connect(job, &QFutureWatcher<QString>::finished, this, [this, job, output] {
+            const auto error = job->result();
+            job->deleteLater();
+            if (!error.isEmpty())
+                QMessageBox::warning(this, tr("Bake 3D Navigation"), error);
+            else {
+                set_status_indication(tr("Baked %1. Reopen the scene to load it.").arg(QFileInfo(output).fileName()),
+                                      "#4ade80", 7000);
+                if (m_asset_browser)
+                    m_asset_browser->refresh_now();
+            }
+        });
+        job->setFuture(QtConcurrent::run([geometry = std::move(geometry), output]() -> QString {
+            std::string error;
+            auto bytes = Caver::BakeNavigation3D(geometry, {24, 72, 8, 45}, 10, 3, error);
+            if (bytes.empty() && error == "Navigation voxel budget exceeded.")
+                bytes = Caver::BakeNavigation3D(geometry, {24, 72, 8, 45}, 20, 3, error);
+            if (bytes.empty())
+                return QString::fromStdString(error);
+            QSaveFile file(output);
+            if (!file.open(QIODevice::WriteOnly) ||
+                file.write(reinterpret_cast<const char*>(bytes.data()), qint64(bytes.size())) != qint64(bytes.size()) ||
+                !file.commit())
+                return file.errorString();
+            return {};
+        }));
+    });
+#endif
     tools_menu->addSeparator();
     tools_menu->addAction("&Desktop Integration & File Associations...", this, &RubyMainWindow::onOpenDesktopIntegration);
 
@@ -1521,6 +1624,12 @@ void RubyMainWindow::setup_dock_panels() {
             this, &RubyMainWindow::onNewFile);
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::importAssetsRequested,
             this, &RubyMainWindow::onImportResources);
+    connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::blenderRequested,
+            this, &RubyMainWindow::openModelInBlender);
+#if AEVORA_HAS_RECAVER
+    connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::optimizeModelRequested,
+            this, &RubyMainWindow::optimizeModelForRuntime);
+#endif
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::convertModelRequested,
             this, &RubyMainWindow::onConvertModel);
     connect(m_asset_browser, &ruby::panels::AssetBrowserPanel::deleteFileRequested,
@@ -1561,13 +1670,23 @@ void RubyMainWindow::setup_dock_panels() {
     m_inspector = new ruby::panels::InspectorPanel(m_inspector_dock);
 #if AEVORA_HAS_RECAVER
     m_outliner_stack = new QStackedWidget(m_scene_dock);
-    m_outliner_stack->addWidget(m_scene_hierarchy);
+    auto* outlinerHint = new QLabel(tr("Open a scene to browse its objects."), m_outliner_stack);
+    outlinerHint->setAlignment(Qt::AlignCenter);
+    outlinerHint->setWordWrap(true);
+    m_outliner_stack->addWidget(outlinerHint);
+    m_scene_hierarchy->hide();
     m_scene_dock->setWidget(m_outliner_stack);
 
     m_inspector_stack = new QStackedWidget(m_inspector_dock);
-    m_inspector_stack->addWidget(m_inspector);
+    auto* inspectorHint = new QLabel(tr("Open a scene or sketch a model to inspect its properties."),
+                                    m_inspector_stack);
+    inspectorHint->setAlignment(Qt::AlignCenter);
+    inspectorHint->setWordWrap(true);
+    m_inspector_stack->addWidget(inspectorHint);
+    m_inspector->hide();
     m_model_sketch = new ModelSketchPanel(m_recaver_model_viewport, m_inspector_stack);
     m_inspector_stack->addWidget(m_model_sketch);
+    connect(m_model_sketch, &ModelSketchPanel::blenderRequested, this, &RubyMainWindow::openModelInBlender);
     connect(m_model_sketch, &ModelSketchPanel::changed, this, &RubyMainWindow::refresh_tab_labels);
     connect(m_model_sketch, &ModelSketchPanel::assetSaved, this, [this](const QString& path) {
         if (QFileInfo(path).suffix().compare(QStringLiteral("glb"), Qt::CaseInsensitive) != 0) return;
@@ -1778,7 +1897,7 @@ void RubyMainWindow::setup_dock_panels() {
     // Bottom: Animation Bar (visible only in POD / Model viewer)
     m_animation_dock = new QDockWidget("Animation", this);
     m_animation_dock->setObjectName("AnimationDock");
-    m_animation_dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
+    m_animation_dock->setAllowedAreas(Qt::BottomDockWidgetArea);
     m_animation_controls = new ruby::panels::AnimationControlBar(m_animation_dock);
     m_animation_dock->setWidget(m_animation_controls);
     addDockWidget(Qt::BottomDockWidgetArea, m_animation_dock);
@@ -2422,7 +2541,7 @@ void RubyMainWindow::setup_dock_panels() {
     // Bottom: Terminal / Console (VS Code style).
     m_console_dock = new QDockWidget(tr("Terminal"), this);
     m_console_dock->setObjectName("ConsoleDock");
-    m_console_dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
+    m_console_dock->setAllowedAreas(Qt::BottomDockWidgetArea);
     m_console = new ruby::panels::ConsolePanel(m_console_dock);
     m_console_dock->setWidget(m_console);
     addDockWidget(Qt::BottomDockWidgetArea, m_console_dock);
@@ -2464,7 +2583,7 @@ void RubyMainWindow::setup_dock_panels() {
     // Bottom: Local History (Git timeline & FileRift semantic diff)
     m_history_dock = new QDockWidget("Local History", this);
     m_history_dock->setObjectName("LocalHistoryDock");
-    m_history_dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::RightDockWidgetArea);
+    m_history_dock->setAllowedAreas(Qt::BottomDockWidgetArea);
     m_history = new ruby::panels::LocalHistoryPanel(m_history_dock);
     m_history_dock->setWidget(m_history);
     addDockWidget(Qt::BottomDockWidgetArea, m_history_dock);
@@ -2532,9 +2651,6 @@ void RubyMainWindow::setup_dock_panels() {
     else
         m_asset_browser->set_root_path(assets.isEmpty() ? projects.projects_base_dir() : assets);
 
-    // Guarantee every panel is closable, movable and floatable (torn off into
-    // its own draggable window). If a future change ever removes a feature
-    // flag, this keeps the rescue UX in View > Panels working.
     const QList<QDockWidget*> all_docks = { m_asset_dock, m_inspector_dock,
                                             m_lighting_dock, m_animation_dock,
                                             m_scene_dock, m_template_palette_dock,
@@ -2544,10 +2660,28 @@ void RubyMainWindow::setup_dock_panels() {
                                             m_world_mesh_dock, m_runtime_dock };
     for (QDockWidget* d : all_docks) {
         if (!d) continue;
-        d->setFeatures(QDockWidget::DockWidgetMovable |
-                       QDockWidget::DockWidgetFloatable |
-                       QDockWidget::DockWidgetClosable);
-        d->setMinimumSize(220, 140);   // keep floated panels usable
+        const bool bottom = d == m_console_dock || d == m_history_dock || d == m_animation_dock;
+        d->setFeatures(bottom ? QDockWidget::DockWidgetFeatures(QDockWidget::DockWidgetClosable)
+                              : QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
+                                    QDockWidget::DockWidgetClosable);
+        if (bottom) {
+            d->widget()->setMinimumHeight(145);
+            d->widget()->setAutoFillBackground(true);
+            connect(d, &QDockWidget::visibilityChanged, this, [this, d](bool visible) {
+                if (!visible) return;
+                QTimer::singleShot(0, d, [this, d] {
+                    if (!d->isVisible()) return;
+                    if (d->isFloating() || dockWidgetArea(d) != Qt::BottomDockWidgetArea) {
+                        d->setFloating(false);
+                        addDockWidget(Qt::BottomDockWidgetArea, d);
+                        if (d != m_console_dock) tabifyDockWidget(m_console_dock, d);
+                    }
+                    if (d->height() < 165) resizeDocks({d}, {215}, Qt::Vertical);
+                });
+            });
+        } else {
+            d->setMinimumSize(220, 140);
+        }
     }
     m_scene_dock->setMinimumWidth(185);
 
@@ -2638,7 +2772,7 @@ void RubyMainWindow::build_panels_menu(QMenu* view_menu) {
 
     // One toggle per dock: unchecking hides the panel, checking brings it back
     // and re-attaches it exactly where it was docked before.
-    const QList<QDockWidget*> docks = findChildren<QDockWidget*>();
+    const QList<QDockWidget*> docks = findChildren<QDockWidget*>(QString{}, Qt::FindDirectChildrenOnly);
     for (QDockWidget* dock : docks) {
         if (!dock) continue;
         QAction* act = dock->toggleViewAction();
@@ -3557,6 +3691,7 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             return;
         }
         auto* viewport = new RecaverViewport(m_3d_stack);
+        viewport->setMeshLodPreview(QSettings().value("ruby/studio/meshLodPreview", false).toBool());
         auto* browseTemplates = new QAction(tr("Browse Templates"), viewport);
         connect(browseTemplates, &QAction::triggered, this, [this] {
             m_template_palette_dock->show();
@@ -5053,6 +5188,97 @@ void RubyMainWindow::onNewFile(const QString& target_dir) {
     }
 }
 
+#if AEVORA_HAS_RECAVER
+void RubyMainWindow::optimizeModelForRuntime(const QString& path) {
+    const QFileInfo model(path);
+    if (m_runtime_cook_active || !model.isFile() || model.suffix().compare("glb", Qt::CaseInsensitive) != 0)
+        return;
+    const QString source = model.absoluteFilePath();
+    if (m_model_sketch && m_model_sketch->dirty(source)) {
+        set_status_indication(tr("Save the source GLB before optimizing it."), "#F59E0B", 5000);
+        return;
+    }
+    const QString output = model.absoluteDir().filePath(model.completeBaseName() + ".glbo");
+    const QFileInfo existing(output);
+    if (existing.isSymLink() || (existing.exists() && !existing.isFile())) {
+        set_status_indication(tr("The GLBO output path is already in use."), "#EF4444", 6000);
+        return;
+    }
+    if (existing.exists() && QMessageBox::question(this, tr("Replace Runtime Asset"),
+            tr("Replace %1 with a fresh runtime build from %2?").arg(existing.fileName(), model.fileName()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        return;
+
+    struct CookResult {
+        bool success;
+        QString report;
+    };
+    m_runtime_cook_active = true;
+    if (m_model_optimize_btn)
+        m_model_optimize_btn->setEnabled(false);
+    set_status_indication(tr("Optimizing %1 for ReCaver…").arg(model.fileName()), QString(), 0);
+
+    auto* completion = new QFutureWatcher<CookResult>(this);
+    connect(completion, &QFutureWatcher<CookResult>::finished, this, [this, completion, output] {
+        const CookResult result = completion->result();
+        completion->deleteLater();
+        m_runtime_cook_active = false;
+        if (m_model_optimize_btn)
+            m_model_optimize_btn->setEnabled(true);
+        const auto message = result.success
+            ? tr("Built %1").arg(QFileInfo(output).fileName())
+            : tr("Runtime optimization failed");
+        const auto details = result.report.isEmpty() ? message : tr("%1. %2").arg(message, result.report);
+        set_status_indication(details, result.success ? "#4ade80" : "#EF4444", 8000);
+        if (m_console)
+            m_console->append_line(tr("%1 (%2)").arg(details, output));
+        if (result.success && m_asset_browser)
+            m_asset_browser->refresh_now();
+    });
+    completion->setFuture(QtConcurrent::run([source, output] {
+        std::string report;
+#ifdef CAVER_BASIS_ENCODER
+        const bool success = Caver::GLBLoader::CookRuntimeAssetV2(
+            source.toStdString(), output.toStdString(), Caver::BasisTexture::EncodeForRuntime, &report);
+#else
+        const bool success = Caver::GLBLoader::CookRuntimeAsset(
+            source.toStdString(), output.toStdString(), &report);
+#endif
+        return CookResult{success, QString::fromStdString(report)};
+    }));
+}
+#endif
+
+void RubyMainWindow::openModelInBlender(const QString& path) {
+#if AEVORA_HAS_RECAVER
+    if (m_model_sketch->dirty(path) && !m_model_sketch->saveDocument(path))
+        return;
+#endif
+    QString resources = ProjectManager::resource_directory(
+        ProjectManager::workspace_for_file(path, workspace_root()));
+    if (resources.isEmpty())
+        resources = ProjectManager::instance().vanilla_resources_dir();
+    ruby::openBlenderBridge(this, path, resources, [this](const QString& target) {
+#if AEVORA_HAS_RECAVER
+        const int document = find_document(target);
+        return !m_model_sketch->dirty(document >= 0 ? m_docs[document].path : target);
+#else
+        (void)target;
+        return true;
+#endif
+    }, [this](const QString& saved) {
+        const int document = find_document(saved);
+#if AEVORA_HAS_RECAVER
+        for (auto& tab : m_native_scenes) tab.refreshAssets = true;
+        if (document >= 0) m_model_sketch->finish(m_docs[document].path);
+#endif
+        if (document >= 0 && m_active_doc == document)
+            activate_document(document);
+    }, [this](const QString& message, bool error) {
+        set_status_indication(message, error ? QStringLiteral("#ec776f") : QStringLiteral("#65c18c"), 8000);
+    });
+}
+
 void RubyMainWindow::onFileSelectedInBrowser(const QString& file_path) {
     open_document(file_path);
 }
@@ -5165,7 +5391,27 @@ void RubyMainWindow::dropEvent(QDropEvent* event) {
 
 void RubyMainWindow::open_document(const QString& raw_path) {
     if (raw_path.isEmpty()) return;
-    const QString path = QDir::cleanPath(raw_path);
+    QString path = QDir::cleanPath(raw_path);
+    const QFileInfo asset(path);
+    if (asset.suffix().compare("glbo", Qt::CaseInsensitive) == 0) {
+        const QString sourceName = asset.completeBaseName() + ".glb";
+        const QDir directory = asset.absoluteDir();
+        QString source = directory.filePath(sourceName);
+        if (!QFileInfo(source).isFile()) {
+            source.clear();
+            for (const auto& sibling : directory.entryInfoList(QDir::Files)) {
+                if (sibling.fileName().compare(sourceName, Qt::CaseInsensitive) == 0) {
+                    source = sibling.absoluteFilePath();
+                    break;
+                }
+            }
+        }
+        if (source.isEmpty()) {
+            set_status_indication(tr("Open the source GLB to edit this runtime model."), "#F59E0B", 5000);
+            return;
+        }
+        path = QDir::cleanPath(source);
+    }
     const int existing = find_document(path);
     if (existing >= 0) {
         if (m_doc_tabs->currentIndex() != existing) {
@@ -5462,6 +5708,10 @@ void RubyMainWindow::sync_views() {
             const QString ext = fi.suffix().toLower();
             if (m_model_name_label) m_model_name_label->setText(fi.fileName());
             if (m_model_format_badge) m_model_format_badge->setText(ext.toUpper());
+            if (m_model_blender_btn) m_model_blender_btn->setVisible(ruby::blenderSupports(path));
+#if AEVORA_HAS_RECAVER
+            if (m_model_optimize_btn) m_model_optimize_btn->setVisible(ext == "glb");
+#endif
             if (m_model_stats_label) m_model_stats_label->clear();
 #if AEVORA_HAS_RECAVER
             if (m_model_stats_label && m_recaver_model_viewport && m_recaver_model_viewport->hasModel()) {
@@ -5708,6 +5958,9 @@ void RubyMainWindow::activate_document(int index) {
     m_mode_tabs->setTabText(Tab3D, is_scene ? sceneLabel : tr("3D Preview"));
 
     // ── 3D Viewport ──
+#if AEVORA_HAS_RECAVER
+    if (doc.kind != "model") m_recaver_model_viewport->cancelPendingModelLoad();
+#endif
     if (caps.viewport) {
         if (doc.kind == "model") {
 #if AEVORA_HAS_RECAVER
@@ -5722,7 +5975,11 @@ void RubyMainWindow::activate_document(int index) {
             m_model_sketch_button->setText(m_model_sketch->editing() ? tr("Exit Sketch") : tr("Sketch"));
             m_model_sketch_button->setToolTip(ModelSketchPanel::supports(doc.path)
                 ? tr("Open the model for editing") : tr("This model format is view only"));
-            if (modelLoaded) {
+            if (modelLoaded && m_recaver_model_viewport->modelLoading()) {
+                m_animation_controls->set_clips({}, -1);
+                m_animation_controls->set_frame_count(0);
+                ruby::core::ProjectContext::instance().set_status("Loading 3D Model: " + doc.path);
+            } else if (modelLoaded) {
                 QStringList clips = m_recaver_model_viewport->animationClips();
                 m_animation_controls->set_clips(clips, m_recaver_model_viewport->activeAnimationClip());
                 m_animation_controls->set_frame_count(m_recaver_model_viewport->frameCount());
@@ -5932,6 +6189,10 @@ void RubyMainWindow::onModelLoaded(const QString& name, int meshCount, int vertC
     m_inspector->inspect_model_info(name, meshCount, vertCount);
 #if AEVORA_HAS_RECAVER
     if (m_model_stats_label && m_recaver_model_viewport && m_recaver_model_viewport->hasModel()) {
+        m_animation_controls->set_clips(m_recaver_model_viewport->animationClips(),
+                                        m_recaver_model_viewport->activeAnimationClip());
+        m_animation_controls->set_frame_count(m_recaver_model_viewport->frameCount());
+        ruby::core::ProjectContext::instance().set_status("Loaded 3D Model: " + m_recaver_model_viewport->currentPath());
         const QVector3D bMin = m_recaver_model_viewport->boundsMin();
         const QVector3D bMax = m_recaver_model_viewport->boundsMax();
         const float w = std::max(0.0f, bMax.x() - bMin.x());

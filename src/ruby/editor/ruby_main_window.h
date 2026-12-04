@@ -136,6 +136,10 @@ public slots:
     void onFileSelectedInBrowser(const QString& file_path);
     void onModelLoaded(const QString& name, int meshCount, int vertCount);
     void onConvertModel(const QString& source_path = QString());
+    void openModelInBlender(const QString& path);
+#if AEVORA_HAS_RECAVER
+    void optimizeModelForRuntime(const QString& path);
+#endif
     void onOpenTools();
     void onOpenDesktopIntegration();
     void onOpenDocumentation();
@@ -457,6 +461,11 @@ private:
     QLabel*  m_model_format_badge = nullptr;
     QLabel*  m_model_stats_label = nullptr;
     QPushButton* m_model_convert_btn = nullptr;
+    QPushButton* m_model_blender_btn = nullptr;
+#if AEVORA_HAS_RECAVER
+    QPushButton* m_model_optimize_btn = nullptr;
+    bool m_runtime_cook_active = false;
+#endif
     ruby::editor::ModelConvertDialog* m_convert_dialog = nullptr;
 
     ruby::editor::RubyTitleBar* m_title_bar = nullptr;

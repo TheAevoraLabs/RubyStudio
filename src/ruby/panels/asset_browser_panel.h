@@ -46,6 +46,8 @@ signals:
     void importAssetsRequested(const QString& target_folder);
     void deleteFileRequested(const QString& file_path);
     void convertModelRequested(const QString& file_path);
+    void blenderRequested(const QString& file_path);
+    void optimizeModelRequested(const QString& file_path);
     void addModelToSceneRequested(const QString& file_path);
     void directoryNavigated(const QString& new_dir);
 

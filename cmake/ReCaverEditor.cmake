@@ -78,6 +78,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
     file(GLOB meshopt_sources CONFIGURE_DEPENDS "${thirdparty}/meshoptimizer/src/*.cpp")
     add_library(recaver_editor OBJECT
         ${meshopt_sources}
+        "${thirdparty}/pugixml/pugixml.cpp"
         "${filerift_descriptors}"
         ${proto_sources}
         ${engine_sources}
@@ -191,6 +192,21 @@ function(ruby_add_recaver_editor studio_target engine_root)
     )
 
     target_link_libraries(${studio_target} PRIVATE recaver_editor jolt_editor)
+    if(EXISTS "${engine_root}/cmake/CaverNavigation.cmake")
+        include("${engine_root}/cmake/CaverNavigation.cmake")
+        caver_navigation_targets("${engine_root}" recaver_editor jolt_editor TRUE)
+        target_link_libraries(${studio_target} PRIVATE caver_recast caver_detour)
+    endif()
+
+    if(EXISTS "${engine_root}/cmake/CaverBasis.cmake")
+        set(CAVER_BUILD_BASIS_ENCODER ON)
+        include("${engine_root}/cmake/CaverBasis.cmake")
+        if(TARGET caver_basis_encoder)
+            target_compile_definitions(recaver_editor PRIVATE CAVER_BASIS_TRANSCODER=1)
+            target_compile_definitions(${studio_target} PRIVATE CAVER_BASIS_ENCODER=1)
+            target_link_libraries(${studio_target} PRIVATE caver_basis_encoder)
+        endif()
+    endif()
     target_link_options(${studio_target} PRIVATE
         -stdlib=libstdc++
         -rdynamic

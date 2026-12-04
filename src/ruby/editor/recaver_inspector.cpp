@@ -15,6 +15,8 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QTimer>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QVector3D>
@@ -35,7 +37,7 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
       m_filter(new QLineEdit(this)), m_add(new QToolButton(this)),
       m_objectCount(new QLabel(this)), m_objectName(new QLabel(this)), m_objectSummary(new QLabel(this)),
       m_templateName(new QLabel(this)), m_templateSource(new QToolButton(this)), m_name(new QLineEdit(this)),
-      m_hidden(new QCheckBox(tr("Hidden from viewport"), this)), m_identityError(new QLabel(this)),
+      m_hidden(new QCheckBox(tr("Hidden in game"), this)), m_identityError(new QLabel(this)),
       m_meshes(new QLabel(this)), m_textures(new QLabel(this)), m_backgrounds(new QLabel(this)),
       m_componentSection(new QGroupBox(tr("Components"), this)),
       m_transformPanel(new QWidget(this)), m_form(new QFormLayout),
@@ -131,6 +133,7 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     m_templateSource->setAccessibleName(tr("Open template source"));
     templateRow->addWidget(m_templateSource);
     identityForm->addRow(tr("Template"), templateRow);
+    m_hidden->setToolTip(tr("Hidden objects remain translucent and selectable while editing."));
     identityForm->addRow(QString(), m_hidden);
     m_identityError->setProperty("role", "error");
     m_identityError->setTextFormat(Qt::PlainText);
@@ -378,8 +381,11 @@ void RecaverInspector::refreshComponents() {
     const int row = m_viewport->selectedObjectIndex();
     const auto object = m_viewport->inspectObject(row);
     m_components->inspect(object);
+    const bool newSelection = row != m_inspectedObject;
+    m_inspectedObject = row;
     if (!object) return;
-    m_objectSummary->setText(tr("Scene Object #%1 · %2").arg(row + 1).arg(
+    const auto summary = object->roleLabel.isEmpty() ? tr("Scene Object") : object->roleLabel;
+    m_objectSummary->setText(tr("%1 #%2 · %3").arg(summary).arg(row + 1).arg(
         object->templateName.isEmpty() ? tr("No template") : object->templateName));
     m_name->setText(object->name);
     const bool editable = m_authoring() && !object->locked && !m_viewport->isSimulating();
@@ -398,7 +404,15 @@ void RecaverInspector::refreshComponents() {
     m_meshes->setText(list(object->meshes));
     m_textures->setText(list(object->textures));
     m_backgrounds->setText(list(object->backgrounds));
-    m_componentSection->setTitle(tr("Components (%1)").arg(object->components.size()));
+    m_componentSection->setTitle(object->roleComponent < 0 ? tr("Components (%1)").arg(object->components.size())
+        : tr("%1 Properties · %2 components").arg(object->roleLabel).arg(object->components.size()));
+    if (newSelection) {
+        const bool showRole = object->roleComponent >= 0;
+        QTimer::singleShot(0, this, [this, row, showRole] {
+            if (m_inspectedObject == row)
+                m_details->verticalScrollBar()->setValue(showRole ? m_componentSection->y() : 0);
+        });
+    }
     for (auto* field : m_fields) field->setEnabled(editable);
     for (auto* field : m_modelRotation) field->setEnabled(editable);
 }

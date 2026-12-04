@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <fstream>
 
 #include "stb/stb_image_write.h"
@@ -109,19 +110,24 @@ void mat_decompose(const float m[16], float t[3], float q[4], float s[3]) {
     float r[9] = {m[0]/s[0], m[1]/s[0], m[2]/s[0],
                   m[4]/s[1], m[5]/s[1], m[6]/s[1],
                   m[8]/s[2], m[9]/s[2], m[10]/s[2]};
-    float trace = r[0] + r[5] + r[10];
+    const float trace = r[0] + r[4] + r[8];
     if (trace > 0.0f) {
-        float S = std::sqrt(trace + 1.0f) * 2.0f;
-        q[0] = (r[7] - r[6]) / S; q[1] = (r[2] - r[8]) / S; q[2] = (r[3] - r[1]) / S; q[3] = 0.25f * S;
-    } else if (r[0] > r[5] && r[0] > r[10]) {
-        float S = std::sqrt(1.0f + r[0] - r[5] - r[10]) * 2.0f;
-        q[0] = 0.25f * S; q[1] = (r[3] + r[1]) / S; q[2] = (r[2] + r[8]) / S; q[3] = (r[7] - r[6]) / S;
-    } else if (r[5] > r[10]) {
-        float S = std::sqrt(1.0f + r[5] - r[0] - r[10]) * 2.0f;
-        q[0] = (r[3] + r[1]) / S; q[1] = 0.25f * S; q[2] = (r[7] + r[6]) / S; q[3] = (r[2] - r[8]) / S;
+        const float scale = std::sqrt(trace + 1.0f) * 2.0f;
+        q[0] = (r[5] - r[7]) / scale;
+        q[1] = (r[6] - r[2]) / scale;
+        q[2] = (r[1] - r[3]) / scale;
+        q[3] = 0.25f * scale;
     } else {
-        float S = std::sqrt(1.0f + r[10] - r[0] - r[5]) * 2.0f;
-        q[0] = (r[2] + r[8]) / S; q[1] = (r[7] + r[6]) / S; q[2] = 0.25f * S; q[3] = (r[3] - r[1]) / S;
+        int axis = 0;
+        if (r[4] > r[0]) axis = 1;
+        if (r[8] > r[axis * 4]) axis = 2;
+        const int next = (axis + 1) % 3;
+        const int last = (axis + 2) % 3;
+        const float scale = std::sqrt(1.0f + r[axis * 4] - r[next * 4] - r[last * 4]) * 2.0f;
+        q[axis] = 0.25f * scale;
+        q[next] = (r[axis * 3 + next] + r[next * 3 + axis]) / scale;
+        q[last] = (r[axis * 3 + last] + r[last * 3 + axis]) / scale;
+        q[3] = (r[next * 3 + last] - r[last * 3 + next]) / scale;
     }
     float n = std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
     if (n > 1e-8f) { q[0] /= n; q[1] /= n; q[2] /= n; q[3] /= n; }
@@ -264,12 +270,15 @@ struct Accessor {
     int count = 0;
     bool normalized = false;
     bool indices = false;
+    bool vertex_attribute = true;
+    int bounds_components = 0;
     std::vector<uint8_t> payload;
 };
 
 struct Primitive {
     int material = -1;
-    int pos = -1, nrm = -1, uv = -1, joints = -1, weights = -1, idx = -1;
+    int pos = -1, nrm = -1, uv = -1, joints = -1, weights = -1, idx = -1, vertex_id = -1, color = -1;
+    std::array<int, 3> bind_probes{{-1, -1, -1}};
 };
 
 struct AnimData {
@@ -284,7 +293,9 @@ bool gltf_export_glb(const PODModel& model,
                      const std::vector<GLTFTextureImage>& images,
                      const std::string& output_path,
                      std::string* err,
-                     bool flip_v) {
+                     bool flip_v,
+                     bool ruby_blender_ids,
+                     const std::vector<int>* pod_node_ids) {
     std::vector<Accessor> accs;
     auto add_accessor = [&](Accessor a) -> int {
         int idx = static_cast<int>(accs.size());
@@ -356,16 +367,49 @@ bool gltf_export_glb(const PODModel& model,
     std::vector<SkinInfo> skins;
     std::vector<int> skin_of_node(model.nodes.size(), -1);
     std::vector<int> mesh_index_of_node(model.nodes.size(), -1);
+    std::vector<std::vector<uint16_t>> joint_remaps(model.meshes.size());
 
     for (size_t ni = 0; ni < model.nodes.size(); ++ni) {
         const auto& node = model.nodes[ni];
-        if (node.object_index < 0 || node.object_index >= (int)model.meshes.size()) continue;
+        if ((ruby_blender_ids && ni >= static_cast<size_t>(model.num_mesh_nodes)) ||
+            node.object_index < 0 || node.object_index >= (int)model.meshes.size()) continue;
         const auto& mesh = model.meshes[node.object_index];
         if (mesh.bones_per_vertex <= 0 || mesh.bone_indices.empty()) continue;
 
         SkinInfo skin;
         skin.mesh_node = static_cast<int>(ni);
-        if (mesh.has_bone_batches && !mesh.bone_batches.indices.empty()) {
+        if (ruby_blender_ids) {
+            // The native reader expands batch-local slots. Resolve used
+            // slots to unique node IDs since glTF requires unique skin joints.
+            auto& remap = joint_remaps[node.object_index];
+            std::map<int, uint16_t> jointByNode;
+            for (size_t index = 0; index < mesh.bone_indices.size(); ++index) {
+                if (index < mesh.bone_weights.size() && mesh.bone_weights[index] <= 0.0f)
+                    continue;
+                const float source = mesh.bone_indices[index];
+                if (!std::isfinite(source) || source < 0 || source >= 65536 || std::floor(source) != source) {
+                    if (err) *err = "POD joint slot is invalid.";
+                    return false;
+                }
+                const auto slot = static_cast<size_t>(source);
+                const int bone = mesh.has_bone_batches
+                    ? (slot < mesh.bone_batches.indices.size() ? static_cast<int>(mesh.bone_batches.indices[slot]) : -1)
+                    : static_cast<int>(slot);
+                if (bone < 0 || bone >= static_cast<int>(model.nodes.size()) ||
+                    skin.joints.size() >= 65536) {
+                    if (err) *err = "POD skin references a missing joint.";
+                    return false;
+                }
+                const auto saved = jointByNode.emplace(bone, static_cast<uint16_t>(skin.joints.size()));
+                if (saved.second) skin.joints.push_back(bone);
+                if (remap.size() <= slot) remap.resize(slot + 1);
+                remap[slot] = saved.first->second;
+            }
+            if (skin.joints.empty()) {
+                if (err) *err = "POD skin has no weighted joints.";
+                return false;
+            }
+        } else if (mesh.has_bone_batches && !mesh.bone_batches.indices.empty()) {
             // JOINTS_0 holds batch-local indices; skin.joints must cover every
             // value actually used (indices array may be zero-padded to max_bones).
             int max_local = 0;
@@ -406,6 +450,7 @@ bool gltf_export_glb(const PODModel& model,
         }
         Accessor a;
         a.component_type = 5126; a.type = "MAT4"; a.count = static_cast<int>(skin.joints.size());
+        a.vertex_attribute = false;
         a.payload.assign(reinterpret_cast<const uint8_t*>(ibm.data()),
                          reinterpret_cast<const uint8_t*>(ibm.data()) + sizeof(float) * ibm.size());
         skin.ibm_acc = add_accessor(std::move(a));
@@ -415,11 +460,13 @@ bool gltf_export_glb(const PODModel& model,
 
     // ── Meshes & primitives ────────────────────────────────────────────
     std::vector<std::vector<Primitive>> gltf_meshes;
+    std::vector<int> pod_mesh_of_gltf;
     // glTF mesh index per POD object_index (shared meshes are deduped).
     std::vector<int> mesh_index_of_object(model.meshes.size(), -1);
     for (size_t ni = 0; ni < model.nodes.size(); ++ni) {
         const auto& node = model.nodes[ni];
-        if (node.object_index < 0 || node.object_index >= (int)model.meshes.size()) continue;
+        if ((ruby_blender_ids && ni >= static_cast<size_t>(model.num_mesh_nodes)) ||
+            node.object_index < 0 || node.object_index >= (int)model.meshes.size()) continue;
         const auto& mesh = model.meshes[node.object_index];
         if (mesh_index_of_object[node.object_index] >= 0) {
             // node already seen; reference the existing glTF mesh.
@@ -431,13 +478,34 @@ bool gltf_export_glb(const PODModel& model,
         p.material = node.material_index;
         if (!mesh.positions.empty()) {
             Accessor a; a.component_type = 5126; a.type = "VEC3"; a.count = mesh.num_vertices;
+            a.bounds_components = 3;
             a.payload.assign((const uint8_t*)mesh.positions.data(), (const uint8_t*)mesh.positions.data() + mesh.positions.size() * 4);
             p.pos = add_accessor(std::move(a));
+        }
+        if (ruby_blender_ids && mesh.num_vertices > 0 && mesh.num_vertices <= (1 << 24)) {
+            std::vector<float> ids(mesh.num_vertices);
+            for (size_t i = 0; i < ids.size(); ++i) ids[i] = static_cast<float>(i);
+            Accessor a;
+            a.component_type = 5126;
+            a.type = "SCALAR";
+            a.count = mesh.num_vertices;
+            const auto* bytes = reinterpret_cast<const uint8_t*>(ids.data());
+            a.payload.assign(bytes, bytes + ids.size() * sizeof(float));
+            p.vertex_id = add_accessor(std::move(a));
         }
         if (!mesh.normals.empty()) {
             Accessor a; a.component_type = 5126; a.type = "VEC3"; a.count = mesh.num_vertices;
             a.payload.assign((const uint8_t*)mesh.normals.data(), (const uint8_t*)mesh.normals.data() + mesh.normals.size() * 4);
             p.nrm = add_accessor(std::move(a));
+        }
+        if (mesh.export_colors.size() == static_cast<size_t>(mesh.num_vertices) * 4 && mesh.num_vertices > 0) {
+            Accessor a;
+            a.component_type = 5121;
+            a.type = "VEC4";
+            a.count = mesh.num_vertices;
+            a.normalized = true;
+            a.payload = mesh.export_colors;
+            p.color = add_accessor(std::move(a));
         }
         if (!mesh.uvs.empty()) {
             Accessor a; a.component_type = 5126; a.type = "VEC2"; a.count = mesh.num_vertices;
@@ -466,10 +534,17 @@ bool gltf_export_glb(const PODModel& model,
                     size_t idx = (size_t)v * mesh.bones_per_vertex + k;
                     joints4[v * 4 + k] = (uint16_t)(int)mesh.bone_indices[idx];
                     float w = mesh.bone_weights.size() > idx ? mesh.bone_weights[idx] : 0.0f;
+                    if (ruby_blender_ids) {
+                        const auto& remap = joint_remaps[node.object_index];
+                        const auto slot = joints4[v * 4 + k];
+                        joints4[v * 4 + k] = w > 0 && slot < remap.size() ? remap[slot] : 0;
+                    }
                     weights4[v * 4 + k] = w; wsum += w;
                 }
                 if (wsum > 0.0f)
                     for (int k = 0; k < 4; ++k) weights4[v * 4 + k] /= wsum;
+                else if (ruby_blender_ids)
+                    weights4[v * 4] = 1.0f;
             }
             Accessor j; j.component_type = 5123; j.type = "VEC4"; j.count = n;
             j.payload.assign((const uint8_t*)joints4.data(), (const uint8_t*)joints4.data() + joints4.size() * 2);
@@ -477,10 +552,29 @@ bool gltf_export_glb(const PODModel& model,
             Accessor w; w.component_type = 5126; w.type = "VEC4"; w.count = n;
             w.payload.assign((const uint8_t*)weights4.data(), (const uint8_t*)weights4.data() + weights4.size() * 4);
             p.weights = add_accessor(std::move(w));
+
+            if (ruby_blender_ids && !pod_node_ids) {
+                // Blender can bake a different bind transform for each
+                // weighted vertex. Temporary morph probes let the add-on
+                // recover its linear transform without Blender private APIs.
+                for (int axis = 0; axis < 3; ++axis) {
+                    std::vector<float> delta(static_cast<size_t>(n) * 3);
+                    for (int vertex = 0; vertex < n; ++vertex) delta[vertex * 3 + axis] = 16.0f;
+                    Accessor probe;
+                    probe.component_type = 5126;
+                    probe.type = "VEC3";
+                    probe.count = n;
+                    probe.bounds_components = 3;
+                    const auto* bytes = reinterpret_cast<const uint8_t*>(delta.data());
+                    probe.payload.assign(bytes, bytes + delta.size() * sizeof(float));
+                    p.bind_probes[axis] = add_accessor(std::move(probe));
+                }
+            }
         }
 
         int mesh_index = static_cast<int>(gltf_meshes.size());
         gltf_meshes.push_back({});
+        if (ruby_blender_ids) pod_mesh_of_gltf.push_back(node.object_index);
         gltf_meshes.back().push_back(p);
         mesh_index_of_node[ni] = mesh_index;
         mesh_index_of_object[node.object_index] = mesh_index;
@@ -628,6 +722,8 @@ bool gltf_export_glb(const PODModel& model,
             if (!(hp || hr || hs)) continue;
 
             Accessor ta; ta.component_type = 5126; ta.type = "SCALAR"; ta.count = anim_frames;
+            ta.vertex_attribute = false;
+            ta.bounds_components = 1;
             {
                 std::vector<float> times(anim_frames);
                 for (int f = 0; f < anim_frames; ++f) times[f] = (float)f / fps;
@@ -646,6 +742,7 @@ bool gltf_export_glb(const PODModel& model,
                 // accessor/payload disagreement structurally impossible.
                 Accessor a; a.component_type = 5126; a.type = type;
                 a.count = comps > 0 ? static_cast<int>(vals.size()) / comps : 0;
+                a.vertex_attribute = false;
                 a.payload.assign((const uint8_t*)vals.data(), (const uint8_t*)vals.data() + vals.size() * 4);
                 int out_acc = add_accessor(std::move(a));
                 Sampler s; s.input = time_acc; s.output = out_acc; s.interp = "LINEAR";
@@ -727,6 +824,15 @@ bool gltf_export_glb(const PODModel& model,
         j.begin_obj();
         if (!model.nodes[i].name.empty()) { j.key("name"); j.str(model.nodes[i].name); }
         if (mesh_index_of_node[i] >= 0) { j.key("mesh"); j.num(mesh_index_of_node[i]); }
+        if (ruby_blender_ids) {
+            const int id = pod_node_ids && i < pod_node_ids->size()
+                ? (*pod_node_ids)[i] : static_cast<int>(i);
+            if (id >= 0) {
+                j.key("extras"); j.begin_obj();
+                j.key("ruby_pod_node"); j.num(id);
+                j.end_obj();
+            }
+        }
         if (skin_of_node[i] >= 0) { j.key("skin"); j.num(skin_of_node[i]); }
         if (!children[i].empty()) {
             j.key("children");
@@ -752,8 +858,19 @@ bool gltf_export_glb(const PODModel& model,
     if (!gltf_meshes.empty()) {
         j.key("meshes");
         j.begin_arr();
-        for (const auto& prims : gltf_meshes) {
+        for (size_t mesh_index = 0; mesh_index < gltf_meshes.size(); ++mesh_index) {
+            const auto& prims = gltf_meshes[mesh_index];
             j.begin_obj();
+            if (ruby_blender_ids) {
+                j.key("extras"); j.begin_obj();
+                j.key("ruby_pod_mesh"); j.num(pod_mesh_of_gltf[mesh_index]);
+                if (!prims.empty() && prims.front().bind_probes.front() >= 0) {
+                    j.key("targetNames"); j.begin_arr();
+                    for (const auto* name : {"RubyBindX", "RubyBindY", "RubyBindZ"}) j.str(name);
+                    j.end_arr();
+                }
+                j.end_obj();
+            }
             j.key("primitives");
             j.begin_arr();
             for (const auto& p : prims) {
@@ -763,11 +880,22 @@ bool gltf_export_glb(const PODModel& model,
                 j.key("attributes");
                 j.begin_obj();
                 if (p.pos >= 0) { j.key("POSITION"); j.num(p.pos); }
+                if (p.vertex_id >= 0) { j.key("_RUBY_VERTEX_ID"); j.num(p.vertex_id); }
                 if (p.nrm >= 0) { j.key("NORMAL"); j.num(p.nrm); }
+                if (p.color >= 0) { j.key("COLOR_0"); j.num(p.color); }
                 if (p.uv >= 0)  { j.key("TEXCOORD_0"); j.num(p.uv); }
                 if (p.joints >= 0) { j.key("JOINTS_0"); j.num(p.joints); }
                 if (p.weights >= 0) { j.key("WEIGHTS_0"); j.num(p.weights); }
                 j.end_obj();
+                if (p.bind_probes.front() >= 0) {
+                    j.key("targets"); j.begin_arr();
+                    for (const int probe : p.bind_probes) {
+                        j.begin_obj();
+                        j.key("POSITION"); j.num(probe);
+                        j.end_obj();
+                    }
+                    j.end_arr();
+                }
                 j.end_obj();
             }
             j.end_arr();
@@ -787,6 +915,36 @@ bool gltf_export_glb(const PODModel& model,
         if (accs[i].normalized) { j.key("normalized"); j.boolean(true); }
         j.key("count"); j.num(accs[i].count);
         j.key("type"); j.str(accs[i].type);
+        const int components = accs[i].bounds_components;
+        if (components > 0 && accs[i].count > 0) {
+            float low[3], high[3];
+            const auto& payload = accs[i].payload;
+            const size_t stride = sizeof(float) * components;
+            if (payload.size() / stride != static_cast<size_t>(accs[i].count)) {
+                if (err) *err = "POD export accessor size does not match the payload.";
+                return false;
+            }
+            std::memcpy(low, payload.data(), stride);
+            std::copy_n(low, components, high);
+            for (int vertex = 0; vertex < accs[i].count; ++vertex) {
+                float value[3];
+                std::memcpy(value, payload.data() + stride * vertex, stride);
+                for (int axis = 0; axis < components; ++axis) {
+                    if (!std::isfinite(value[axis])) {
+                        if (err) *err = "POD export contains a non-finite position or timestamp.";
+                        return false;
+                    }
+                    low[axis] = std::min(low[axis], value[axis]);
+                    high[axis] = std::max(high[axis], value[axis]);
+                }
+            }
+            j.key("min"); j.begin_arr();
+            for (int axis = 0; axis < components; ++axis) j.num(low[axis]);
+            j.end_arr();
+            j.key("max"); j.begin_arr();
+            for (int axis = 0; axis < components; ++axis) j.num(high[axis]);
+            j.end_arr();
+        }
         j.end_obj();
     }
     j.end_arr();
@@ -800,7 +958,7 @@ bool gltf_export_glb(const PODModel& model,
         j.key("byteOffset"); j.num(acc_view_offset[i]);
         j.key("byteLength"); j.num(static_cast<int>(accs[i].payload.size()));
         if (accs[i].indices) { j.key("target"); j.num(34963); }
-        else                 { j.key("target"); j.num(34962); }
+        else if (accs[i].vertex_attribute) { j.key("target"); j.num(34962); }
         j.end_obj();
     }
     for (size_t i = 0; i < png_view_offset.size(); ++i) {
@@ -872,8 +1030,9 @@ bool gltf_export_glb(const PODModel& model,
         j.num(mat.diffuse[0]); j.num(mat.diffuse[1]); j.num(mat.diffuse[2]); j.num(mat.opacity);
         j.end_arr();
         j.key("metallicFactor"); j.num(0.0);
-        j.key("roughnessFactor"); j.num(1.0);
+        j.key("roughnessFactor"); j.num(mat.export_roughness);
         j.end_obj();
+        if (mat.export_double_sided) { j.key("doubleSided"); j.boolean(true); }
         if (mat.opacity < 1.0f) { j.key("alphaMode"); j.str("BLEND"); }
         j.end_obj();
     }

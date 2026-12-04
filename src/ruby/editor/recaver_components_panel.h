@@ -59,6 +59,7 @@ private:
     QToolButton* m_add;
     QToolButton* m_actions;
     QToolButton* m_paste;
+    QToolButton* m_override;
     QComboBox* m_classes;
 };
 

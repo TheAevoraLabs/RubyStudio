@@ -1,6 +1,6 @@
 # ReCaver C++ Plugin SDK Reference (Generated)
 
-Total verified C++ plugin symbols: **146**
+Total verified C++ plugin symbols: **147**
 
 ### `OnEntitySpawned` (Caver::Mod::Events)
 ```cpp
@@ -614,11 +614,17 @@ void Tick(float deltaTime, GameViewController* viewController)
 ```
 - **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLoader.h:89`
 
+### `DestroyLuaInputButtons` (Caver::Mod (ModLuaApi))
+```cpp
+void DestroyLuaInputButtons(lua_State* state = 0)
+```
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaApi.h:29`
+
 ### `PushModEnvironment` (Caver::Mod (ModLuaApi))
 ```cpp
 void PushModEnvironment(lua_State* state, const std::string& identifier, const std::string& scriptDirectory, const std::string& dataDirectory)
 ```
-- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaApi.h:31`
+- **Kind**: `cpp_api` | **Provenance**: `ReCaver-SDK/include/caver/mod/ModLuaApi.h:37`
 
 ### `RegisterLuaApis` (Caver::Mod (ModLuaApi))
 ```cpp

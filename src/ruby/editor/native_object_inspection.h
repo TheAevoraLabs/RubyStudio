@@ -22,6 +22,9 @@ struct InspectedComponent {
 };
 
 struct InspectedSceneObject {
+    int sceneIndex = -1;
+    int roleComponent = -1;
+    QString roleLabel;
     QString name;
     QString templateName;
     bool templateResolved = false;

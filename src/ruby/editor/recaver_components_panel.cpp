@@ -144,6 +144,26 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     m_hint->setTextFormat(Qt::PlainText);
     m_hint->setWordWrap(true);
     layout->addWidget(m_hint);
+    m_override = new QToolButton(this);
+    m_override->setToolTip(tr("Create or revert an override on this scene object."));
+    m_override->hide();
+    layout->addWidget(m_override, 0, Qt::AlignLeft);
+    connect(m_override, &QToolButton::clicked, this, [this] {
+        if (const auto component = selection())
+            writeComponent(*component, component->origin == ComponentOrigin::Inherited
+                ? component->source : QByteArray{});
+    });
+    connect(m_tree, &QTreeWidget::currentItemChanged, this, [this] {
+        const auto component = selection();
+        const bool available = component && !component->source.isEmpty() &&
+            component->origin != ComponentOrigin::Local;
+        m_override->setVisible(available);
+        if (!available) return;
+        m_override->setText(component->origin == ComponentOrigin::Inherited
+            ? tr("Create Local Override") : tr("Revert to Template"));
+        m_override->setEnabled(canEdit() && component->uniqueId && !component->templateDependent);
+    });
+
 
     m_tree->setObjectName("SceneComponentTree");
     m_tree->setAccessibleName(tr("Scene object components and properties"));
@@ -174,9 +194,11 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
 }
 
 void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& object) {
-    const auto previous = selection();
+    const bool sameObject = m_object && object && m_object->sceneIndex == object->sceneIndex;
+    const auto previous = sameObject ? selection() : std::nullopt;
+    m_override->hide();
     QSet<int> expanded;
-    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+    for (int i = 0; sameObject && i < m_tree->topLevelItemCount(); ++i) {
         auto* item = m_tree->topLevelItem(i);
         if (!item->isExpanded() || !m_object) continue;
         const auto component = item->data(0, ComponentRole);
@@ -202,6 +224,7 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
     else if (object->templateResolved && !object->templateSourceAvailable)
         report(tr("The template source is unavailable. Generated components are shown for inspection."));
 
+    QTreeWidgetItem* roleItem = nullptr;
     for (int i = 0; i < object->components.size(); ++i) {
         const auto& component = object->components[i];
         QString title = component.className.isEmpty() ? tr("Unnamed component") : component.className;
@@ -217,7 +240,9 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
             item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
         if (component.templateDependent)
             item->setToolTip(0, tr("%1\nEdit the template or unlink this object to change its inherited component group.").arg(title));
-        if (expanded.contains(component.id.value_or(0)) || object->components.size() == 1)
+        if (i == object->roleComponent) roleItem = item;
+        if (expanded.contains(component.id.value_or(0)) || i == object->roleComponent ||
+            object->components.size() == 1)
             item->setExpanded(true);
         if (previous && previous->id == component.id && previous->className == component.className)
             m_tree->setCurrentItem(item);
@@ -238,7 +263,8 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
         row->setToolTip(1, source);
     }
     if (!m_tree->currentItem() && m_tree->topLevelItemCount())
-        m_tree->setCurrentItem(m_tree->topLevelItem(0));
+        m_tree->setCurrentItem(roleItem ? roleItem : m_tree->topLevelItem(0));
+    if (roleItem && !previous) m_tree->scrollToItem(roleItem, QAbstractItemView::PositionAtTop);
     filter();
 }
 

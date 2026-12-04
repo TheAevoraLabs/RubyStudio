@@ -64,6 +64,7 @@ private:
     QFormLayout* m_form;
     QLabel* m_selectionHint;
     QScrollArea* m_details;
+    int m_inspectedObject = -1;
     RecaverComponentsPanel* m_components;
     QPointer<WorldMeshPanel> m_worldMesh;
     std::function<bool()> m_authoring;

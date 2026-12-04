@@ -16,6 +16,7 @@ public:
     bool begin();
     bool finish(const QString& path);
     bool save();
+    bool saveDocument(const QString& path);
     bool editing() const;
     bool dirty(const QString& path) const;
     void undo();
@@ -26,6 +27,7 @@ public:
 signals:
     void changed();
     void assetSaved(const QString& path);
+    void blenderRequested(const QString& path);
 
 private:
     struct State;
@@ -35,5 +37,4 @@ private:
     void filterTree();
     void change(int preferredSelection);
     void stepHistory(int direction);
-    bool saveDocument(const QString& path);
 };
