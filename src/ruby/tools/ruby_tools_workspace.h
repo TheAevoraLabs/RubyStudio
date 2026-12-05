@@ -22,6 +22,7 @@ public:
     void set_terrain_session_provider(std::function<Caver::Editor::EditorSession*()> provider);
 
 signals:
+    void integrationsRequested();
     void groundMeshApplied(const QString& source);
     // A generated ground-mesh object is ready to paste into the open scene.
     void groundMeshAddToScene(const QString& identifier,

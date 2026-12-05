@@ -3,7 +3,7 @@
 // desktop_integration_dialog.h — OS Desktop Entry & File Associations Settings
 // ============================================================================
 
-#include <QDialog>
+#include <QWidget>
 #include <QList>
 #include <QString>
 
@@ -11,16 +11,15 @@ class QLabel;
 class QPushButton;
 class QCheckBox;
 class QTableWidget;
-class QComboBox;
 
 namespace ruby::editor {
 
-class DesktopIntegrationDialog : public QDialog {
+class DesktopIntegrationPanel : public QWidget {
     Q_OBJECT
 
 public:
-    explicit DesktopIntegrationDialog(QWidget* parent = nullptr);
-    ~DesktopIntegrationDialog() override = default;
+    explicit DesktopIntegrationPanel(QWidget* parent = nullptr);
+    ~DesktopIntegrationPanel() override = default;
 
 private slots:
     void onInstallDesktopEntry();
@@ -29,14 +28,11 @@ private slots:
     void onUnregisterSelected();
     void onSelectAll(bool select);
     void refresh_status();
-    void onThemeChanged(int index);
 
 private:
     void setup_ui();
 
-    QComboBox* m_theme_combo = nullptr;
 
-    QLabel* m_status_icon = nullptr;
     QLabel* m_status_label = nullptr;
     QPushButton* m_btn_install_entry = nullptr;
     QPushButton* m_btn_uninstall_entry = nullptr;

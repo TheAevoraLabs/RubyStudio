@@ -1,7 +1,7 @@
 #pragma once
 // ============================================================================
 // ruby_theme.h — Modular Theming Engine for Ruby GG Studio (Qt6 Edition)
-//   Supports Dark Studio (default) and Universal White (Light Studio)
+//   Shared palettes and visual roles for the desktop editor
 // ============================================================================
 
 #include <QString>
@@ -10,13 +10,17 @@
 #include <QSettings>
 #include <QPalette>
 #include <QVariant>
+#include <array>
 #include "studio/studio_theme.h"
 
 namespace ruby::theme {
 
 enum class ThemeId {
     DarkStudio = 0,
-    LightStudio = 1
+    LightStudio = 1,
+    CodeDark = 2,
+    Graphite = 3,
+    FullBlack = 4
 };
 
 struct ThemePalette {
@@ -50,7 +54,7 @@ struct ThemePalette {
 inline constexpr ThemePalette kDarkStudioPalette = {
     ThemeId::DarkStudio,
     "dark_studio",
-    "Dark Studio (Default)",
+    "Ruby Blue",
     "#101218", // bg_darkest
     "#171b24", // bg_dark
     "#202633", // bg_medium
@@ -78,7 +82,7 @@ inline constexpr ThemePalette kDarkStudioPalette = {
 inline constexpr ThemePalette kLightStudioPalette = {
     ThemeId::LightStudio,
     "light_studio",
-    "Universal White (Light Studio)",
+    "Light Studio (Experimental)",
     "#e8ebef", // bg_darkest (neutral canvas / outer frame)
     "#ffffff", // bg_dark (clean white surfaces)
     "#f1f3f6", // bg_medium (menu bar, toolbar, status bar)
@@ -102,6 +106,33 @@ inline constexpr ThemePalette kLightStudioPalette = {
     "#475569"  // title_control_color
 };
 
+inline constexpr ThemePalette kCodeDarkPalette = {
+    ThemeId::CodeDark, "code_dark", "Code Dark",
+    "#18191b", "#202124", "#282a2e", "#31343a", "#284568",
+    "#383b41", "#79b4ff", "#e7e9ed", "#aab1bc", "#838a96", "#ffffff",
+    "#79b4ff", "#9dcbff", "#285d92", "#86cf9c", "#ebc07c", "#f39299",
+    "#8dc5ff", "#191a1d", "#383b41", "#b3bac5"
+};
+inline constexpr ThemePalette kGraphitePalette = {
+    ThemeId::Graphite, "graphite", "Graphite",
+    "#222222", "#2c2c2c", "#353535", "#404040", "#3d5472",
+    "#4b4b4b", "#8bb1e3", "#efefef", "#bdbdbd", "#929292", "#ffffff",
+    "#8bb1e3", "#afcef5", "#345a84", "#9bd3a2", "#e5bc7a", "#ee9696",
+    "#94c2fb", "#292929", "#484848", "#c5c5c5"
+};
+inline constexpr ThemePalette kFullBlackPalette = {
+    ThemeId::FullBlack, "full_black", "Full Black",
+    "#000000", "#080808", "#141414", "#212121", "#163b56",
+    "#626262", "#8dddff", "#ffffff", "#d3d3d3", "#aaaaaa", "#ffffff",
+    "#8dddff", "#c0edff", "#144566", "#a2efad", "#ffdb87", "#ffa0a9",
+    "#a9e0ff", "#000000", "#626262", "#dedede"
+};
+
+inline constexpr std::array kThemeChoices = {
+    ThemeId::CodeDark, ThemeId::DarkStudio, ThemeId::Graphite,
+    ThemeId::FullBlack, ThemeId::LightStudio
+};
+
 // Backwards-compatible raw constants for dark theme
 inline constexpr const char* kBgDarkest     = kDarkStudioPalette.bg_darkest;
 inline constexpr const char* kBgDark        = kDarkStudioPalette.bg_dark;
@@ -122,10 +153,31 @@ inline constexpr const char* kError         = kDarkStudioPalette.error;
 inline constexpr const char* kInfo          = kDarkStudioPalette.info;
 
 inline const ThemePalette& get_palette(ThemeId id) {
-    if (id == ThemeId::LightStudio) {
-        return kLightStudioPalette;
+    switch (id) {
+    case ThemeId::DarkStudio: return kDarkStudioPalette;
+    case ThemeId::LightStudio: return kLightStudioPalette;
+    case ThemeId::Graphite: return kGraphitePalette;
+    case ThemeId::FullBlack: return kFullBlackPalette;
+    case ThemeId::CodeDark: return kCodeDarkPalette;
     }
-    return kDarkStudioPalette;
+    return kCodeDarkPalette;
+}
+
+inline const char* primary_fill(const ThemePalette& palette) {
+    return palette.id == ThemeId::DarkStudio ? "#943e54" : palette.accent_active;
+}
+
+inline QVariantMap qml_tokens(const ThemePalette& p) {
+    return {
+        {"canvas", QColor(p.bg_darkest)}, {"surface", QColor(p.bg_dark)},
+        {"raised", QColor(p.bg_medium)}, {"hover", QColor(p.bg_light)},
+        {"selection", QColor(p.bg_highlight)}, {"border", QColor(p.border)},
+        {"focus", QColor(p.border_active)}, {"text", QColor(p.text_primary)},
+        {"muted", QColor(p.text_secondary)}, {"accent", QColor(p.accent)},
+        {"selectedText", QColor(p.text_selected)}, {"primary", QColor(primary_fill(p))},
+        {"primaryHover", QColor(primary_fill(p)).lighter(118)}, {"error", QColor(p.error)},
+        {"info", QColor(p.info)}
+    };
 }
 
 // Generates the complete modern Qt Style Sheet (QSS) for any given ThemePalette
@@ -295,9 +347,9 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         }
 
         QToolButton:checked {
-            background-color: @hover@;
-            border-color: @accent@;
-            color: @text@;
+            background-color: @selection@;
+            border-color: @divider@;
+            color: @selected-text@;
         }
 
         /* Status Bar */
@@ -355,7 +407,7 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         }
 
         /* Input Controls */
-        QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox {
+        QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
             background-color: @canvas@;
             color: @text@;
             border: 1px solid @divider@;
@@ -363,7 +415,7 @@ inline QString generate_stylesheet(const ThemePalette& p) {
             padding: 4px 8px;
         }
 
-        QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+        QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
             border: 1px solid @accent@;
         }
 
@@ -385,7 +437,7 @@ inline QString generate_stylesheet(const ThemePalette& p) {
             background-color: @raised@;
         }
 
-        QTreeView::item:selected, QListView::item:selected {
+        QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {
             background-color: @hover@;
             color: @selected-text@;
         }
@@ -504,6 +556,10 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         QLabel[role="workspaceNotice"] { color: @muted@; padding: 24px; font-size: 13px; }
         QLabel[role="chip"] { background: @hover@; color: @text@; border-radius: 4px; padding: 2px 7px; }
         QLabel[role="error"] { color: @error@; }
+        QLabel[role="warning"], QCheckBox[role="warning"] { color: @warning@; }
+        QLabel[role="callout"] {
+            background: @raised@; color: @text@; border-radius: 4px; padding: 6px;
+        }
         QWidget#rubyTitleBar QMenuBar {
             border: 0; background: transparent;
         }
@@ -559,23 +615,64 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         QTreeWidget#SceneObjectList::item:selected, QListWidget#SceneObjectList::item:selected {
             background: @selection@; color: @selected-text@;
         }
-        QLabel#InspectorSelection { font-weight: 650; padding: 2px 0 6px; }
+        QLabel#InspectorSelection { font-size: 14px; font-weight: 700; }
+        QToolButton[role="sectionDisclosure"], QToolButton[role="sectionDisclosure"]:checked {
+            background: @raised@; color: @text@;
+            border: 1px solid transparent; border-bottom-color: @divider@;
+            text-align: left; font-weight: 600; padding: 4px 7px;
+        }
+        QToolButton[role="sectionDisclosure"]:hover,
+        QToolButton[role="sectionDisclosure"]:checked:hover { background: @hover@; }
+        QToolButton[role="sectionDisclosure"]:focus,
+        QToolButton[role="sectionDisclosure"]:checked:focus { border-color: @focus@; }
         QGroupBox[inspectorSection="true"] {
-            border: 1px solid @divider@;
-            border-radius: 4px;
-            margin-top: 12px;
-            padding: 8px 3px 3px;
+            border: 0; margin: 0; padding: 0;
         }
-        QGroupBox[inspectorSection="true"]::title {
-            subcontrol-origin: margin;
-            subcontrol-position: top left;
-            padding: 0 6px;
+        QFrame#ThemeChoice { background: @raised@; border: 1px solid @divider@; border-radius: 4px; }
+        QFrame#ThemeChoice QLabel, QFrame#ThemeChoice QRadioButton { background: transparent; }
+        QFrame#ThemeChoice QRadioButton { font-weight: 600; spacing: 7px; }
+        QFrame#ThemeChoice QRadioButton::indicator {
+            width: 12px; height: 12px; border: 1px solid @muted@;
+            border-radius: 7px; background: @canvas@;
         }
+        QFrame#ThemeChoice QRadioButton::indicator:checked { background: @focus@; border-color: @focus@; }
+        QFrame#ThemeChoice QRadioButton::indicator:focus, QFrame#ThemeChoice QRadioButton::indicator:hover {
+            border-color: @text@;
+        }
+        QPushButton[role="compact"], QToolButton[role="compact"] { padding: 4px 8px; }
+        QComboBox QLineEdit, QComboBox QLineEdit:focus { border: 0; padding: 0; background: transparent; }
+        QTreeWidget#SceneComponentTree::item { padding: 3px 4px; }
+        QLabel[role="pageTitle"] { font-size: 19px; font-weight: 700; }
+        QLabel[role="settingHeading"] { font-size: 13px; font-weight: 650; }
+        QListWidget#RubyOptionsNavigation { background: @canvas@; border: 0; padding: 5px; }
+        QListWidget#RubyOptionsNavigation::item { padding: 7px 9px; border-radius: 3px; }
+        QListWidget#RubyOptionsNavigation::item:selected { background: @selection@; color: @selected-text@; }
+        QTextBrowser#EngineDocBody { background: @canvas@; border: 1px solid @divider@; padding: 8px; }
+        QLabel#EditorBreadcrumb {
+            background: @raised@; color: @muted@; border-bottom: 1px solid @divider@;
+            padding: 2px 10px; font-size: 11px;
+        }
+        QLabel#SourceCompletionDetail {
+            background: @raised@; color: @text@; border: 1px solid @divider@;
+            border-radius: 4px; padding: 8px 10px;
+        }
+        QFrame#TerrainVertexCard { border: 1px solid @divider@; border-radius: 4px; }
+        QWidget#ViewportToolbar, QWidget#modelTopBar {
+            background: @surface@; border-bottom: 1px solid @divider@;
+        }
+        QWidget#ViewportToolbar QToolButton, QWidget#modelTopBar QToolButton,
+        QWidget#modelTopBar QPushButton { padding: 3px 7px; }
+        QWidget#ViewportToolbar QToolButton:disabled, QWidget#modelTopBar QToolButton:disabled {
+            color: @disabled@;
+        }
+        QToolButton#SimPlay:checked { color: @success@; }
+        QFrame[frameShape="4"], QFrame[frameShape="5"] { color: @divider@; }
+        QAbstractButton:focus { border-color: @focus@; }
         QPushButton[class="primary"], QToolButton[class="primary"] {
             background: @primary@; color: white; border: 1px solid @primary@;
         }
         QPushButton[class="primary"]:hover, QToolButton[class="primary"]:hover {
-            background: @accent-pressed@; border-color: @accent-pressed@;
+            background: @primary-hover@; border-color: @primary-hover@;
         }
         QPushButton[class="primary"]:disabled, QToolButton[class="primary"]:disabled {
             background: @canvas@; color: @disabled@; border-color: @divider@;
@@ -617,11 +714,12 @@ inline QString generate_stylesheet(const ThemePalette& p) {
         {"@selected-text@", p.text_selected},
         {"@selection@", p.bg_highlight},
         {"@error@", p.error},
-        {"@primary@", p.id == ThemeId::DarkStudio ? "#943e54" : "#a52542"},
+        {"@primary@", primary_fill(p)},
         {"@success@", p.success},
         {"@warning@", p.warning},
         {"@info@", p.info},
     };
+    style.replace(QStringLiteral("@primary-hover@"), QColor(primary_fill(p)).lighter(118).name());
     for (const auto& color : colors)
         style.replace(QLatin1StringView(color.token), QLatin1StringView(color.color));
 
@@ -646,12 +744,19 @@ inline QString get_studio_stylesheet() {
 inline constexpr const char* kAppliedThemeProperty = "rubyStudioAppliedTheme";
 
 inline ThemeId get_current_theme() {
-    QSettings settings;
-    int val = settings.value("ruby_gg/theme", static_cast<int>(ThemeId::DarkStudio)).toInt();
-    if (val == static_cast<int>(ThemeId::LightStudio)) {
-        return ThemeId::LightStudio;
+    bool valid = false;
+    const int value = QSettings().value("ruby_gg/theme").toInt(&valid);
+    if (valid) {
+        for (const auto id : kThemeChoices)
+            if (static_cast<int>(id) == value)
+                return id;
     }
-    return ThemeId::DarkStudio;
+    return ThemeId::CodeDark;
+}
+
+inline const ThemePalette& active_palette() {
+    const auto applied = qApp ? qApp->property(kAppliedThemeProperty) : QVariant();
+    return get_palette(applied.isValid() ? static_cast<ThemeId>(applied.toInt()) : get_current_theme());
 }
 
 inline void set_current_theme(ThemeId id) {
@@ -676,6 +781,8 @@ inline void apply_theme(ThemeId id) {
         palette.setColor(QPalette::Highlight, QColor(colors.bg_highlight));
         palette.setColor(QPalette::HighlightedText, QColor(colors.text_selected));
         palette.setColor(QPalette::PlaceholderText, QColor(colors.text_secondary));
+        palette.setColor(QPalette::Mid, QColor(colors.border));
+        palette.setColor(QPalette::Dark, QColor(colors.bg_darkest));
         palette.setColor(QPalette::ToolTipBase, QColor(colors.bg_medium));
         palette.setColor(QPalette::ToolTipText, QColor(colors.text_primary));
         palette.setColor(QPalette::Disabled, QPalette::WindowText, QColor(colors.text_disabled));

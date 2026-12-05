@@ -241,6 +241,21 @@ void RubyMainWindow::show_native_object_menu(int index, const QPoint& position) 
     menu.addAction(tr("Duplicate"), this, [this] { paste_native_selection(true); })->setEnabled(editable);
     menu.addSeparator();
     const auto info = viewport->inspectObject(index);
+    menu.addAction(tr("Add Lua Script…"), viewport, [this, viewport, index] {
+        viewport->openLuaHookEditor(index, this);
+    })->setEnabled(editable && info && !info->locked);
+    if (info && info->templateSourceAvailable) {
+        const auto applyLink = [this, viewport, index](bool unlink) {
+            QString error;
+            if (!viewport->changeTemplateLink(index, unlink, error))
+                set_status_indication(error, "#EF4444", 5500);
+        };
+        auto* unlink = menu.addAction(tr("Unlink and Keep Components"), viewport, [applyLink] { applyLink(true); });
+        unlink->setEnabled(editable && !info->locked && !info->templateCollision);
+        menu.addAction(tr("Make Unique Scene Template"), viewport, [applyLink] { applyLink(false); })
+            ->setEnabled(editable && !info->locked);
+    }
+    menu.addSeparator();
     menu.addAction(tr("Add Collision"), this, &RubyMainWindow::onAddModelCollision)
         ->setEnabled(editable && info && info->canAddModelCollision && !info->modelCollision);
     menu.addAction(tr("Delete"), this, &RubyMainWindow::delete_native_selection)->setEnabled(removable);

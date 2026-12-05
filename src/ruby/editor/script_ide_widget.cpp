@@ -332,8 +332,6 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     m_breadcrumb_bar = new QLabel(this);
     m_breadcrumb_bar->setObjectName(QStringLiteral("EditorBreadcrumb"));
     m_breadcrumb_bar->setText(QStringLiteral("  Ready"));
-    m_breadcrumb_bar->setStyleSheet(
-        QStringLiteral("background-color: #1a1d23; color: #8b949e; border-bottom: 1px solid #2b303a; padding: 2px 10px; font-size: 11px;"));
 
     // Structured autocompletion model & popup (KTextEditor-inspired)
     m_completion_model = new CompletionModel(this);
@@ -346,16 +344,13 @@ ScriptIDEWidget::ScriptIDEWidget(QWidget* parent) : QPlainTextEdit(parent) {
     m_completion_popup->setUniformItemSizes(true);
     m_completion_popup->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_completion_popup->setFocusPolicy(Qt::NoFocus);
-    m_completion_popup->setStyleSheet(
-        QStringLiteral("QListView { background-color: #1c2026; border: 1px solid #3e4451; border-radius: 4px; outline: 0; }"));
     m_completion_popup->hide();
 
     m_completion_doc = new QLabel(this, Qt::ToolTip);
+    m_completion_doc->setObjectName(QStringLiteral("SourceCompletionDetail"));
     m_completion_doc->setWordWrap(true);
     m_completion_doc->setTextFormat(Qt::RichText);
     m_completion_doc->setMaximumWidth(360);
-    m_completion_doc->setStyleSheet(
-        QStringLiteral("QLabel { background-color: #1e2227; color: #abb2bf; border: 1px solid #3e4451; border-radius: 6px; padding: 8px 10px; font-size: 11px; }"));
     m_completion_doc->hide();
 
     connect(m_completion_popup, &QListView::clicked, this, &ScriptIDEWidget::insertCompletionIndex);
@@ -568,8 +563,8 @@ void ScriptIDEWidget::layout_find_bar() {
 
 void ScriptIDEWidget::highlightCurrentLine() {
     QList<QTextEdit::ExtraSelection> extraSelections;
-    const bool light = ruby::theme::get_current_theme() == ruby::theme::ThemeId::LightStudio;
-    const QColor regionColor(light ? "#eff5fc" : "#182435");
+    QColor regionColor = palette().color(QPalette::Highlight);
+    regionColor.setAlpha(62);
     for (auto block = firstVisibleBlock(); block.isValid(); block = block.next()) {
         const auto top = blockBoundingGeometry(block).translated(contentOffset()).top();
         if (top > viewport()->height())
@@ -630,7 +625,8 @@ void ScriptIDEWidget::highlightCurrentLine() {
         b2 = matchBracketAt(b1);
     }
     if (b2 >= 0) {
-        const QColor matchBg = light ? QColor(180, 215, 255, 160) : QColor(62, 92, 130, 170);
+        QColor matchBg = palette().color(QPalette::Highlight);
+        matchBg.setAlpha(170);
         for (int idx : {b1, b2}) {
             QTextEdit::ExtraSelection bs;
             QTextCursor bc(document());
@@ -677,6 +673,7 @@ void ScriptIDEWidget::lineNumberAreaPaintEvent(QPaintEvent* event) {
     int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
     int bottom = top + qRound(blockBoundingRect(block).height());
     const int currentBlockNum = textCursor().blockNumber();
+    const auto& colors = ruby::theme::active_palette();
 
     while (block.isValid() && top <= event->rect().bottom()) {
         if (block.isVisible() && bottom >= event->rect().top()) {
@@ -687,8 +684,8 @@ void ScriptIDEWidget::lineNumberAreaPaintEvent(QPaintEvent* event) {
             auto dit = diagByAbsLine.find(abs);
             if (dit != diagByAbsLine.end()) {
                 QColor dc = (dit->second == ruby::filerift::Diagnostic::Error)
-                                ? QColor("#e06c75")
-                                : (dit->second == ruby::filerift::Diagnostic::Warning ? QColor("#e5c07b") : QColor("#61afef"));
+                                ? QColor(colors.error)
+                                : (dit->second == ruby::filerift::Diagnostic::Warning ? QColor(colors.warning) : QColor(colors.info));
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(dc);
                 const int cy = top + rowH / 2;
@@ -705,7 +702,7 @@ void ScriptIDEWidget::lineNumberAreaPaintEvent(QPaintEvent* event) {
             // Lane 3: Folding chevron or Lua-region bar
             if (!FoldTerminator(block.text()).isEmpty()) {
                 const bool collapsed = block.next().isValid() && !block.next().isVisible();
-                painter.setPen(collapsed ? QColor("#61afef") : palette().color(QPalette::PlaceholderText));
+                painter.setPen(collapsed ? QColor(colors.info) : palette().color(QPalette::PlaceholderText));
                 painter.drawText(foldLaneX, top, foldLaneW - 2, rowH, Qt::AlignCenter,
                                  collapsed ? QStringLiteral("▸") : QStringLiteral("▾"));
             } else if (block.userState() > 0) {
@@ -2239,7 +2236,7 @@ void ScriptIDEWidget::show_definition_popup(const ruby::filerift::SymbolResoluti
     info->setWordWrap(true);
     info->setTextFormat(Qt::RichText);
     info->setText(QString::fromStdString(res.html_doc));
-    info->setStyleSheet(QStringLiteral("background:#1e2227; color:#abb2bf; padding:10px; border-radius:6px;"));
+    info->setObjectName(QStringLiteral("SourceCompletionDetail"));
     lay->addWidget(info);
 
     if (res.is_local && res.local_line >= 0) {
@@ -2291,7 +2288,7 @@ void ScriptIDEWidget::show_signature_help() {
         local_lines, local_analysis, local_line, textCursor().positionInBlock());
     if (!sig.active) return;
 
-    QString html = QStringLiteral("<div style='background:#1e2227; color:#abb2bf; padding:8px 10px; border:1px solid #3e4451; border-radius:6px; font-family:monospace; font-size:12px;'><b>%1</b></div>")
+    QString html = QStringLiteral("<div style='font-family:monospace; font-size:12px;'><b>%1</b></div>")
         .arg(QString::fromStdString(sig.signature).toHtmlEscaped());
     QToolTip::showText(viewport()->mapToGlobal(cursorRect().topLeft() - QPoint(0, 32)), html, this, QRect(), 6000);
 }
@@ -2555,7 +2552,9 @@ bool ScriptIDEWidget::event(QEvent* event) {
         // 1. Diagnostics on this line (absolute line numbers stored)
         for (const auto& diag : m_diagnostics) {
             if (static_cast<qsizetype>(diag.line) == abs_line) {
-                QString color = (diag.severity == ruby::filerift::Diagnostic::Error) ? "#e06c75" : "#e5c07b";
+                const auto& colors = ruby::theme::active_palette();
+                const QString color = QString::fromLatin1(diag.severity == ruby::filerift::Diagnostic::Error
+                    ? colors.error : colors.warning);
                 QString label = (diag.severity == ruby::filerift::Diagnostic::Error) ? "Error" : "Warning";
                 tooltip_parts.append(QString("<span style='color:%1; font-weight:bold;'>[%2]</span> %3")
                                      .arg(color, label, QString::fromStdString(diag.message).toHtmlEscaped()));
@@ -2577,8 +2576,8 @@ bool ScriptIDEWidget::event(QEvent* event) {
         }
 
         if (!tooltip_parts.isEmpty()) {
-            QString html = QString("<div style='background-color:#1e2227; color:#abb2bf; padding:10px 14px; border:1px solid #3e4451; border-radius:8px; font-family:sans-serif; font-size:12px; line-height:1.45; max-width:500px;'>%1</div>")
-                .arg(tooltip_parts.join("<hr style='border:0; border-top:1px solid #3e4451; margin:8px 0;'>"));
+            QString html = QString("<div style='font-family:sans-serif; font-size:12px; line-height:1.45; max-width:500px;'>%1</div>")
+                .arg(tooltip_parts.join(QStringLiteral("<hr>")));
             QToolTip::showText(help_event->globalPos(), html, this);
             return true;
         } else {
@@ -2605,7 +2604,7 @@ void ScriptIDEWidget::showQuickDoc() {
 
     QRect cr = cursorRect();
     QPoint global_pos = mapToGlobal(cr.bottomRight());
-    QString html = QString("<div style='background-color:#1e2227; color:#abb2bf; padding:10px 14px; border:1px solid #3e4451; border-radius:8px; font-family:sans-serif; font-size:12px; line-height:1.45; max-width:500px;'>%1</div>")
+    QString html = QString("<div style='font-family:sans-serif; font-size:12px; line-height:1.45; max-width:500px;'>%1</div>")
         .arg(QString::fromStdString(doc));
     QToolTip::showText(global_pos, html, this, QRect(), 10000);
 }

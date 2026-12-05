@@ -4,6 +4,7 @@
 
 #include "caver/editor/FileRift.h"
 #include "caver/proto/Common.pb.h"
+#include "caver/proto/Scene.pb.h"
 #include "native_scene_tools.h"
 #include "native_scene_clipboard.h"
 #include "studio/recaver_viewport.h"
@@ -22,6 +23,7 @@
 #include <QCompleter>
 #include <QClipboard>
 #include <QMenu>
+#include <QHash>
 #include <QPlainTextEdit>
 #include <QSet>
 #include <QToolButton>
@@ -37,6 +39,9 @@ constexpr int FieldRole = Qt::UserRole + 1;
 constexpr int ChoicesRole = Qt::UserRole + 2;
 constexpr int AuthoredRole = Qt::UserRole + 3;
 constexpr int ReferenceRole = Qt::UserRole + 4;
+constexpr int ReadOnlyReasonRole = Qt::UserRole + 5;
+constexpr int HookRole = Qt::UserRole + 6;
+constexpr int TextValueRole = Qt::UserRole + 7;
 
 QString originText(ComponentOrigin origin) {
     switch (origin) {
@@ -107,7 +112,8 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
       m_filter(new QLineEdit(this)), m_tree(new QTreeWidget(this)), m_add(new QToolButton(this)),
       m_actions(new QToolButton(this)), m_paste(new QToolButton(this)), m_classes(new QComboBox(this)) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(2, 6, 2, 2);
+    layout->setContentsMargins(3, 3, 3, 3);
+    layout->setSpacing(4);
     auto* addRow = new QHBoxLayout;
     m_classes->setAccessibleName(tr("Component type"));
     m_classes->addItems(m_viewport->componentClasses());
@@ -125,7 +131,7 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     addRow->addWidget(m_add);
     m_paste->setText(tr("Paste"));
     m_paste->setAccessibleName(tr("Paste components"));
-    addRow->addWidget(m_paste);
+
     layout->addLayout(addRow);
     connect(m_paste, &QToolButton::clicked, this, [this] { pasteComponents(false); });
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
@@ -136,7 +142,8 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     m_filter->setPlaceholderText(tr("Filter components…"));
     m_filter->setClearButtonEnabled(true);
     tools->addWidget(m_filter, 1);
-    m_actions->setText(tr("Actions"));
+    m_actions->setText(tr("More…"));
+    tools->addWidget(m_paste);
     tools->addWidget(m_actions);
     layout->addLayout(tools);
 
@@ -145,8 +152,27 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     m_hint->setWordWrap(true);
     layout->addWidget(m_hint);
     m_override = new QToolButton(this);
-    m_override->setToolTip(tr("Create or revert an override on this scene object."));
+    m_override->setToolTip(tr("Keep the template link and replace just this component on this object."));
     m_override->hide();
+    auto* shortcuts = new QHBoxLayout;
+    m_script = new QToolButton(this);
+    m_script->setText(tr("Add Lua Script…"));
+    connect(m_script, &QToolButton::clicked, this, [this] {
+        const auto component = selection();
+        m_viewport->openLuaHookEditor(m_viewport->selectedObjectIndex(), this, component ? component->id : std::nullopt);
+    });
+    m_source = new QToolButton(this);
+    m_source->setText(tr("Source…"));
+    m_source->setToolTip(tr("Open the selected component in FileRift"));
+    m_source->hide();
+    connect(m_source, &QToolButton::clicked, this, [this] {
+        if (const auto component = selection(); component && !component->source.isEmpty())
+            this->editSource(*component);
+    });
+    shortcuts->addWidget(m_script);
+    shortcuts->addWidget(m_source);
+    shortcuts->addStretch();
+    layout->addLayout(shortcuts);
     layout->addWidget(m_override, 0, Qt::AlignLeft);
     connect(m_override, &QToolButton::clicked, this, [this] {
         if (const auto component = selection())
@@ -155,6 +181,7 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     });
     connect(m_tree, &QTreeWidget::currentItemChanged, this, [this] {
         const auto component = selection();
+        m_source->setVisible(component && !component->source.isEmpty());
         const bool available = component && !component->source.isEmpty() &&
             component->origin != ComponentOrigin::Local;
         m_override->setVisible(available);
@@ -167,12 +194,15 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
 
     m_tree->setObjectName("SceneComponentTree");
     m_tree->setAccessibleName(tr("Scene object components and properties"));
+    for (auto* button : {m_add, m_actions, m_paste, m_script, m_source, m_override})
+        button->setProperty("role", "compact");
     m_tree->setHeaderLabels({tr("Property"), tr("Value")});
     m_tree->setWordWrap(true);
     m_tree->setIndentation(13);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_tree->header()->setMinimumSectionSize(72);
-    m_tree->setColumnWidth(0, 220);
+    m_tree->header()->setStretchLastSection(true);
+    m_tree->setColumnWidth(0, 182);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->installEventFilter(this);
     m_tree->viewport()->installEventFilter(this);
@@ -189,7 +219,13 @@ RecaverComponentsPanel::RecaverComponentsPanel(RecaverViewport* viewport, QActio
     });
     connect(m_tree, &QTreeWidget::itemExpanded, this, &RecaverComponentsPanel::expandFields);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
-        if (item->parent()) editField(item, false);
+        if (item->data(0, HookRole).isValid() && canEdit()) {
+            if (const auto component = selection()) {
+                std::vector<int> path;
+                for (const auto& tag : item->data(0, HookRole).toList()) path.push_back(tag.toInt());
+                m_viewport->openLuaHookEditor(m_viewport->selectedObjectIndex(), this, component->id, path);
+            }
+        } else if (item->parent()) editField(item, false);
     });
 }
 
@@ -197,6 +233,7 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
     const bool sameObject = m_object && object && m_object->sceneIndex == object->sceneIndex;
     const auto previous = sameObject ? selection() : std::nullopt;
     m_override->hide();
+    m_source->hide();
     QSet<int> expanded;
     for (int i = 0; sameObject && i < m_tree->topLevelItemCount(); ++i) {
         auto* item = m_tree->topLevelItem(i);
@@ -212,6 +249,7 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
     m_paste->setEnabled(canEdit() && hasNativeComponentClipboard());
     m_actions->setEnabled(bool(object));
     m_filter->setEnabled(bool(object));
+    m_script->setEnabled(canEdit());
     if (!object) {
         report(tr("Select a scene object to inspect its components."));
         return;
@@ -227,7 +265,8 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
     QTreeWidgetItem* roleItem = nullptr;
     for (int i = 0; i < object->components.size(); ++i) {
         const auto& component = object->components[i];
-        QString title = component.className.isEmpty() ? tr("Unnamed component") : component.className;
+        QString title = component.className.isEmpty() ? tr("Unnamed component")
+            : QString::fromStdString(Caver::FileRift::ComponentDisplayName(component.className.toStdString()));
         if (component.id) title += tr(" #%1").arg(*component.id);
         if (component.origin != ComponentOrigin::Local) title += tr(" · %1").arg(originText(component.origin));
         auto* item = new QTreeWidgetItem(m_tree, {title});
@@ -247,9 +286,7 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
         if (previous && previous->id == component.id && previous->className == component.className)
             m_tree->setCurrentItem(item);
     }
-    auto* properties = new QTreeWidgetItem(m_tree, {tr("Object Properties")});
-    new QTreeWidgetItem(properties, {tr("Hidden"), object->hidden ? tr("Yes") : tr("No")});
-    new QTreeWidgetItem(properties, {tr("In locked group"), object->locked ? tr("Yes") : tr("No")});
+    auto* properties = new QTreeWidgetItem(m_tree, {tr("Object Metadata")});
     Caver::Proto::Rectangle bounds;
     if (!object->bounds.isEmpty() && bounds.ParseFromArray(object->bounds.constData(), object->bounds.size())) {
         new QTreeWidgetItem(properties, {tr("Local bounds"), tr("%1, %2 · %3 × %4")
@@ -262,6 +299,7 @@ void RecaverComponentsPanel::inspect(const std::optional<InspectedSceneObject>& 
             source.isEmpty() ? tr("%1 compiled bytes").arg(program.bytes().size()) : source.simplified().left(100)});
         row->setToolTip(1, source);
     }
+    if (!properties->childCount()) delete properties;
     if (!m_tree->currentItem() && m_tree->topLevelItemCount())
         m_tree->setCurrentItem(roleItem ? roleItem : m_tree->topLevelItem(0));
     if (roleItem && !previous) m_tree->scrollToItem(roleItem, QAbstractItemView::PositionAtTop);
@@ -312,10 +350,31 @@ void RecaverComponentsPanel::expandFields(QTreeWidgetItem* item) {
     const auto index = item->data(0, ComponentRole);
     if (!index.isValid()) return;
     const auto& component = m_object->components[index.toInt()];
-    for (const auto& field : Caver::FileRift::ComponentFields(component.source.toStdString())) {
+    QHash<QString, QTreeWidgetItem*> groups;
+    const auto groupFor = [&](const QString& name) {
+        const auto existing = groups.constFind(name);
+        if (existing != groups.cend()) return existing.value();
+        auto* group = new QTreeWidgetItem(item, {name});
+        group->setFirstColumnSpanned(true);
+        group->setForeground(0, palette().brush(QPalette::PlaceholderText));
+        group->setExpanded(name != tr("Component metadata"));
+        groups.insert(name, group);
+        return group;
+    };
+    const auto bytes = component.source.toStdString();
+    for (const auto& hook : Caver::FileRift::LuaHooks(bytes, "component")) {
+        auto* row = new QTreeWidgetItem(groupFor(tr("Lua Hooks")), {QString::fromStdString(hook.label),
+            hook.bytecodeOnly ? tr("Compiled only") : hook.source.empty() ? tr("Add script…") : tr("Edit script…")});
+        QVariantList path;
+        for (const int tag : hook.path) path.append(tag);
+        row->setData(0, HookRole, path);
+        row->setToolTip(1, tr("Double-click to open the Lua hook editor."));
+    }
+    for (const auto& field : Caver::FileRift::ComponentFields(bytes)) {
         const auto name = QString::fromStdString(field.name);
         const auto value = QString::fromStdString(field.value);
-        auto* row = new QTreeWidgetItem(item, {name.section('.', -1), value});
+        const auto section = QString::fromStdString(field.section);
+        auto* row = new QTreeWidgetItem(groupFor(section), {QString::fromStdString(field.label), value});
         row->setToolTip(0, name);
         row->setToolTip(1, field.authored ? value : tr("Schema default · %1").arg(value));
         QVariantList path;
@@ -326,7 +385,18 @@ void RecaverComponentsPanel::expandFields(QTreeWidgetItem* item) {
         row->setData(0, ChoicesRole, choices);
         row->setData(0, AuthoredRole, field.authored);
         row->setData(0, ReferenceRole, field.componentReference);
+        row->setData(0, TextValueRole, field.plainText);
+        if (!field.path.empty() && field.path.front() == Caver::Proto::ShapeComponent::kExtensionFieldNumber &&
+            !m_object->shapeReadOnlyReason.isEmpty()) {
+            row->setData(0, ReadOnlyReasonRole, m_object->shapeReadOnlyReason);
+            row->setToolTip(1, m_object->shapeReadOnlyReason);
+        }
         if (!field.authored) row->setForeground(1, palette().brush(QPalette::PlaceholderText));
+    }
+    if (auto* metadata = groups.value(tr("Component metadata"))) {
+        item->takeChild(item->indexOfChild(metadata));
+        item->addChild(metadata);
+        metadata->setExpanded(false);
     }
     item->setChildIndicatorPolicy(QTreeWidgetItem::DontShowIndicatorWhenChildless);
 }
@@ -334,6 +404,10 @@ void RecaverComponentsPanel::expandFields(QTreeWidgetItem* item) {
 void RecaverComponentsPanel::editField(QTreeWidgetItem* item, bool reset) {
     const auto component = selection();
     if (!component || !canEdit() || !item || !item->data(0, FieldRole).isValid()) return;
+    if (const auto reason = item->data(0, ReadOnlyReasonRole); reason.isValid()) {
+        report(reason.toString());
+        return;
+    }
     if (component->origin == ComponentOrigin::Inherited && !component->uniqueId) {
         report(tr("This inherited component has an ambiguous ID."));
         return;
@@ -375,7 +449,8 @@ void RecaverComponentsPanel::editField(QTreeWidgetItem* item, bool reset) {
     const auto input = value.toStdString();
     std::string bytes, error;
     if (!Caver::FileRift::SetComponentField(component->source.toStdString(), path,
-                                          reset ? nullptr : &input, bytes, &error)) {
+                                          reset ? nullptr : &input, bytes, &error,
+                                          item->data(0, TextValueRole).toBool())) {
         report(QString::fromStdString(error));
         return;
     }

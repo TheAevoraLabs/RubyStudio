@@ -60,6 +60,7 @@ private:
     QLabel* m_textures;
     QLabel* m_backgrounds;
     QGroupBox* m_componentSection;
+    QToolButton* m_componentHeader = nullptr;
     QWidget* m_transformPanel;
     QFormLayout* m_form;
     QLabel* m_selectionHint;

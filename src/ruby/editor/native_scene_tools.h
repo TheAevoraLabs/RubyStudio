@@ -13,6 +13,7 @@
 namespace ruby::native_scene {
 
 QByteArray serializedObject(const QByteArray& scene, int index);
+QByteArray editObjectOnLoad(const QByteArray& scene, int index, const QByteArray& program);
 QByteArray editObjectIdentity(const QByteArray& scene, int index, const QString* newName,
                               const bool* hidden);
 QList<QByteArray> serializedComponents(const QByteArray& object);

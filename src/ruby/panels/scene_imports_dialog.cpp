@@ -21,20 +21,13 @@ SceneImportsDialog::SceneImportsDialog(QWidget* parent, av::SceneData& scene,
     setWindowTitle(QString("Scene Library Imports — %1")
                    .arg(m_scene.filename.empty() ? QStringLiteral("scene") : QString::fromStdString(m_scene.filename)));
     resize(700, 420);
-    setStyleSheet(
-        "QDialog { background: #16181d; color: #d7dae0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }"
-        "QTableWidget { background: #111317; border: 1px solid #262a33; border-radius: 4px; color: #d7dae0; gridline-color: #21252e; }"
-        "QTableWidget::item { padding: 4px 8px; }"
-        "QTableWidget::item:selected { background: #263345; color: #ffffff; }"
-        "QHeaderView::section { background: #1c1f26; color: #9da5b4; border: 1px solid #262a33; padding: 4px 8px; font-weight: 600; font-size: 11px; }"
-    );
 
     auto* main_lay = new QVBoxLayout(this);
     main_lay->setContentsMargins(12, 12, 12, 12);
     main_lay->setSpacing(8);
 
     m_status_label = new QLabel(this);
-    m_status_label->setStyleSheet("QLabel { color: #9da5b4; font-size: 11px; }");
+    m_status_label->setProperty("role", "muted");
     main_lay->addWidget(m_status_label);
 
     m_table = new QTableWidget(0, 3, this);
@@ -52,41 +45,23 @@ SceneImportsDialog::SceneImportsDialog(QWidget* parent, av::SceneData& scene,
     btn_lay->setContentsMargins(0, 0, 0, 0);
     btn_lay->setSpacing(8);
 
-    m_add_btn = new QPushButton(tr("➕ Add Import…"), btn_row);
-    m_add_btn->setFixedHeight(26);
-    m_add_btn->setStyleSheet(
-        "QPushButton { background: #2563eb; color: #ffffff; border: 1px solid #1d4ed8; border-radius: 3px; padding: 2px 14px; font-size: 11px; font-weight: 600; }"
-        "QPushButton:hover { background: #3b82f6; }"
-    );
+    m_add_btn = new QPushButton(tr("Add Import…"), btn_row);
+    m_add_btn->setProperty("class", "primary");
     connect(m_add_btn, &QPushButton::clicked, this, &SceneImportsDialog::on_add_clicked);
     btn_lay->addWidget(m_add_btn);
 
-    m_remove_btn = new QPushButton(tr("🗑️ Remove"), btn_row);
-    m_remove_btn->setFixedHeight(26);
-    m_remove_btn->setStyleSheet(
-        "QPushButton { background: #2f343f; color: #e06c75; border: 1px solid #3a404d; border-radius: 3px; padding: 2px 12px; font-size: 11px; font-weight: 600; }"
-        "QPushButton:hover { background: #4a272c; color: #ff7b86; border-color: #e06c75; }"
-    );
+    m_remove_btn = new QPushButton(tr("Remove"), btn_row);
+    m_remove_btn->setProperty("class", "danger");
     connect(m_remove_btn, &QPushButton::clicked, this, &SceneImportsDialog::on_remove_clicked);
     btn_lay->addWidget(m_remove_btn);
 
-    m_reload_btn = new QPushButton(tr("🔄 Reload Libraries"), btn_row);
-    m_reload_btn->setFixedHeight(26);
-    m_reload_btn->setStyleSheet(
-        "QPushButton { background: #2f343f; color: #d7dae0; border: 1px solid #3a404d; border-radius: 3px; padding: 2px 12px; font-size: 11px; }"
-        "QPushButton:hover { background: #3a404d; color: #ffffff; }"
-    );
+    m_reload_btn = new QPushButton(tr("Reload Libraries"), btn_row);
     connect(m_reload_btn, &QPushButton::clicked, this, &SceneImportsDialog::on_reload_clicked);
     btn_lay->addWidget(m_reload_btn);
 
     btn_lay->addStretch();
 
     auto* close_btn = new QPushButton(tr("Close"), btn_row);
-    close_btn->setFixedHeight(26);
-    close_btn->setStyleSheet(
-        "QPushButton { background: #2f343f; color: #d7dae0; border: 1px solid #3a404d; border-radius: 3px; padding: 2px 16px; font-size: 11px; }"
-        "QPushButton:hover { background: #3a404d; color: #ffffff; }"
-    );
     connect(close_btn, &QPushButton::clicked, this, &QDialog::accept);
     btn_lay->addWidget(close_btn);
 

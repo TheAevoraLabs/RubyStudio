@@ -39,8 +39,6 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
-#include <QProcess>
-#include <QStandardPaths>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -168,9 +166,9 @@ public:
         auto* header_row = new QHBoxLayout(header);
         header_row->setContentsMargins(6, 0, 6, 0);
         auto* title = new QLabel("Authoring & Production Tools", header);
-        title->setStyleSheet("font-size: 15px; font-weight: 700; color: #e4e8ef;");
+        title->setProperty("role", "pageTitle");
         auto* subtitle = new QLabel("Full-area workspaces for ground meshes, collision zones, scene generation and asset pipelines.", header);
-        subtitle->setStyleSheet("color: #7d8492;");
+        subtitle->setProperty("role", "muted");
         header_row->addWidget(title);
         header_row->addSpacing(12);
         header_row->addWidget(subtitle, 1);
@@ -578,25 +576,9 @@ public:
                                 "The bundled Blender add-on will open with the model.", outer);
         info->setWordWrap(true);
         f->addRow(info);
-        QLineEdit* exe = nullptr;
-        f->addRow("Blender executable", pathRow(outer, &exe, false));
-        auto* mcp = new QCheckBox("Start Blender Lab MCP for RubyForge sessions", outer);
-        mcp->setChecked(QSettings().value("ruby_gg/blenderMcp", false).toBool());
-        f->addRow(mcp);
-        QObject::connect(mcp, &QCheckBox::toggled, outer, [](bool enabled) {
-            QSettings().setValue("ruby_gg/blenderMcp", enabled);
-        });
-        auto* launch = new QPushButton("Launch Blender", outer);
-        f->addRow(launch);
-        exe->setText(QSettings().value("ruby_gg/blenderExecutable").toString());
-        QObject::connect(launch, &QPushButton::clicked, outer, [exe, outer] {
-            const auto path = exe->text().isEmpty() ? QStandardPaths::findExecutable("blender") : exe->text();
-            if (path.isEmpty() || !QProcess::startDetached(path, {}))
-                QMessageBox::warning(outer, "Blender", "Configure a working Blender executable first.");
-        });
-        QObject::connect(exe, &QLineEdit::editingFinished, outer, [exe] {
-            QSettings().setValue("ruby_gg/blenderExecutable", exe->text());
-        });
+        auto* options = new QPushButton(RubyToolsWorkspace::tr("Open Integration Options…"), outer);
+        QObject::connect(options, &QPushButton::clicked, host, &RubyToolsWorkspace::integrationsRequested);
+        f->addRow(options);
         return outer;
     }
 

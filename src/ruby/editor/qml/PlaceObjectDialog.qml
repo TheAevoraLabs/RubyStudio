@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Controls
 
 Rectangle {
     id: root
+    required property var theme
     objectName: "PlaceObjectPicker"
 
     property var catalog: []
@@ -37,13 +38,13 @@ Rectangle {
           detail: qsTr("An editable ground polygon and generated mesh") }
     ]
 
-    readonly property color surface: "#14161b"
-    readonly property color raisedSurface: "#1b1e24"
-    readonly property color pressedSurface: "#242831"
-    readonly property color outline: "#2a2f3a"
-    readonly property color textPrimary: "#e5e9f0"
-    readonly property color textSecondary: "#9aa2b1"
-    readonly property color accent: "#e06c75"
+    readonly property color surface: theme.surface
+    readonly property color raisedSurface: theme.raised
+    readonly property color pressedSurface: theme.hover
+    readonly property color outline: theme.border
+    readonly property color textPrimary: theme.text
+    readonly property color textSecondary: theme.muted
+    readonly property color accent: theme.accent
     readonly property color accentFill: Qt.rgba(accent.r, accent.g, accent.b, 0.20)
     readonly property var tabIcons: ["\uf1b2", "\uf5fd", "\uf07b", "\uf067"]
     readonly property var counts: {
@@ -91,12 +92,12 @@ Rectangle {
     }
 
     color: surface
-    radius: 16
+    radius: 8
     border.color: outline
-    palette.base: "#0a0b0e"
+    palette.base: theme.canvas
     palette.text: textPrimary
-    palette.highlight: accent
-    palette.highlightedText: "#ffffff"
+    palette.highlight: theme.selection
+    palette.highlightedText: theme.selectedText
 
     component PickerButton: Controls.Button {
         id: control
@@ -113,9 +114,9 @@ Rectangle {
         }
         background: Rectangle {
             radius: 6
-            color: control.primary ? (control.hovered ? "#be4b58" : "#a43b48")
+            color: control.primary ? (control.hovered ? root.theme.primaryHover : root.theme.primary)
                 : (control.hovered || control.checked ? root.pressedSurface : root.raisedSurface)
-            border.color: control.activeFocus ? root.accent : root.outline
+            border.color: control.activeFocus ? root.theme.focus : root.outline
         }
     }
 
@@ -259,7 +260,7 @@ Rectangle {
             background: Rectangle {
                 radius: 6
                 color: root.raisedSurface
-                border.color: search.activeFocus ? root.accent : root.outline
+                border.color: search.activeFocus ? root.theme.focus : root.outline
             }
             onAccepted: root.activate(root.cards[cardsView.currentIndex])
             onTextChanged: cardsView.currentIndex = 0
@@ -330,12 +331,12 @@ Rectangle {
                             Layout.preferredWidth: 30
                             Layout.preferredHeight: 30
                             radius: 6
-                            color: card.modelData.kind === "model" ? "#203445" : "#322839"
+                            color: root.theme.hover
                             Text {
                                 anchors.centerIn: parent
                                 font.family: root.iconFamily
                                 font.pixelSize: 14
-                                color: card.modelData.kind === "model" ? "#76c5eb" : "#ef9ab1"
+                                color: card.modelData.kind === "model" ? root.theme.info : root.textSecondary
                                 text: ({
                                     model: "\uf1b2", template: "\uf5fd",
                                     library: "\uf07b", primitive: "\uf067"

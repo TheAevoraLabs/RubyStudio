@@ -214,6 +214,18 @@ QByteArray serializedObject(const QByteArray& scene, int index) {
     }
 }
 
+QByteArray editObjectOnLoad(const QByteArray& scene, int index, const QByteArray& program) {
+    using Object = Caver::Proto::SceneObject;
+    try {
+        return editObject(scene, index, [&](const auto& object) {
+            return replaceFields(object, {Object::kOnLoadFieldNumber},
+                                 packet(Object::kOnLoadFieldNumber, program.toStdString()));
+        });
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
 QByteArray editObjectIdentity(const QByteArray& scene, int index, const QString* newName,
                               const bool* hidden) {
     using Object = Caver::Proto::SceneObject;

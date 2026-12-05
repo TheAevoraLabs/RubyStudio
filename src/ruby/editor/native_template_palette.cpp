@@ -1,3 +1,4 @@
+#include "ruby/theme/ruby_theme.h"
 #include "ruby_main_window.h"
 
 #include "scene_resources.h"
@@ -215,6 +216,8 @@ void RubyMainWindow::open_native_object_picker() {
     view->setClearColor(Qt::transparent);
     view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     layout->addWidget(view);
+    const auto& palette = ruby::theme::get_palette(ruby::theme::get_current_theme());
+    view->setInitialProperties({{QStringLiteral("theme"), ruby::theme::qml_tokens(palette)}});
     view->setSource(QUrl(QStringLiteral("qrc:/ruby/authoring/PlaceObjectDialog.qml")));
     auto* picker = view->rootObject();
     if (!picker) {

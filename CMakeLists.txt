@@ -177,6 +177,7 @@ set(RUBY_SOURCES
     src/ruby/editor/new_file_dialog.cpp
     src/ruby/editor/doc_viewer_dialog.h
     src/ruby/editor/doc_viewer_dialog.cpp
+    src/ruby/editor/options_dialog.cpp
     src/ruby/editor/model_convert_dialog.h
     src/ruby/editor/model_convert_dialog.cpp
     src/ruby/editor/desktop_integration_dialog.h
@@ -704,7 +705,7 @@ if(ENABLE_RECAVER)
     qt_add_resources(ruby_studio ruby_desktop_picker
         PREFIX "/ruby/authoring"
         BASE "src/ruby/editor/qml"
-        FILES "src/ruby/editor/qml/PlaceObjectDialog.qml"
+        FILES "src/ruby/editor/qml/PlaceObjectDialog.qml" "src/ruby/editor/qml/LuaHookDialog.qml"
     )
     if(DEFINED ENV{CAVER_ENGINE_PATH})
         set(recaver_source_default "$ENV{CAVER_ENGINE_PATH}")

@@ -39,7 +39,7 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
       m_templateName(new QLabel(this)), m_templateSource(new QToolButton(this)), m_name(new QLineEdit(this)),
       m_hidden(new QCheckBox(tr("Hidden in game"), this)), m_identityError(new QLabel(this)),
       m_meshes(new QLabel(this)), m_textures(new QLabel(this)), m_backgrounds(new QLabel(this)),
-      m_componentSection(new QGroupBox(tr("Components"), this)),
+      m_componentSection(new QGroupBox(this)),
       m_transformPanel(new QWidget(this)), m_form(new QFormLayout),
       m_selectionHint(new QLabel(tr("Select a scene object to see its properties."), this)),
       m_details(new QScrollArea(this)),
@@ -102,13 +102,14 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     propertiesLayout->setContentsMargins(8, 8, 8, 5);
     m_selectionHint->setProperty("role", "muted");
     m_selectionHint->setWordWrap(true);
+    m_selectionHint->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     propertiesLayout->addWidget(m_selectionHint);
     propertiesLayout->addWidget(m_details, 1);
     layout->addWidget(properties);
 
     auto* propertyFields = new QVBoxLayout(m_transformPanel);
     propertyFields->setContentsMargins(2, 3, 6, 6);
-    propertyFields->setSpacing(12);
+    propertyFields->setSpacing(6);
     m_objectName->setObjectName("InspectorSelection");
     m_objectName->setTextFormat(Qt::PlainText);
     m_objectName->setWordWrap(true);
@@ -118,9 +119,31 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     m_objectSummary->setWordWrap(true);
     propertyFields->addWidget(m_objectSummary);
 
-    auto* identity = new QGroupBox(tr("Identity"), this);
+    const auto addSection = [this, propertyFields](const QString& title, QWidget* body, bool expanded) {
+        auto* header = new QToolButton(m_transformPanel);
+        header->setText(title);
+        header->setCheckable(true);
+        header->setChecked(expanded);
+        header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        header->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        header->setProperty("role", "sectionDisclosure");
+        header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        header->setFocusPolicy(Qt::TabFocus);
+        propertyFields->addWidget(header);
+        propertyFields->addWidget(body);
+        body->setVisible(expanded);
+        connect(header, &QToolButton::toggled, body, [body, header](bool open) {
+            header->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            body->setVisible(open);
+        });
+        return header;
+    };
+
+    auto* identity = new QGroupBox(this);
     identity->setObjectName("InspectorIdentity");
     auto* identityForm = new QFormLayout(identity);
+    identityForm->setContentsMargins(8, 4, 8, 5);
+    identityForm->setVerticalSpacing(4);
     m_name->setAccessibleName(tr("Object name"));
     m_name->setPlaceholderText(tr("Unnamed"));
     identityForm->addRow(tr("Name"), m_name);
@@ -139,7 +162,7 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     m_identityError->setTextFormat(Qt::PlainText);
     m_identityError->setWordWrap(true);
     identityForm->addRow(m_identityError);
-    propertyFields->addWidget(identity);
+    addSection(tr("Identity"), identity, true);
     connect(m_name, &QLineEdit::editingFinished, this, [this] {
         if (!m_name->isModified() || !m_authoring()) return;
         const auto name = m_name->text().trimmed();
@@ -165,11 +188,13 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
         }
     });
 
-    auto* transform = new QGroupBox(tr("Transform"), this);
+    auto* transform = new QGroupBox(this);
     transform->setLayout(m_form);
-    propertyFields->addWidget(transform);
-    auto* references = new QGroupBox(tr("Asset References"), this);
+    addSection(tr("Transform"), transform, false);
+    auto* references = new QGroupBox(this);
     auto* assetForm = new QFormLayout(references);
+    assetForm->setContentsMargins(8, 4, 8, 5);
+    assetForm->setVerticalSpacing(4);
     const auto addReferenceRow = [assetForm](const QString& label, QLabel* value) {
         value->setTextFormat(Qt::PlainText);
         value->setWordWrap(true);
@@ -179,11 +204,11 @@ RecaverInspector::RecaverInspector(RecaverViewport* viewport, const QList<QActio
     addReferenceRow(tr("Mesh"), m_meshes);
     addReferenceRow(tr("Texture"), m_textures);
     addReferenceRow(tr("Background"), m_backgrounds);
-    propertyFields->addWidget(references);
     auto* componentLayout = new QVBoxLayout(m_componentSection);
-    componentLayout->setContentsMargins(5, 5, 5, 5);
+    componentLayout->setContentsMargins(0, 1, 0, 3);
     componentLayout->addWidget(m_components);
-    propertyFields->addWidget(m_componentSection);
+    m_componentHeader = addSection(tr("Component Inspector"), m_componentSection, true);
+    addSection(tr("Asset References"), references, false);
     for (auto* section : {identity, transform, references, m_componentSection})
         section->setProperty("inspectorSection", true);
     propertyFields->addStretch();
@@ -374,6 +399,7 @@ void RecaverInspector::syncSelection(const QList<int>& indices, int primary) {
 }
 
 void RecaverInspector::showComponents() {
+    m_componentHeader->setChecked(true);
     if (m_transformPanel->isVisible()) m_details->ensureWidgetVisible(m_componentSection, 0, 0);
 }
 
@@ -404,13 +430,12 @@ void RecaverInspector::refreshComponents() {
     m_meshes->setText(list(object->meshes));
     m_textures->setText(list(object->textures));
     m_backgrounds->setText(list(object->backgrounds));
-    m_componentSection->setTitle(object->roleComponent < 0 ? tr("Components (%1)").arg(object->components.size())
-        : tr("%1 Properties · %2 components").arg(object->roleLabel).arg(object->components.size()));
+    m_componentHeader->setText(tr("Component Inspector (%1)").arg(object->components.size()));
+    m_componentHeader->setToolTip(object->roleLabel);
     if (newSelection) {
-        const bool showRole = object->roleComponent >= 0;
-        QTimer::singleShot(0, this, [this, row, showRole] {
+        QTimer::singleShot(0, this, [this, row] {
             if (m_inspectedObject == row)
-                m_details->verticalScrollBar()->setValue(showRole ? m_componentSection->y() : 0);
+                m_details->verticalScrollBar()->setValue(0);
         });
     }
     for (auto* field : m_fields) field->setEnabled(editable);

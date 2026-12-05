@@ -94,6 +94,8 @@ public:
     std::optional<ruby::InspectedSceneObject> inspectObject(int index) const;
     QStringList componentClasses() const;
     bool appendComponents(const QList<int>& indices, const QList<QByteArray>& components, QString& error);
+    void openLuaHookEditor(int index, QWidget* parent, std::optional<int> componentId = std::nullopt,
+                           const std::vector<int>& preferredPath = {});
     bool editComponent(int index, const ruby::InspectedComponent& component,
                        const QByteArray& replacement, QString& error);
     bool changeTemplateLink(int index, bool unlink, QString& error);
@@ -114,6 +116,10 @@ public:
     void frameScene();
     void showPreviewControls(const QPoint& globalPosition);
     bool previewGameCamera() const;
+    bool isControllingPreviewHero() const;
+    bool hasPreviewHero() const;
+    void togglePreviewHeroControl();
+    void exitPreviewGameCamera();
     bool undo();
     bool redo();
 
@@ -149,6 +155,9 @@ public:
     bool showSceneBounds() const;
     void setShowObjectFocusAreas(bool show);
     bool showObjectFocusAreas() const;
+    bool supportsCollisionOverlay() const;
+    bool showCollisionShapes() const;
+    void setShowCollisionShapes(bool enabled);
     void setShowViewCube(bool show);
     bool showViewCube() const;
     bool canEditMesh() const;

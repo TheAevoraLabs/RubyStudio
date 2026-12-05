@@ -58,11 +58,11 @@ void ModelConvertDialog::setup_ui() {
     auto* header_layout = new QVBoxLayout();
     header_layout->setSpacing(4);
     auto* title_lbl = new QLabel(QStringLiteral("Convert 3D Model to Game POD"), this);
-    title_lbl->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: bold; color: #e5e9f0;"));
+    title_lbl->setProperty("role", "pageTitle");
     auto* sub_lbl = new QLabel(QStringLiteral(
         "Export glTF / GLB / FBX / OBJ assets into native Swordigo PowerVR .POD format "
         "with geometry scaling and ETC1 .pvr texture compression."), this);
-    sub_lbl->setStyleSheet(QStringLiteral("font-size: 11px; color: #9aa2b1;"));
+    sub_lbl->setProperty("role", "muted");
     sub_lbl->setWordWrap(true);
     header_layout->addWidget(title_lbl);
     header_layout->addWidget(sub_lbl);
@@ -71,7 +71,6 @@ void ModelConvertDialog::setup_ui() {
     auto* scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; }"));
 
     auto* content_widget = new QWidget(scroll);
     auto* layout = new QVBoxLayout(content_widget);
@@ -80,7 +79,6 @@ void ModelConvertDialog::setup_ui() {
 
     // ── Group 1: Files & Paths ───────────────────────────────────────────────
     auto* grp_files = new QGroupBox(QStringLiteral("File Paths"), content_widget);
-    grp_files->setStyleSheet(QStringLiteral("QGroupBox { font-weight: bold; color: #e5e9f0; }"));
     auto* files_layout = new QGridLayout(grp_files);
     files_layout->setSpacing(8);
 
@@ -106,14 +104,13 @@ void ModelConvertDialog::setup_ui() {
 
     // Inspection labels
     m_dim_label = new QLabel(QStringLiteral("Source Dimensions: 0.00 W × 0.00 H × 0.00 D units"), grp_files);
-    m_dim_label->setStyleSheet(QStringLiteral("color: #abb2bf; font-size: 11px; margin-top: 4px;"));
+    m_dim_label->setProperty("role", "muted");
     files_layout->addWidget(m_dim_label, 2, 0, 1, 3);
 
     layout->addWidget(grp_files);
 
     // ── Group 2: Scale & Geometry ────────────────────────────────────────────
     auto* grp_scale = new QGroupBox(QStringLiteral("Scale & Geometry"), content_widget);
-    grp_scale->setStyleSheet(QStringLiteral("QGroupBox { font-weight: bold; color: #e5e9f0; }"));
     auto* scale_layout = new QVBoxLayout(grp_scale);
     scale_layout->setSpacing(8);
 
@@ -135,7 +132,7 @@ void ModelConvertDialog::setup_ui() {
     // Quick presets row
     auto* quick_layout = new QHBoxLayout();
     auto* quick_lbl = new QLabel(QStringLiteral("Quick Presets:"), grp_scale);
-    quick_lbl->setStyleSheet(QStringLiteral("color: #7d8492; font-size: 11px;"));
+    quick_lbl->setProperty("role", "muted");
     quick_layout->addWidget(quick_lbl);
 
     m_btn_raw       = new QPushButton(QStringLiteral("1.0x (Raw)"), grp_scale);
@@ -145,7 +142,7 @@ void ModelConvertDialog::setup_ui() {
 
     for (auto* btn : {m_btn_raw, m_btn_m_to_ft, m_btn_sketchfab, m_btn_cm_to_m}) {
         btn->setCursor(Qt::PointingHandCursor);
-        btn->setStyleSheet(QStringLiteral("padding: 2px 8px; font-size: 11px;"));
+        btn->setProperty("role", "compact");
         quick_layout->addWidget(btn);
     }
     quick_layout->addStretch(1);
@@ -153,7 +150,7 @@ void ModelConvertDialog::setup_ui() {
 
     // Auto-Fit Presets row
     auto* autofit_title = new QLabel(QStringLiteral("Auto-Fit to Swordigo In-Game Reference Scales:"), grp_scale);
-    autofit_title->setStyleSheet(QStringLiteral("color: #7d8492; font-size: 11px; margin-top: 4px;"));
+    autofit_title->setProperty("role", "muted");
     scale_layout->addWidget(autofit_title);
 
     auto* autofit_layout = new QHBoxLayout();
@@ -164,7 +161,7 @@ void ModelConvertDialog::setup_ui() {
 
     for (auto* btn : {m_btn_hero, m_btn_prop, m_btn_decor, m_btn_large}) {
         btn->setCursor(Qt::PointingHandCursor);
-        btn->setStyleSheet(QStringLiteral("padding: 2px 8px; font-size: 11px;"));
+        btn->setProperty("role", "compact");
         btn->setEnabled(false);
         autofit_layout->addWidget(btn);
     }
@@ -173,18 +170,16 @@ void ModelConvertDialog::setup_ui() {
 
     // Resulting Game Bounds
     m_bounds_label = new QLabel(grp_scale);
-    m_bounds_label->setStyleSheet(QStringLiteral("font-size: 12px; margin-top: 6px;"));
     scale_layout->addWidget(m_bounds_label);
 
     auto* ref_label = new QLabel(QStringLiteral("(Reference: Hero=74u, Knight=61u, Statue=101u, Door=103u, Tree=459u | 1 unit ≈ 1 inch)"), grp_scale);
-    ref_label->setStyleSheet(QStringLiteral("color: #5c6370; font-size: 11px; font-style: italic;"));
+    ref_label->setProperty("role", "muted");
     scale_layout->addWidget(ref_label);
 
     layout->addWidget(grp_scale);
 
     // ── Group 3: Texture & Coordinates ───────────────────────────────────────
     auto* grp_tex = new QGroupBox(QStringLiteral("Texture & Coordinates"), content_widget);
-    grp_tex->setStyleSheet(QStringLiteral("QGroupBox { font-weight: bold; color: #e5e9f0; }"));
     auto* tex_layout = new QVBoxLayout(grp_tex);
     tex_layout->setSpacing(8);
 
@@ -214,7 +209,7 @@ void ModelConvertDialog::setup_ui() {
     m_pvr_res_combo->setFixedWidth(280);
 
     m_pvr_mode_badge = new QLabel(QStringLiteral("[Default 1:1]"), m_pvr_res_container);
-    m_pvr_mode_badge->setStyleSheet(QStringLiteral("color: #98c379; font-weight: bold; font-size: 11px;"));
+    m_pvr_mode_badge->setProperty("role", "chip");
 
     pvr_row->addWidget(res_lbl);
     pvr_row->addWidget(m_pvr_res_combo);
@@ -234,7 +229,7 @@ void ModelConvertDialog::setup_ui() {
 
     m_textures_info_label = new QLabel(grp_tex);
     m_textures_info_label->setWordWrap(true);
-    m_textures_info_label->setStyleSheet(QStringLiteral("font-size: 11px; color: #abb2bf; background: #21252b; border: 1px solid #3e4451; border-radius: 4px; padding: 6px; margin-top: 4px;"));
+    m_textures_info_label->setProperty("role", "callout");
     m_textures_info_label->setVisible(false);
     tex_layout->addWidget(m_textures_info_label);
 
@@ -242,24 +237,22 @@ void ModelConvertDialog::setup_ui() {
 
     // ── Group 4: Animation Routing & Clips ────────────────────────────────────
     m_grp_anims = new QGroupBox(QStringLiteral("Animation Routing & Clips"), content_widget);
-    m_grp_anims->setStyleSheet(QStringLiteral("QGroupBox { font-weight: bold; color: #e5e9f0; }"));
     auto* anims_layout = new QVBoxLayout(m_grp_anims);
     anims_layout->setSpacing(8);
 
     // Warning Banner for Dual-Detection Conflict
     m_anim_warning_frame = new QFrame(m_grp_anims);
-    m_anim_warning_frame->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: #2b2505; border: 1px solid #d19a66; border-radius: 6px; padding: 6px; }"));
     auto* warn_layout = new QHBoxLayout(m_anim_warning_frame);
     warn_layout->setContentsMargins(6, 4, 6, 4);
     warn_layout->setSpacing(8);
 
-    auto* warn_icon = new QLabel(QStringLiteral("<span style='font-size: 13px; font-weight: bold; color: #e5c07b;'>[!]</span>"), m_anim_warning_frame);
+    auto* warn_icon = new QLabel(tr("!"), m_anim_warning_frame);
+    warn_icon->setProperty("role", "warning");
     warn_icon->setFixedWidth(24);
     warn_layout->addWidget(warn_icon);
 
     m_anim_warning_label = new QLabel(m_anim_warning_frame);
-    m_anim_warning_label->setStyleSheet(QStringLiteral("color: #e5c07b; font-size: 11px; font-weight: bold;"));
+    m_anim_warning_label->setProperty("role", "warning");
     m_anim_warning_label->setWordWrap(true);
     warn_layout->addWidget(m_anim_warning_label, 1);
     m_anim_warning_frame->setVisible(false);
@@ -268,11 +261,8 @@ void ModelConvertDialog::setup_ui() {
     // Source Selection Combo Row
     auto* source_row = new QHBoxLayout();
     auto* source_lbl = new QLabel(QStringLiteral("Animation Source:"), m_grp_anims);
-    source_lbl->setStyleSheet(QStringLiteral("font-weight: 600; color: #abb2bf; font-size: 12px;"));
+    source_lbl->setProperty("role", "settingHeading");
     m_anim_source_combo = new QComboBox(m_grp_anims);
-    m_anim_source_combo->setStyleSheet(QStringLiteral(
-        "QComboBox { background: #21252b; border: 1px solid #3e4451; border-radius: 4px; padding: 4px 10px; color: #ffffff; min-width: 280px; } "
-        "QComboBox::drop-down { border: none; } QComboBox QAbstractItemView { background: #21252b; color: #ffffff; selection-background-color: #2962ff; }"));
     m_anim_source_combo->addItem(QStringLiteral("Auto-route (Smart Selection)"), 0);
     m_anim_source_combo->addItem(QStringLiteral("Embedded In-GLB Animations"), 1);
     m_anim_source_combo->addItem(QStringLiteral("Companion motions.json Animations"), 2);
@@ -284,7 +274,7 @@ void ModelConvertDialog::setup_ui() {
 
     // Routing explanation / status label
     m_anim_route_info_label = new QLabel(m_grp_anims);
-    m_anim_route_info_label->setStyleSheet(QStringLiteral("color: #98c379; font-size: 11px; font-style: italic;"));
+    m_anim_route_info_label->setProperty("role", "muted");
     m_anim_route_info_label->setWordWrap(true);
     anims_layout->addWidget(m_anim_route_info_label);
 
@@ -292,13 +282,10 @@ void ModelConvertDialog::setup_ui() {
     m_anim_scroll_area = new QScrollArea(m_grp_anims);
     m_anim_scroll_area->setFixedHeight(120);
     m_anim_scroll_area->setWidgetResizable(true);
-    m_anim_scroll_area->setStyleSheet(QStringLiteral(
-        "QScrollArea { background-color: #1e2227; border: 1px solid #3e4451; border-radius: 4px; } "
-        "QScrollBar:vertical { width: 8px; background: #1e2227; }"));
 
     m_anim_list_label = new QLabel(m_anim_scroll_area);
     m_anim_list_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_anim_list_label->setStyleSheet(QStringLiteral("color: #abb2bf; font-size: 11px; padding: 6px;"));
+    m_anim_list_label->setProperty("role", "callout");
     m_anim_list_label->setWordWrap(true);
     m_anim_list_label->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     m_anim_scroll_area->setWidget(m_anim_list_label);
@@ -308,7 +295,6 @@ void ModelConvertDialog::setup_ui() {
 
     // ── Group 5: Compatibility & Advanced ────────────────────────────────────
     auto* grp_compat = new QGroupBox(QStringLiteral("Swordigo Engine Compatibility"), content_widget);
-    grp_compat->setStyleSheet(QStringLiteral("QGroupBox { font-weight: bold; color: #e5e9f0; }"));
     auto* compat_layout = new QVBoxLayout(grp_compat);
     compat_layout->setSpacing(8);
 
@@ -351,7 +337,7 @@ void ModelConvertDialog::setup_ui() {
 
     m_status_label = new QLabel(this);
     m_status_label->setWordWrap(true);
-    m_status_label->setStyleSheet(QStringLiteral("font-size: 11px; padding: 2px;"));
+    m_status_label->setProperty("role", "muted");
     main_layout->addWidget(m_status_label);
 
     // ── Action Buttons ───────────────────────────────────────────────────────
@@ -361,28 +347,16 @@ void ModelConvertDialog::setup_ui() {
     m_open_btn = new QPushButton(QStringLiteral("Open in Viewport"), this);
     m_open_btn->setCursor(Qt::PointingHandCursor);
     m_open_btn->setVisible(false);
-    m_open_btn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #3e4451; color: #ffffff; border: 1px solid #4b5263; "
-        "border-radius: 4px; padding: 6px 14px; font-weight: bold; } "
-        "QPushButton:hover { background: #4b5263; }"));
 
     btn_layout->addWidget(m_open_btn);
     btn_layout->addStretch(1);
 
     m_cancel_btn = new QPushButton(QStringLiteral("Close"), this);
     m_cancel_btn->setCursor(Qt::PointingHandCursor);
-    m_cancel_btn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #282c34; color: #abb2bf; border: 1px solid #3e4451; "
-        "border-radius: 4px; padding: 6px 16px; font-weight: 600; } "
-        "QPushButton:hover { background: #323742; color: #e5e9f0; }"));
 
-    m_convert_btn = new QPushButton(QStringLiteral("✦ Convert Now"), this);
+    m_convert_btn = new QPushButton(tr("Convert"), this);
     m_convert_btn->setCursor(Qt::PointingHandCursor);
-    m_convert_btn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2962ff, stop:1 #00b0ff); "
-        "color: #ffffff; border: none; border-radius: 4px; padding: 6px 20px; font-weight: bold; font-size: 12px; } "
-        "QPushButton:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3d74ff, stop:1 #1ec0ff); } "
-        "QPushButton:disabled { background: #3e4451; color: #7d8492; }"));
+    m_convert_btn->setProperty("class", "primary");
 
     btn_layout->addWidget(m_cancel_btn);
     btn_layout->addWidget(m_convert_btn);
@@ -784,10 +758,8 @@ void ModelConvertDialog::onPvrResChanged(int index) {
     int val = m_pvr_res_combo->itemData(index).toInt();
     if (val == 0) {
         m_pvr_mode_badge->setText(QStringLiteral("[Default 1:1]"));
-        m_pvr_mode_badge->setStyleSheet(QStringLiteral("color: #98c379; font-weight: bold; font-size: 11px;"));
     } else {
         m_pvr_mode_badge->setText(QStringLiteral("[HD Mode]"));
-        m_pvr_mode_badge->setStyleSheet(QStringLiteral("color: #61afef; font-weight: bold; font-size: 11px;"));
     }
 }
 

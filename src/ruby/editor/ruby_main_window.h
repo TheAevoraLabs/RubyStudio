@@ -42,7 +42,7 @@ class QCheckBox;
 namespace ruby::editor { class StudioIdleWidget; class ApkSessionPanel; }
 
 namespace ruby::viewport { class Viewport3DWidget; }
-namespace ruby::editor   { class ScriptIDEWidget; class DocViewerDialog; class ModelConvertDialog; class RubyTitleBar; }
+namespace ruby::editor   { class ScriptIDEWidget; class OptionsDialog; enum class OptionsPage; class ModelConvertDialog; class RubyTitleBar; }
 namespace ruby::panels   { class AssetBrowserPanel; class InspectorPanel; class AnimationControlBar; class TextureViewerPanel; class AudioViewerPanel; class SceneHierarchyPanel; class ConsolePanel; class LightingPanel; class LocalHistoryPanel; }
 class ScmapEditorView;
 class ScmapInspector;
@@ -143,6 +143,7 @@ public slots:
     void onOpenTools();
     void onOpenDesktopIntegration();
     void onOpenDocumentation();
+    void openOptions(ruby::editor::OptionsPage page);
     void onNewProject();
     void onCloseProject();
     void onDeleteModProject();
@@ -421,7 +422,7 @@ private:
     ruby::panels::LocalHistoryPanel* m_history = nullptr;
 
     ruby::tools::RubyToolsWorkspace* m_tools = nullptr;
-    ruby::editor::DocViewerDialog* m_doc_viewer = nullptr;
+    ruby::editor::OptionsDialog* m_options = nullptr;
 
     // Scmap (Level Map) Editor & Inspector
     ScmapEditorView* m_scmap_view = nullptr;

@@ -25,6 +25,7 @@ struct InspectedSceneObject {
     int sceneIndex = -1;
     int roleComponent = -1;
     QString roleLabel;
+    QString shapeReadOnlyReason;
     QString name;
     QString templateName;
     bool templateResolved = false;

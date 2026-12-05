@@ -6,7 +6,7 @@
 //   tabs for Lua, C++ Plugins, FileRift Components, and Reference Guides.
 // ============================================================================
 
-#include <QDialog>
+#include <QWidget>
 #include <QTabWidget>
 #include <QListWidget>
 #include <QTreeWidget>
@@ -27,11 +27,11 @@ struct DocItem {
     QString icon_name;
 };
 
-class DocViewerDialog : public QDialog {
+class DocViewerDialog : public QWidget {
     Q_OBJECT
 
 public:
-    explicit DocViewerDialog(QWidget* parent = nullptr);
+    explicit DocViewerDialog(QWidget* parent = nullptr, Qt::WindowFlags flags = Qt::Window);
     ~DocViewerDialog() override = default;
 
     void open_document(const QString& qrc_path);

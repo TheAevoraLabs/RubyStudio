@@ -50,13 +50,11 @@
 #include <cstdlib>
 #include <QCryptographicHash>
 #include "ruby/tools/ruby_tools_workspace.h"
-#include "ruby/editor/doc_viewer_dialog.h"
+#include "ruby/editor/options_dialog.h"
 #include "ruby/editor/new_file_dialog.h"
 #include "ruby/editor/model_convert_dialog.h"
-#include "ruby/editor/desktop_integration_dialog.h"
 #include "ruby/editor/studio_idle_widget.h"
 #include "ruby/theme/ruby_theme.h"
-#include <QActionGroup>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -202,16 +200,6 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_model_top_bar = new QWidget(page_3d);
         m_model_top_bar->setObjectName(QStringLiteral("modelTopBar"));
         m_model_top_bar->setFixedHeight(34);
-        m_model_top_bar->setStyleSheet(
-            "#modelTopBar { background: #14161B; border-bottom: 1px solid #242833; }"
-            "#modelTopBar QToolButton, #modelTopBar QPushButton { background: transparent; border: 1px solid transparent; border-radius: 5px; color: #C6CBD4; padding: 3px 8px; font-size: 11px; min-height: 22px; }"
-            "#modelTopBar QToolButton:hover, #modelTopBar QPushButton:hover { background: #232733; color: #FFFFFF; border-color: #2F3545; }"
-            "#modelTopBar QToolButton:checked { background: #2A3447; border-color: #4C8BF5; color: #FFFFFF; }"
-            "#modelTopBar QPushButton#modelResetCamBtn, #modelTopBar QPushButton#modelExportBtn { background: #1E222D; border-color: #2D3343; }"
-            "#modelTopBar QPushButton#modelSketchBtn { background: #633343; border-color: #975066; color: #FFFFFF; }"
-            "#modelTopBar QPushButton#modelSketchBtn:disabled { background: #20242D; border-color: #333947; color: #8790A1; }"
-            "#modelTopBar QPushButton#modelResetCamBtn:hover, #modelTopBar QPushButton#modelExportBtn:hover { background: #282E3D; border-color: #3E475C; }"
-        );
         auto* bar_layout = new QHBoxLayout(m_model_top_bar);
         bar_layout->setContentsMargins(10, 3, 10, 3);
         bar_layout->setSpacing(6);
@@ -234,6 +222,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_model_format_badge->hide();
         m_model_sketch_button = new QPushButton(tr("Sketch"), m_model_top_bar);
         m_model_sketch_button->setObjectName(QStringLiteral("modelSketchBtn"));
+        m_model_sketch_button->setProperty("class", "primary");
         m_model_sketch_button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
         bar_layout->addWidget(m_model_sketch_button);
         connect(m_model_sketch_button, &QPushButton::clicked, this, [this] {
@@ -318,27 +307,6 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         m_viewport_toolbar = new QWidget(page_3d);
         m_viewport_toolbar->setObjectName("ViewportToolbar");
         m_viewport_toolbar->setFixedHeight(36);
-        m_viewport_toolbar->setStyleSheet(
-            "QWidget#ViewportToolbar { background: #131722; border-bottom: 1px solid #232B3E; }"
-            "QWidget#ViewportToolbar QToolButton { background: transparent; border: 1px solid transparent; "
-            "  border-radius: 5px; padding: 3px 7px; color: #C9D1D9; font-size: 12px; font-weight: 500; }"
-            "QWidget#ViewportToolbar QToolButton:hover { background: #1D2537; border-color: #2E3954; color: #F0F6FC; }"
-            "QWidget#ViewportToolbar QToolButton:checked { background: rgba(56, 189, 248, 0.16); "
-            "  border-color: #38BDF8; color: #F8FAFC; }"
-            "QWidget#ViewportToolbar QToolButton:disabled { color: #4B5568; }"
-            "QWidget#ViewportToolbar QToolButton#SimPlay:checked { background: rgba(34, 197, 94, 0.18); "
-            "  border-color: #22C55E; color: #4ADE80; }"
-            "QWidget#ViewportToolbar QToolButton#EditMeshBtn { background: #1A2133; border: 1px solid #2E3954; "
-            "  padding: 3px 9px; }"
-            "QWidget#ViewportToolbar QToolButton#EditMeshBtn:hover { border-color: #38BDF8; }"
-            "QWidget#ViewportToolbar QToolButton#MeshApply { background: #E94560; border: 1px solid #F43F5E; "
-            "  color: #FFFFFF; font-weight: 600; padding: 3px 12px; }"
-            "QWidget#ViewportToolbar QToolButton#MeshApply:hover { background: #F43F5E; }"
-            "QWidget#ViewportToolbar QComboBox { background: #192030; border: 1px solid #2B354B; "
-            "  border-radius: 5px; padding: 2px 8px; color: #E2E8F0; font-size: 12px; min-height: 22px; }"
-            "QWidget#ViewportToolbar QComboBox:hover { border-color: #38BDF8; }"
-            "QWidget#ViewportToolbar QFrame[frameShape=\"5\"] { color: #263046; }"
-        );
         auto* tb_outer = new QVBoxLayout(m_viewport_toolbar);
         tb_outer->setContentsMargins(0, 0, 0, 0);
         tb_outer->setSpacing(0);
@@ -403,8 +371,27 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         tb_layout->addWidget(btn_pause);
         tb_layout->addWidget(btn_stop);
         auto* btn_preview = make_btn(normal_bar, "\xef\x80\xbd", tr("Game Camera and Preview Hero"), false);
+        auto* btn_hiro = make_btn(normal_bar, "\xef\x86\x83", tr("Control Hiro (H)"), false);
+        btn_hiro->setObjectName("ControlPreviewHiro");
+        btn_hiro->setAccessibleName(tr("Control Hiro"));
+        btn_hiro->setCheckable(true);
+        btn_hiro->setFocusPolicy(Qt::NoFocus);
+        btn_hiro->hide();
+        auto* btn_exit_game_camera = make_btn(normal_bar, "\xef\x8b\xb5", tr("Exit Game Camera (Esc)"), false);
+        btn_exit_game_camera->setObjectName("ExitGameCamera");
+        btn_exit_game_camera->setFocusPolicy(Qt::NoFocus);
+        btn_exit_game_camera->setAccessibleName(tr("Exit Game Camera"));
+        btn_exit_game_camera->hide();
         tb_layout->addWidget(btn_preview);
+        tb_layout->addWidget(btn_hiro);
+        tb_layout->addWidget(btn_exit_game_camera);
 #if AEVORA_HAS_RECAVER
+        connect(btn_hiro, &QToolButton::clicked, this, [this] {
+            if (auto* viewport = active_native_viewport()) viewport->togglePreviewHeroControl();
+        });
+        connect(btn_exit_game_camera, &QToolButton::clicked, this, [this] {
+            if (auto* viewport = active_native_viewport()) viewport->exitPreviewGameCamera();
+        });
         connect(btn_preview, &QToolButton::clicked, this, [this, btn_preview] {
             if (auto* viewport = active_native_viewport())
                 viewport->showPreviewControls(btn_preview->mapToGlobal(QPoint(0, btn_preview->height())));
@@ -420,13 +407,17 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         auto* btn_markers = make_btn(normal_bar, "\xef\x8f\x85", tr("Toggle Object Markers"), true);
         auto* btn_bounds  = make_btn(normal_bar, "\xef\x89\x88", tr("Toggle Selection Bounds"), true);
         auto* btn_cam_bounds = make_btn(normal_bar, "\xef\x80\xbd", tr("Camera Bounds & Focus Areas"), false);
+        auto* btn_collisions = make_btn(normal_bar, "\xef\x81\x9b",
+                                        tr("Show classic Caver collision shapes"), true);
+        btn_collisions->setObjectName("SceneCollisionShapes");
+        btn_collisions->setAccessibleName(tr("Collision Shapes"));
+        btn_collisions->hide();
         btn_cam_bounds->setPopupMode(QToolButton::InstantPopup);
         auto* cam_bounds_menu = new QMenu(btn_cam_bounds);
         btn_cam_bounds->setMenu(cam_bounds_menu);
         auto* btn_cube    = make_btn(normal_bar, "\xef\x86\xb3", tr("Toggle 3D ViewCube"), true);
         auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Pro Vanilla Lighting (off: Flat Lighting)"), true, {}, QColor(0xFB, 0xBF, 0x24));
         auto* btn_help    = make_btn(normal_bar, "\xef\x81\x99", tr("Viewport Controls"), false);
-        btn_help->setPopupMode(QToolButton::InstantPopup);
 
         tb_layout->addWidget(btn_mesh);
         tb_layout->addWidget(btn_frame);
@@ -435,6 +426,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         tb_layout->addWidget(btn_markers);
         tb_layout->addWidget(btn_bounds);
         tb_layout->addWidget(btn_cam_bounds);
+        tb_layout->addWidget(btn_collisions);
         tb_layout->addWidget(btn_cube);
         tb_layout->addWidget(btn_light);
         tb_layout->addWidget(btn_help);
@@ -446,12 +438,10 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         mesh_layout->setSpacing(4);
 
         auto* mesh_badge = new QLabel(tr("TERRAIN"), mesh_bar);
-        mesh_badge->setStyleSheet(
-            "background: rgba(56, 189, 248, 0.14); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.35); "
-            "border-radius: 4px; padding: 2px 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;");
+        mesh_badge->setProperty("role", "chip");
         mesh_badge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         auto* mesh_verts_lbl = new QLabel(tr("0v"), mesh_bar);
-        mesh_verts_lbl->setStyleSheet("color: #94A3B8; font-size: 11px; padding-right: 2px;");
+        mesh_verts_lbl->setProperty("role", "muted");
         mesh_verts_lbl->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 
         auto* btn_mesh_move   = make_btn(mesh_bar, "\xef\x81\x87", tr("Move Vertex"), true);
@@ -473,6 +463,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         auto* btn_mesh_redo   = make_btn(mesh_bar, "\xef\x80\x9e", tr("Redo Mesh Edit"), false);
         auto* btn_mesh_apply  = make_btn(mesh_bar, "\xef\x80\x8c", tr("Apply Terrain Mesh Changes"), false, tr("Apply"), Qt::white);
         btn_mesh_apply->setObjectName("MeshApply");
+        btn_mesh_apply->setProperty("class", "primary");
         btn_mesh_apply->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         auto* btn_mesh_cancel = make_btn(mesh_bar, "\xef\x80\x8d", tr("Cancel Terrain Mesh Edit"), false, tr("Cancel"));
         btn_mesh_cancel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -496,15 +487,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         tb_stack->addWidget(normal_bar);
         tb_stack->addWidget(mesh_bar);
 
-        auto* help_menu = new QMenu(btn_help);
-        help_menu->addAction(tr("Right Drag: Look around"))->setEnabled(false);
-        help_menu->addAction(tr("Middle Drag: Pan camera"))->setEnabled(false);
-        help_menu->addAction(tr("Scroll Wheel: Zoom"))->setEnabled(false);
-        help_menu->addAction(tr("WASD + Q/E (Shift Fast): Fly"))->setEnabled(false);
-        help_menu->addAction(tr("Ctrl+Click / Drag: Multi-select"))->setEnabled(false);
-        help_menu->addAction(tr("Alt+Click: Select Under Cursor"))->setEnabled(false);
-        help_menu->addAction(tr("Corner Cube: Click axis to snap view"))->setEnabled(false);
-        btn_help->setMenu(help_menu);
+        connect(btn_help, &QToolButton::clicked, this, [this] {
+            openOptions(ruby::editor::OptionsPage::Help);
+        });
 
         auto* snap_menu = new QMenu(btn_snap);
         btn_snap->setMenu(snap_menu);
@@ -559,6 +544,13 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
 
             const bool sim = vp->isSimulating();
             const bool playing = vp->isPlaying();
+            const bool controllingHiro = vp->isControllingPreviewHero();
+            btn_hiro->setVisible(sim && vp->hasPreviewHero());
+            btn_hiro->setEnabled(playing || controllingHiro);
+            btn_hiro->setChecked(controllingHiro);
+            btn_hiro->setToolTip(controllingHiro ? tr("Exit Hiro Controls (H)") : tr("Control Hiro (H)"));
+            btn_exit_game_camera->setVisible(vp->previewGameCamera());
+
             btn_play->setChecked(playing);
             btn_play->setText(sim && !playing ? tr("Resume") : tr("Play"));
             btn_pause->setEnabled(playing);
@@ -585,6 +577,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             btn_markers->setEnabled(!sim); btn_markers->setChecked(vp->showMarkers());
             btn_bounds->setEnabled(!sim);  btn_bounds->setChecked(vp->showBounds());
             btn_cam_bounds->setEnabled(!sim);
+            btn_collisions->setVisible(vp->supportsCollisionOverlay());
+            btn_collisions->setEnabled(!sim);
+            btn_collisions->setChecked(vp->showCollisionShapes());
             cam_bounds_menu->clear();
             auto* act_scene_bounds = cam_bounds_menu->addAction(tr("Scene Bounds"));
             act_scene_bounds->setCheckable(true);
@@ -656,6 +651,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         connect(btn_frame,  &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->frameScene(); });
         connect(btn_grid,   &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowGrid(on); });
         connect(btn_markers,&QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowMarkers(on); });
+        connect(btn_collisions, &QToolButton::clicked, this, [this](bool on) {
+            if (auto* vp = active_native_viewport()) vp->setShowCollisionShapes(on);
+        });
         connect(btn_bounds, &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowBounds(on); });
         connect(btn_cube,   &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowViewCube(on); });
         connect(btn_light,  &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setGameLighting(on); });
@@ -1313,7 +1311,9 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     run_menu->addAction(tr("Launch ReCaver &Standalone"), QKeySequence(Qt::CTRL | Qt::Key_F5), this, &RubyMainWindow::onLaunchReCaverStandalone);
     run_menu->addAction(tr("&Stop ReCaver"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &RubyMainWindow::onStopReCaver);
     run_menu->addSeparator();
-    run_menu->addAction(tr("ReCaver &Executable…"), this, &RubyMainWindow::onConfigureReCaverPath);
+    run_menu->addAction(tr("ReCaver &Executable…"), this, [this] {
+        openOptions(ruby::editor::OptionsPage::Integrations);
+    });
     run_menu->addAction(tr("Game &Assets…"), this, [this] {
         auto& projects = ProjectManager::instance();
         const QString directory = QFileDialog::getExistingDirectory(this, tr("Choose ReCaver game assets"),
@@ -1339,7 +1339,10 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
         "Repack the active APK session back into an .apk "
         "(available after File ▸ Import APK…)");
     file_menu->addSeparator();
-    file_menu->addAction("&Preferences / Desktop Integration...", this, &RubyMainWindow::onOpenDesktopIntegration);
+    auto* options = file_menu->addAction(tr("Ruby &Options…"), this, [this] {
+        openOptions(ruby::editor::OptionsPage::Appearance);
+    });
+    options->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     file_menu->addSeparator();
     file_menu->addAction("&Exit", QKeySequence::Quit, this, &QWidget::close);
 
@@ -1379,33 +1382,9 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     view_menu->addAction("Scene &Library Imports…", this, &RubyMainWindow::open_scene_imports_dialog);
     view_menu->addSeparator();
 
-    auto* theme_menu = view_menu->addMenu("&Theme");
-    auto* theme_group = new QActionGroup(theme_menu);
-    theme_group->setExclusive(true);
-
-    auto* act_dark = theme_menu->addAction("Dark Studio (Default)");
-    act_dark->setCheckable(true);
-    theme_group->addAction(act_dark);
-
-    auto* act_light = theme_menu->addAction("Universal White (Light Studio)");
-    act_light->setCheckable(true);
-    theme_group->addAction(act_light);
-
-    ruby::theme::ThemeId cur_theme = ruby::theme::get_current_theme();
-    if (cur_theme == ruby::theme::ThemeId::LightStudio) {
-        act_light->setChecked(true);
-    } else {
-        act_dark->setChecked(true);
-    }
-
-    connect(act_dark, &QAction::triggered, this, []() {
-        ruby::theme::apply_theme(ruby::theme::ThemeId::DarkStudio);
+    view_menu->addAction(tr("&Appearance…"), this, [this] {
+        openOptions(ruby::editor::OptionsPage::Appearance);
     });
-    connect(act_light, &QAction::triggered, this, []() {
-        ruby::theme::apply_theme(ruby::theme::ThemeId::LightStudio);
-    });
-
-    view_menu->addSeparator();
 
     auto* filerift_menu = menu_bar->addMenu("&FileRift");
     filerift_menu->addAction("Decode Binary Protobuf to Markup", [this]() {
@@ -1593,17 +1572,19 @@ void RubyMainWindow::setup_menus(QMenuBar* menu_bar) {
     });
 #endif
     tools_menu->addSeparator();
-    tools_menu->addAction("&Desktop Integration & File Associations...", this, &RubyMainWindow::onOpenDesktopIntegration);
+    tools_menu->addAction(tr("&Integrations…"), this, [this] {
+        openOptions(ruby::editor::OptionsPage::Integrations);
+    });
+    tools_menu->addAction(tr("&Desktop Integration…"), this, &RubyMainWindow::onOpenDesktopIntegration);
 
-    auto* help_menu = menu_bar->addMenu("&Help");
-    help_menu->addAction("&Engine & FileRift Documentation...", QKeySequence::HelpContents, this, &RubyMainWindow::onOpenDocumentation);
+    auto* help_menu = menu_bar->addMenu(tr("&Help"));
+    help_menu->addAction(tr("Ruby &Help"), QKeySequence::HelpContents, this, [this] {
+        openOptions(ruby::editor::OptionsPage::Help);
+    });
+    help_menu->addAction(tr("&Engine Docs…"), this, &RubyMainWindow::onOpenDocumentation);
     help_menu->addSeparator();
-    help_menu->addAction("&About Ruby Studio", [this]() {
-        QMessageBox::about(this, "About Ruby Studio GG",
-            "<h3>Ruby Studio (Qt6 Edition)</h3>"
-            "<p>Next-generation high-performance editor and IDE for Swordigo reverse-engineering and modding.</p>"
-            "<p>Featuring native 3D OpenGL viewport, virtualized code editor, FileRift binary markup, "
-            "and a multi-document workspace where every viewer points at the active file.</p>");
+    help_menu->addAction(tr("&About RubyGX"), this, [this] {
+        openOptions(ruby::editor::OptionsPage::About);
     });
 }
 
@@ -1701,10 +1682,10 @@ void RubyMainWindow::setup_dock_panels() {
     ti_layout->setSpacing(10);
 
     auto* ti_header = new QLabel(tr("Terrain Outline"), m_terrain_inspector);
-    ti_header->setStyleSheet("font-size: 13px; font-weight: 700; color: #F1F5F9;");
+    ti_header->setProperty("role", "settingHeading");
     auto* ti_sub = new QLabel(tr("Drag vertices in the viewport or edit coordinates below."), m_terrain_inspector);
     ti_sub->setWordWrap(true);
-    ti_sub->setStyleSheet("font-size: 11px; color: #94A3B8;");
+    ti_sub->setProperty("role", "muted");
     ti_layout->addWidget(ti_header);
     ti_layout->addWidget(ti_sub);
 
@@ -1742,19 +1723,13 @@ void RubyMainWindow::setup_dock_panels() {
     connect(collisionOverlay, &QCheckBox::toggled, this, applyOverlays);
 
     auto* ti_card = new QFrame(m_terrain_inspector);
-    ti_card->setStyleSheet(
-        "QFrame { background: #141926; border: 1px solid #232B3E; border-radius: 6px; }"
-        "QLabel { border: none; background: transparent; color: #94A3B8; font-size: 11px; }"
-        "QDoubleSpinBox { background: #0E121B; border: 1px solid #283248; border-radius: 4px; "
-        "  padding: 3px 6px; color: #E2E8F0; font-size: 12px; }"
-        "QDoubleSpinBox:disabled { color: #475569; }"
-    );
+    ti_card->setObjectName("TerrainVertexCard");
     auto* card_lay = new QVBoxLayout(ti_card);
     card_lay->setContentsMargins(10, 10, 10, 10);
     card_lay->setSpacing(8);
 
     auto* ti_vert_title = new QLabel(tr("Selected Vertex"), ti_card);
-    ti_vert_title->setStyleSheet("color: #38BDF8; font-weight: 600; font-size: 12px;");
+    ti_vert_title->setProperty("role", "settingHeading");
     card_lay->addWidget(ti_vert_title);
 
     auto make_spin = [&](const QString& prefix) {
@@ -1780,15 +1755,10 @@ void RubyMainWindow::setup_dock_panels() {
     outlineLayout->addWidget(ti_card);
 
     auto* ti_list_lbl = new QLabel(tr("Vertices"), m_terrain_inspector);
-    ti_list_lbl->setStyleSheet("font-size: 11px; font-weight: 600; color: #CBD5E1;");
+    ti_list_lbl->setProperty("role", "settingHeading");
     outlineLayout->addWidget(ti_list_lbl);
 
     auto* ti_list = new QListWidget(m_terrain_inspector);
-    ti_list->setStyleSheet(
-        "QListWidget { background: #10141F; border: 1px solid #232B3E; border-radius: 6px; padding: 4px; }"
-        "QListWidget::item { padding: 5px 8px; border-radius: 4px; color: #CBD5E1; font-size: 12px; }"
-        "QListWidget::item:selected { background: rgba(56, 189, 248, 0.18); color: #F8FAFC; }"
-    );
     outlineLayout->addWidget(ti_list, 1);
 
     auto apply_spin = [=]() {
@@ -2595,6 +2565,9 @@ void RubyMainWindow::setup_dock_panels() {
                 open_document(path);
             });
 
+    connect(m_tools, &ruby::tools::RubyToolsWorkspace::integrationsRequested, this, [this] {
+        openOptions(ruby::editor::OptionsPage::Integrations);
+    });
     connect(m_tools, &ruby::tools::RubyToolsWorkspace::objectImported,
             this, &RubyMainWindow::onFileSelectedInBrowser);
     connect(m_tools, &ruby::tools::RubyToolsWorkspace::groundMeshApplied,
@@ -4032,9 +4005,13 @@ void RubyMainWindow::onOpenTools() {
     m_mode_tabs->setCurrentIndex(TabTools);
 }
 
+void RubyMainWindow::openOptions(ruby::editor::OptionsPage page) {
+    if (!m_options) m_options = new ruby::editor::OptionsDialog(this);
+    m_options->openPage(page);
+}
+
 void RubyMainWindow::onOpenDesktopIntegration() {
-    ruby::editor::DesktopIntegrationDialog dlg(this);
-    dlg.exec();
+    openOptions(ruby::editor::OptionsPage::Desktop);
 }
 
 void RubyMainWindow::onOpenProject() {
@@ -6273,12 +6250,7 @@ void RubyMainWindow::onConvertModel(const QString& source_path) {
 }
 
 void RubyMainWindow::onOpenDocumentation() {
-    if (!m_doc_viewer) {
-        m_doc_viewer = new ruby::editor::DocViewerDialog(this);
-    }
-    m_doc_viewer->show();
-    m_doc_viewer->raise();
-    m_doc_viewer->activateWindow();
+    openOptions(ruby::editor::OptionsPage::EngineDocs);
 }
 
 void RubyMainWindow::update_filerift_toggle_ui() {

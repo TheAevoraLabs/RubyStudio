@@ -37,7 +37,7 @@ NewFileDialog::NewFileDialog(QWidget* parent, const QString& initial_dir)
 
     // Title / subtitle
     auto* title_label = new QLabel("Create New Game Asset or Script", this);
-    title_label->setStyleSheet("font-size: 14px; font-weight: bold; color: #e5e9f0;");
+    title_label->setProperty("role", "pageTitle");
     root_layout->addWidget(title_label);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
@@ -50,7 +50,7 @@ NewFileDialog::NewFileDialog(QWidget* parent, const QString& initial_dir)
     left_layout->setSpacing(6);
 
     auto* left_title = new QLabel("Template Categories", left_widget);
-    left_title->setStyleSheet("font-weight: 600; color: #9aa2b1; font-size: 11px;");
+    left_title->setProperty("role", "settingHeading");
     left_layout->addWidget(left_title);
 
     m_template_list = new QListWidget(left_widget);
@@ -66,7 +66,7 @@ NewFileDialog::NewFileDialog(QWidget* parent, const QString& initial_dir)
 
     m_desc_label = new QLabel(right_widget);
     m_desc_label->setWordWrap(true);
-    m_desc_label->setStyleSheet("color: #9aa2b1; font-size: 11px; line-height: 1.3; margin-bottom: 4px;");
+    m_desc_label->setProperty("role", "muted");
     right_layout->addWidget(m_desc_label);
 
     auto* form_layout = new QFormLayout();
@@ -101,11 +101,11 @@ NewFileDialog::NewFileDialog(QWidget* parent, const QString& initial_dir)
     right_layout->addLayout(form_layout);
 
     m_compile_binary_check = new QCheckBox("Compile to binary protobuf with FileRift immediately", right_widget);
-    m_compile_binary_check->setStyleSheet("color: #e5c07b; font-weight: 500;");
+    m_compile_binary_check->setProperty("role", "warning");
     right_layout->addWidget(m_compile_binary_check);
 
     auto* preview_header = new QLabel("Preliminary Boilerplate Preview:", right_widget);
-    preview_header->setStyleSheet("font-weight: 600; color: #9aa2b1; font-size: 11px; margin-top: 4px;");
+    preview_header->setProperty("role", "settingHeading");
     right_layout->addWidget(preview_header);
 
     m_preview_edit = new QPlainTextEdit(right_widget);
@@ -113,7 +113,6 @@ NewFileDialog::NewFileDialog(QWidget* parent, const QString& initial_dir)
     QFont mono_font("monospace", 10);
     mono_font.setStyleHint(QFont::Monospace);
     m_preview_edit->setFont(mono_font);
-    m_preview_edit->setStyleSheet("background-color: #121316; color: #abb2bf; border: 1px solid #2d313b; border-radius: 4px;");
     right_layout->addWidget(m_preview_edit, 1);
 
     splitter->addWidget(right_widget);

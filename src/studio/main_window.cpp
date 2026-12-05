@@ -29,8 +29,7 @@
 #include "ruby/tools/ground_mesh_studio.h"
 #include "ruby/editor/new_file_dialog.h"
 #include "ruby/editor/model_convert_dialog.h"
-#include "ruby/editor/doc_viewer_dialog.h"
-#include "ruby/editor/desktop_integration_dialog.h"
+#include "ruby/editor/options_dialog.h"
 #include "ruby/editor/ruby_title_bar.h"
 #include "ruby/graph/graphy_canvas.h"
 #include "ruby/graph/graphy_scene_builder.h"
@@ -700,13 +699,15 @@ void StudioMainWindow::open_model_convert_dialog(const QString& source) {
 }
 
 void StudioMainWindow::open_doc_viewer() {
-    auto* dlg = new ruby::editor::DocViewerDialog(this);
-    dlg->show();
+    auto* dialog = findChild<ruby::editor::OptionsDialog*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!dialog) dialog = new ruby::editor::OptionsDialog(this);
+    dialog->openPage(ruby::editor::OptionsPage::EngineDocs);
 }
 
 void StudioMainWindow::open_desktop_integration() {
-    auto* dlg = new ruby::editor::DesktopIntegrationDialog(this);
-    dlg->exec();
+    auto* dialog = findChild<ruby::editor::OptionsDialog*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!dialog) dialog = new ruby::editor::OptionsDialog(this);
+    dialog->openPage(ruby::editor::OptionsPage::Desktop);
 }
 
 void StudioMainWindow::open_node_graph(const QString& file_path) {
