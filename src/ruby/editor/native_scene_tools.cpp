@@ -307,6 +307,52 @@ QList<QByteArray> serializedComponents(const QByteArray& object) {
 
 QByteArray makePrimitive(const QString& kind, const QString& name) {
     const auto id = name.toStdString();
+    if (kind == "CollisionShape" || kind == "ScriptTrigger" || kind == "UtilityShape") {
+        using namespace Caver::Proto;
+        const bool utility = kind == "UtilityShape";
+        const bool trigger = kind == "ScriptTrigger";
+        Scene scene;
+        auto* object = scene.add_object();
+        object->set_identifier(id);
+        auto* component = object->add_component();
+        component->set_class_name(utility ? "UtilityShape" : "CollisionShape");
+        component->set_identifier(101);
+
+        auto* bounds = object->mutable_local_aabb();
+        bounds->set_x(-60.f);
+        bounds->set_y(-40.f);
+        bounds->set_width(120.f);
+        bounds->set_height(80.f);
+        component->MutableExtension(ShapeComponent::extension)->mutable_rectangle()->CopyFrom(*bounds);
+        if (!utility) {
+            auto* collision = component->MutableExtension(CollisionShapeComponent::extension);
+            collision->set_enabled(true);
+            collision->set_collides(!trigger);
+            collision->set_min_depth(-25.f);
+            collision->set_max_depth(25.f);
+            if (trigger)
+                collision->mutable_on_collide()->set_string("-- Add behavior in Script Hooks.");
+        }
+        return QByteArray::fromStdString(scene.SerializeAsString());
+    }
+    if (kind == "PointLight") {
+        using namespace Caver::Proto;
+        Scene scene;
+        auto* object = scene.add_object();
+        object->set_identifier(id);
+        auto* component = object->add_component();
+        component->set_class_name("Light");
+        component->set_identifier(101);
+        auto* light = component->MutableExtension(LightComponent::extension);
+        light->set_type(LightComponent::TYPE_POINT);
+        light->set_intensity(1.f);
+        light->set_radius(250.f);
+        light->mutable_color()->set_r(1.f);
+        light->mutable_color()->set_g(.82f);
+        light->mutable_color()->set_b(.6f);
+        light->mutable_color()->set_a(1.f);
+        return QByteArray::fromStdString(scene.SerializeAsString());
+    }
     if (kind == "Water") {
         using namespace Caver::Proto;
         Scene scene;
@@ -346,7 +392,6 @@ QByteArray makePrimitive(const QString& kind, const QString& name) {
     av::SceneObject object;
     if (kind == "SpawnPoint") object = av::scene_build_spawn_object(id, 0, 0);
     else if (kind == "Portal") object = av::scene_build_portal_object(id, 0, 0);
-    else if (kind == "CollisionShape") object = av::scene_build_collision_shape_object(id, 0, 0);
     else if (kind == "Terrain") object = av::scene_build_grass_ground_mesh_object(id, 0, 0, 0, 300, 120, "graveyard_grass");
     else object.name = id;
     av::SceneData scene;

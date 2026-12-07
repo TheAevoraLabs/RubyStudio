@@ -99,6 +99,7 @@ public:
     void load_buffer(const QString& text, const QString& file_path,
                      const QString& filerift_type = QString());
     // Re-point the editor at an already-loaded file (used before saving).
+    void set_scene_lua_context(bool enabled) { m_scene_lua_context = enabled; }
     void set_current_file(const QString& file_path);
 
     const QString& current_file_path() const { return m_file_path; }
@@ -248,6 +249,7 @@ private:
 
     QString m_file_path;
     QString m_filerift_type;
+    bool m_scene_lua_context = false;
     bool m_filerift_encode_on_save = true;
 
     // ── charter / large-file state ──────────────────────────────────────────

@@ -2,7 +2,7 @@
 #include "studio_theme.h"
 #include "ruby/theme/ruby_theme.h"
 #include "ruby/editor/native_scene_tools.h"
-#include "ruby/editor/filerift_highlighter.h"
+#include "ruby/editor/lua_hook_editor_dialog.h"
 #include "tools/rubymesh_meta.h"
 
 #include "caver/component/ModelComponent.h"
@@ -37,12 +37,6 @@
 #include "tools/scene_loader.h"
 
 #include <QApplication>
-#include <QDialog>
-#include <QQuickItem>
-#include <QQuickTextDocument>
-#include <QQuickWidget>
-#include <QSignalMapper>
-#include <QVBoxLayout>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
@@ -1303,40 +1297,40 @@ void RecaverViewport::openLuaHookEditor(int index, QWidget* parent, std::optiona
         std::optional<ruby::InspectedComponent> component;
         QByteArray data;
         Caver::FileRift::LuaHook hook;
-        QString readOnlyReason;
     };
     std::vector<Target> targets;
-    QVariantList choices;
+    QVector<ruby::editor::LuaHookEntry> choices;
     int preferred = -1;
     const auto collect = [&](const QByteArray& data, const char* type, const QString& label,
-                             const std::optional<ruby::InspectedComponent>& component, const QString& readOnlyReason = {}) {
+                             const std::optional<ruby::InspectedComponent>& component,
+                             const QString& origin, const QString& readOnlyReason = {}) {
         for (const auto& hook : Caver::FileRift::LuaHooks(data.toStdString(), type)) {
             if (preferred < 0 && component && componentId && component->id == componentId &&
                 (preferredPath.empty() || preferredPath == hook.path))
                 preferred = static_cast<int>(targets.size());
-            targets.push_back({component, data, hook, readOnlyReason});
-            const QString state = hook.bytecodeOnly ? tr("Compiled only")
-                : hook.source.empty() ? tr("Empty") : tr("Has script");
-            choices.append(QVariantMap{{"label", label + QStringLiteral(" · ") + QString::fromStdString(hook.label)},
-                                       {"source", QString::fromStdString(hook.source)},
-                                       {"detail", readOnlyReason.isEmpty() ? state : tr("Read-only")},
-                                       {"readOnlyReason", readOnlyReason}, {"bytecodeOnly", hook.bytecodeOnly}});
+            targets.push_back({component, data, hook});
+            choices.append({label + QStringLiteral(" · ") + QString::fromStdString(hook.label),
+                            QString::fromStdString(hook.source), origin, readOnlyReason, hook.bytecodeOnly});
         }
     };
 
     Caver::Proto::SceneObject objectSource;
     const auto raw = ruby::native_scene::serializedObject(originalScene, index);
     if (!objectSource.ParseFromArray(raw.constData(), raw.size())) return;
+    bool inheritedOnLoad = false;
     if (!objectSource.has_on_load()) {
         const auto inherited = ruby::native_scene::templateObject(sourceTemplateDefinition(index, originalScene));
         Caver::Proto::SceneObject definition;
-        if (definition.ParseFromArray(inherited.constData(), inherited.size()) && definition.has_on_load())
+        if (definition.ParseFromArray(inherited.constData(), inherited.size()) && definition.has_on_load()) {
             objectSource.mutable_on_load()->CopyFrom(definition.on_load());
+            inheritedOnLoad = true;
+        }
     }
     // Object-level hooks only need the Program itself. Component hooks are collected separately.
     Caver::Proto::SceneObject objectHook;
     if (objectSource.has_on_load()) objectHook.mutable_on_load()->CopyFrom(objectSource.on_load());
-    collect(QByteArray::fromStdString(objectHook.SerializeAsString()), "object", tr("Scene Object"), std::nullopt);
+    collect(QByteArray::fromStdString(objectHook.SerializeAsString()), "object", tr("Scene Object"), std::nullopt,
+            inheritedOnLoad ? tr("Inherited from template") : tr("Scene object"));
     const bool ground = state_->session->IsGroundMeshObject(state_->session->ObjectAt(index));
     for (const auto& component : object->components) {
         const auto data = component.source.isEmpty()
@@ -1355,83 +1349,40 @@ void RecaverViewport::openLuaHookEditor(int index, QWidget* parent, std::optiona
 
         auto label = QString::fromStdString(Caver::FileRift::ComponentDisplayName(component.className.toStdString()));
         if (component.id) label += tr(" #%1").arg(*component.id);
-        collect(data, "component", label, component, reason);
+        const auto origin = component.origin == ruby::ComponentOrigin::Inherited ? tr("Inherited component")
+            : component.origin == ruby::ComponentOrigin::Override ? tr("Local override") : tr("Scene component");
+        collect(data, "component", label, component, origin, reason);
     }
 
-    QDialog dialog(parent, Qt::Dialog | Qt::FramelessWindowHint);
-    dialog.setWindowTitle(tr("Add Lua Script"));
-    dialog.setAttribute(Qt::WA_TranslucentBackground);
-    dialog.setMinimumSize(500, 420);
-    dialog.resize(660, 485);
-    auto* layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(0, 0, 0, 0);
-    auto* view = new QQuickWidget(&dialog);
-    auto format = view->format();
-    format.setAlphaBufferSize(8);
-    view->setFormat(format);
-    view->setClearColor(Qt::transparent);
-    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    layout->addWidget(view);
-    const auto& palette = ruby::theme::get_palette(ruby::theme::get_current_theme());
-    view->setInitialProperties({{QStringLiteral("theme"), ruby::theme::qml_tokens(palette)}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ruby/authoring/LuaHookDialog.qml")));
-    auto* picker = view->rootObject();
-    if (!picker) {
-        const auto errors = view->errors();
-        emit errorOccurred(errors.isEmpty() ? tr("Could not open the Lua hook editor.") : errors.first().description());
-        return;
-    }
-    if (auto* document = picker->property("scriptDocument").value<QQuickTextDocument*>()) {
-        auto* highlighter = new ruby::filerift::FileRiftHighlighter(document->textDocument());
-        highlighter->set_is_pure_lua(true);
-    }
-    picker->setProperty("targetName", object->name);
-    picker->setProperty("hooks", choices);
-    picker->setProperty("selectedHook", std::max(0, preferred));
-    QObject::connect(picker, SIGNAL(cancelled()), &dialog, SLOT(reject()));
+    ruby::editor::LuaHookEditorDialog dialog(parent, object->name, choices, preferred,
+        [&](int chosen, const std::optional<QString>& source) -> QString {
+            const auto& target = targets.at(static_cast<std::size_t>(chosen));
+            if (!choices.at(chosen).readOnlyReason.isEmpty())
+                return choices.at(chosen).readOnlyReason;
+            if (isSimulating() || hasPlacementDraft() || sceneBytes() != originalScene)
+                return tr("The scene changed. Reopen the editor before applying this hook.");
 
-    QSignalMapper submit;
-    submit.setMapping(picker, 0);
-    QObject::connect(picker, SIGNAL(submitted()), &submit, SLOT(map()));
-    connect(&submit, &QSignalMapper::mappedInt, &dialog, [&](int) {
-        const int chosen = picker->property("selectedHook").toInt();
-        if (chosen < 0 || static_cast<std::size_t>(chosen) >= targets.size()) return;
-        const auto& target = targets[chosen];
-        if (!target.readOnlyReason.isEmpty()) return;
-        if (isSimulating() || hasPlacementDraft() || sceneBytes() != originalScene) {
-            picker->setProperty("errorText", tr("The scene changed. Reopen this editor to choose the current hook."));
-            return;
-        }
-        const auto source = picker->property("scriptText").toString().toStdString();
-        if (source == target.hook.source) {
-            dialog.accept();
-            return;
-        }
-        std::string result, diagnostic;
-        if (!Caver::FileRift::SetLuaHook(target.data.toStdString(), target.component ? "component" : "object",
-                                       target.hook.path, source, result, &diagnostic)) {
-            picker->setProperty("errorText", QString::fromStdString(diagnostic));
-            return;
-        }
-        QString error;
-        if (target.component) {
-            if (editComponent(index, *target.component, QByteArray::fromStdString(result), error)) {
-                dialog.accept();
-                return;
+            std::string result, diagnostic;
+            const auto bytes = target.data.toStdString();
+            const char* type = target.component ? "component" : "object";
+            const bool encoded = source
+                ? Caver::FileRift::SetLuaHook(bytes, type, target.hook.path, source->toStdString(), result, &diagnostic)
+                : Caver::FileRift::ClearLuaHook(bytes, type, target.hook.path, result, &diagnostic);
+            if (!encoded)
+                return diagnostic.empty() ? tr("Could not encode this Lua hook.") : QString::fromStdString(diagnostic);
+            if (target.component) {
+                QString error;
+                if (editComponent(index, *target.component, QByteArray::fromStdString(result), error)) return {};
+                return error.isEmpty() ? tr("Could not apply this component hook.") : error;
             }
-        } else {
+
             Caver::Proto::SceneObject updated;
             if (updated.ParseFromString(result) && updated.has_on_load() &&
                 applySceneEdit(ruby::native_scene::editObjectOnLoad(originalScene, index,
-                    QByteArray::fromStdString(updated.on_load().SerializeAsString())), index)) {
-                dialog.accept();
-                return;
-            }
-            error = tr("Could not save the object’s On Load hook.");
-        }
-        picker->setProperty("errorText", error);
-    });
-    view->setFocus(Qt::OtherFocusReason);
+                    QByteArray::fromStdString(updated.on_load().SerializeAsString())), index))
+                return {};
+            return tr("Could not apply the object’s On Load hook.");
+        });
     dialog.exec();
 }
 

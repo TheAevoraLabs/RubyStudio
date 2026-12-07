@@ -1944,6 +1944,7 @@ bool ScriptIDEWidget::extract_local_context(int& out_local_line,
     const bool pureLua = (file_ext_or_type() == "lua" || file_ext_or_type() == ".lua");
     out_analysis = {};
     out_analysis.is_lua_file = pureLua;
+    out_analysis.scene_lua_context = m_scene_lua_context;
     out_analysis.chunk_flag.resize(static_cast<size_t>(endBlk - startBlk + 1), pureLua);
     out_analysis.chunk_start.resize(static_cast<size_t>(endBlk - startBlk + 1), false);
     out_analysis.chunk_end.resize(static_cast<size_t>(endBlk - startBlk + 1), false);

@@ -5,6 +5,7 @@
 #include "studio/recaver_viewport.h"
 #include "studio/studio_theme.h"
 #include "caver/proto/Scene.pb.h"
+#include "caver/editor/SceneObjectRoles.h"
 #include "native_scene_tools.h"
 #include "tools/scene_loader.h"
 
@@ -88,34 +89,105 @@ Catalog readCatalog(const QByteArray& bytes, const QString& resources) {
     return catalog;
 }
 
+struct TemplateTags {
+    QString category;
+    QString role;
+    QString search;
+};
+
+TemplateTags templateTags(const Caver::Proto::SceneObject& object) {
+    using namespace Caver::Proto;
+    using namespace Caver::Editor;
+    SceneObjectRoleFacts facts;
+    bool terrain = false, visible = false, actor = false, water = false;
+    QStringList components;
+    for (int j = 0; j < object.component_size(); ++j) {
+        const auto& component = object.component(j);
+        if (!component.class_name().empty()) components.append(QString::fromStdString(component.class_name()));
+        terrain |= component.HasExtension(GroundMeshComponent::extension) ||
+                   component.HasExtension(GroundPolygonComponent::extension) ||
+                   component.HasExtension(GroundMeshGeneratorComponent::extension);
+        visible |= component.HasExtension(ModelComponent::extension) ||
+                   component.HasExtension(SpriteComponent::extension) ||
+                   component.HasExtension(BackgroundComponent::extension);
+        actor |= component.HasExtension(MonsterEntityComponent::extension) ||
+                 component.HasExtension(EntityComponent::extension) ||
+                 component.HasExtension(CollectableItemComponent::extension);
+        water |= component.HasExtension(WaterMeshComponent::extension);
+        facts.spawn |= component.HasExtension(SpawnPointComponent::extension);
+        facts.portal |= component.HasExtension(PortalComponent::extension);
+        facts.audio |= component.HasExtension(SoundEffectComponent::extension);
+        facts.effects |= component.HasExtension(FireEmitterComponent::extension) ||
+                         component.HasExtension(SimpleGlowComponent::extension) ||
+                         component.HasExtension(ParticleEmitterComponent::extension);
+        facts.program |= component.HasExtension(ProgramComponent::extension);
+        facts.trigger3D |= component.HasExtension(Trigger3DComponent::extension);
+        if (component.HasExtension(LightComponent::extension)) {
+            ++facts.lights;
+            facts.pointLight |= component.GetExtension(LightComponent::extension).type() ==
+                                LightComponent::TYPE_POINT;
+        }
+        if (component.HasExtension(CollisionShapeComponent::extension)) {
+            facts.collision = true;
+            const auto& collider = component.GetExtension(CollisionShapeComponent::extension);
+            for (const auto* program : {&collider.on_collide(), &collider.on_collision_end(), &collider.on_receive_damage()}) {
+                ObserveSceneRoleCallback(program->string(), facts);
+                facts.trigger |= !program->bytes().empty();
+            }
+        }
+    }
+    const auto role = ResolveSceneObjectRole(facts);
+    const auto tag = [&](const char* category, const QString& label) {
+        return TemplateTags{QString::fromLatin1(category), label, components.join(' ')};
+    };
+    if (terrain || water) return tag("terrain", terrain ? QObject::tr("Ground mesh") : QObject::tr("Water"));
+    if (actor) return tag("actors", QObject::tr("Entity"));
+    const auto label = QObject::tr(SceneObjectRoleInfo(role).label);
+    if (facts.lights) {
+        const auto light = facts.pointLight ? SceneObjectRole::PointLight : SceneObjectRole::LightRig;
+        return tag("lighting", QObject::tr(SceneObjectRoleInfo(light).label));
+    }
+    switch (role) {
+    case SceneObjectRole::Portal:
+    case SceneObjectRole::Spawn:
+    case SceneObjectRole::CameraRegion:
+    case SceneObjectRole::TeleportRegion:
+    case SceneObjectRole::Trigger:
+    case SceneObjectRole::Trigger3D:
+        return tag("regions", label);
+    case SceneObjectRole::Effects:
+    case SceneObjectRole::Audio:
+        return tag("effects", label);
+    case SceneObjectRole::Program:
+        return tag("logic", label);
+    default:
+        if (visible) return tag("props", QObject::tr("Model or scenery"));
+        if (facts.collision) return tag("regions", label);
+        return tag("logic", QObject::tr("Template"));
+    }
+}
+
 QVariantList pickerCatalog(const QByteArray& sceneLibrary, const QString& directory) {
     using namespace Caver::Proto;
     QVariantList entries;
-    const auto add = [&](const QString& kind, const QString& name, const QString& key,
-                         const QString& detail, const QString& library = QString()) {
-        entries.append(QVariantMap{{"kind", kind}, {"name", name}, {"key", key},
-                                   {"detail", detail}, {"library", library}});
-    };
-    const auto addLibrary = [&](const ObjectLibrary& library, const QString& key, const QString& label) {
-        if (library.template__size() == 0) return;
-        add("library", label, key, QObject::tr("%n template(s)", nullptr, library.template__size()));
-        for (int i = 0; i < library.template__size(); ++i) {
+    const auto addLibrary = [&](const ObjectLibrary& library, const QString& key, const QString& source) {
+        int count = 0;
+        QSet<QString> known;
+        // The engine uses the last definition for duplicate names within a library.
+        for (int i = library.template__size() - 1; i >= 0; --i) {
             const auto& object = library.template_(i).object();
-            if (object.identifier().empty()) continue;
-            QString type = QObject::tr("Logic");
-            for (int j = 0; j < object.component_size(); ++j) {
-                const auto& component = object.component(j);
-                if (component.HasExtension(GroundMeshComponent::extension) ||
-                    component.HasExtension(GroundPolygonComponent::extension)) {
-                    type = QObject::tr("Ground mesh");
-                    break;
-                }
-                if (component.HasExtension(ModelComponent::extension))
-                    type = QObject::tr("Model");
-            }
             const auto name = QString::fromStdString(object.identifier());
-            add("template", name, name, type, key);
+            if (name.isEmpty() || known.contains(name)) continue;
+            known.insert(name);
+            const auto tags = templateTags(object);
+            entries.append(QVariantMap{{"kind", "template"}, {"name", name}, {"key", name},
+                {"detail", tags.role}, {"category", tags.category}, {"search", tags.search},
+                {"source", source}, {"library", key}});
+            ++count;
         }
+        if (count)
+            entries.append(QVariantMap{{"kind", "library"}, {"name", source}, {"key", key},
+                {"detail", QObject::tr("%n template(s)", nullptr, count)}});
     };
 
     ObjectLibrary embedded;
@@ -129,19 +201,20 @@ QVariantList pickerCatalog(const QByteArray& sceneLibrary, const QString& direct
         const auto extension = file.suffix().toLower();
         const auto relative = root.relativeFilePath(file.absoluteFilePath());
         if (extension == "glb" || extension == "pod") {
-            add("model", file.completeBaseName(), file.absoluteFilePath(), relative);
+            entries.append(QVariantMap{{"kind", "model"}, {"name", file.completeBaseName()},
+                {"key", file.absoluteFilePath()}, {"detail", relative}});
         } else if (file.suffix() == "scl") {
-            const auto key = relative.chopped(4);
             QFile input(file.absoluteFilePath());
             ObjectLibrary library;
             if (input.open(QIODevice::ReadOnly) && library.ParseFromString(input.readAll().toStdString()))
-                addLibrary(library, key, relative);
+                addLibrary(library, relative.chopped(4), relative);
         }
     }
     std::sort(entries.begin(), entries.end(), [](const auto& first, const auto& second) {
         const auto left = first.toMap();
         const auto right = second.toMap();
-        return QString::localeAwareCompare(left.value("name").toString(), right.value("name").toString()) < 0;
+        const int order = QString::localeAwareCompare(left.value("name").toString(), right.value("name").toString());
+        return order ? order < 0 : left.value("source").toString() < right.value("source").toString();
     });
     return entries;
 }
@@ -240,6 +313,7 @@ void RubyMainWindow::open_native_object_picker() {
         return pickerCatalog(sceneLibrary, resources->directory());
     }));
     view->setFocus(Qt::OtherFocusReason);
+    QMetaObject::invokeMethod(picker, "focusSearch", Qt::QueuedConnection);
     if (dialog.exec() != QDialog::Accepted || active_native_viewport() != viewport || !native_scene_editable())
         return;
     const auto kind = picker->property("chosenKind").toString();
@@ -264,7 +338,9 @@ void RubyMainWindow::open_native_object_picker() {
         const auto definition = file.open(QIODevice::ReadOnly) ? native_scene::serializedTemplate(file.readAll(), name)
                                                               : QByteArray();
         Caver::Proto::Scene single;
-        single.add_object()->set_template_name(name.toStdString());
+        auto* object = single.add_object();
+        object->set_identifier(name.toStdString());
+        object->set_template_name(name.toStdString());
         if (!viewport->hasTemplate(name) && !viewport->hasTemplate(name + "_3d")) {
             single.mutable_object_library()->add_imported_library(library.toStdString());
             if (!definition.isEmpty() && viewport->appendObject(QByteArray::fromStdString(single.SerializeAsString()),

@@ -1,4 +1,19 @@
 {
+  "lua:Program.Wait": {
+    "summary": "Yields the current scene script for the given number of seconds.",
+    "description": "The scene scheduler resumes the program after its wait timer expires. This function yields the current Lua coroutine.",
+    "example": "Program.Wait(0.25)",
+    "provenance": "ProgramState.cpp"
+  },
+  "lua:Program.SetKeepActive": {
+    "summary": "Allows a child program to update while its parent is blocked.",
+    "example": "Program.SetKeepActive(true)",
+    "provenance": "ProgramState.cpp"
+  },
+  "lua:Program.Print": {
+    "summary": "Compatibility binding. The current implementation returns without logging.",
+    "provenance": "ProgramState.cpp"
+  },
   "lua:Camera3D.SetPosition": {
     "summary": "Sets the 3D camera world position.",
     "description": "Positions the active 3D camera in world coordinates (X, Y, Z). Only active when the scene is in 3D mode.",

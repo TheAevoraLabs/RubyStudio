@@ -705,7 +705,7 @@ if(ENABLE_RECAVER)
     qt_add_resources(ruby_studio ruby_desktop_picker
         PREFIX "/ruby/authoring"
         BASE "src/ruby/editor/qml"
-        FILES "src/ruby/editor/qml/PlaceObjectDialog.qml" "src/ruby/editor/qml/LuaHookDialog.qml"
+        FILES "src/ruby/editor/qml/PlaceObjectDialog.qml"
     )
     if(DEFINED ENV{CAVER_ENGINE_PATH})
         set(recaver_source_default "$ENV{CAVER_ENGINE_PATH}")
@@ -718,6 +718,7 @@ if(ENABLE_RECAVER)
     ruby_add_recaver_editor(ruby_studio "${recaver_source}")
     target_sources(ruby_studio PRIVATE
         src/studio/recaver_viewport.cpp
+        src/ruby/editor/lua_hook_editor_dialog.cpp
         src/studio/recaver_viewport.h
         src/studio/recaver_model_viewport.cpp
         src/studio/model_sketch_panel.cpp
@@ -751,6 +752,7 @@ if(ENABLE_RECAVER)
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ruby/database/catalog_overlay.json"
                 "${recaver_source}/engine/caver/editor/FileRiftDescriptors.h"
                 "${recaver_source}/engine/caver/component/ComponentFactory.cpp"
+                "${recaver_source}/engine/caver/scripting/ProgramState.cpp"
             COMMENT "Regenerating RubyGX engine intelligence catalog"
         )
         add_custom_target(ruby_generate_catalog DEPENDS

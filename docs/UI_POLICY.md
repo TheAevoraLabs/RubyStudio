@@ -20,6 +20,7 @@ Keep persisted theme IDs stable. Apply changes immediately from Ruby Options →
 - Use the canvas for documents and output, the surface for panels, and the raised surface for controls and headers. Separate regions with one subdued divider. Use compact, consistent spacing for adjacent controls and reserve larger gaps for page-level grouping.
 - Give hover, keyboard focus, selection, disclosure, disabled state and validation distinct treatments. Reserve danger colors for destructive intent and errors. An expanded Inspector section stays neutral and shows its state through the chevron; a selected component row uses the selection color. Use text or an icon alongside color when communicating status.
 - Keep text, actions and keyboard paths usable in narrow docks. Let long document and path labels elide, wrap or scroll as appropriate. Use the OS text scaling and verify the work area at normal and high display density.
+- Use the native Source editor for scene hooks so line numbers, completion, hover documentation and compiler feedback follow the same behavior.
 - In the code editor, keep regular text, syntax colors, selected text, the active line, gutters, completion and diagnostics distinct. Draw editor chrome from the shared palette. Preserve the language-specific source highlighter and check contrast in each supported dark preset.
 - Ruby Options owns persistent editor preferences and desktop integration. External entry points open its relevant page. Place contextual commands, like editing a component or launching a model handoff, alongside the work that uses them.
 - Ruby Touch retains its mobile layout and theme lifecycle. Follow the same visual role vocabulary for mobile QML without importing desktop dimensions or window behavior.
@@ -32,4 +33,4 @@ Keep persisted theme IDs stable. Apply changes immediately from Ruby Options →
 
 ## Desktop verification
 
-Check theme persistence across reopening, keyboard navigation through Options and Inspector headers, and matching colors across the workspace and both QML authoring dialogs. Open a populated scene and verify that identity, transform, Lua hooks, inherited fields, asset links and component actions remain usable with the Inspector dock narrowed.
+Check theme persistence across reopening, keyboard navigation through Options and Inspector headers, and matching colors across the workspace, the QML Add Object picker and the native Script Hooks dialog. Open a populated scene and verify that identity, transform, Lua hooks, inherited fields, asset links and component actions remain usable with the Inspector dock narrowed.

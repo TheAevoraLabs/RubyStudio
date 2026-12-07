@@ -14,8 +14,15 @@ Rectangle {
     property string chosenName: ""
     property string chosenLibrary: ""
     property string iconFamily: ""
-    property string libraryKey: "groundmeshes"
-    property string libraryName: qsTr("Ground Meshes")
+    property string libraryKey: "*"
+    property string libraryName: qsTr("All Sources")
+    property string category: ""
+    readonly property var categories: [
+        { name: qsTr("All types"), key: "" }, { name: qsTr("Lighting"), key: "lighting" },
+        { name: qsTr("Regions and triggers"), key: "regions" }, { name: qsTr("Effects and audio"), key: "effects" },
+        { name: qsTr("Logic"), key: "logic" }, { name: qsTr("Terrain and water"), key: "terrain" },
+        { name: qsTr("Entities"), key: "actors" }, { name: qsTr("Models and scenery"), key: "props" }
+    ]
     property string biome: ""
     signal confirmed()
     signal cancelled()
@@ -24,18 +31,24 @@ Rectangle {
                                    "Fiery Depths", "Snowy", "Icecastle", "Wasteland",
                                    "Florennum", "House"]
     readonly property var primitives: [
-        { kind: "primitive", key: "Water", name: qsTr("Water / Fluid Pool"),
-          detail: qsTr("A textured water volume with a surface") },
-        { kind: "primitive", key: "SpawnPoint", name: qsTr("Spawn Point"),
-          detail: qsTr("Player entrance or checkpoint") },
-        { kind: "primitive", key: "Portal", name: qsTr("Portal Gate"),
-          detail: qsTr("A zone for transitioning between scenes") },
-        { kind: "primitive", key: "Empty", name: qsTr("Empty Object"),
+        { kind: "primitive", key: "Empty", glyph: "\uf067", name: qsTr("Empty Object"),
           detail: qsTr("A scene object ready for components") },
-        { kind: "primitive", key: "CollisionShape", name: qsTr("Collision Shape"),
-          detail: qsTr("A rectangle for 2.5D collision") },
-        { kind: "primitive", key: "Terrain", name: qsTr("Terrain Outline"),
-          detail: qsTr("An editable ground polygon and generated mesh") }
+        { kind: "primitive", key: "SpawnPoint", glyph: "\uf3c5", name: qsTr("Spawn Point"),
+          detail: qsTr("Player entrance or checkpoint") },
+        { kind: "primitive", key: "Portal", glyph: "\uf52b", name: qsTr("Portal"),
+          detail: qsTr("A transition to a scene and spawn point") },
+        { kind: "primitive", key: "ScriptTrigger", glyph: "\uf0e7", name: qsTr("Script Trigger"),
+          detail: qsTr("A non-solid 2D region with a Lua collision hook") },
+        { kind: "primitive", key: "PointLight", glyph: "\uf0eb", name: qsTr("Point Light"),
+          detail: qsTr("An editable native Caver light") },
+        { kind: "primitive", key: "UtilityShape", glyph: "\uf065", name: qsTr("Utility Shape"),
+          detail: qsTr("A region for camera focus, motion, or script references") },
+        { kind: "primitive", key: "CollisionShape", glyph: "\uf24d", name: qsTr("Collision Shape"),
+          detail: qsTr("A solid 2D collision rectangle") },
+        { kind: "primitive", key: "Terrain", glyph: "\uf6fc", name: qsTr("Terrain Outline"),
+          detail: qsTr("An editable ground polygon and generated mesh") },
+        { kind: "primitive", key: "Water", glyph: "\uf773", name: qsTr("Water Volume"),
+          detail: qsTr("A textured water volume with a surface") }
     ]
 
     readonly property color surface: theme.surface
@@ -48,11 +61,11 @@ Rectangle {
     readonly property color accentFill: Qt.rgba(accent.r, accent.g, accent.b, 0.20)
     readonly property var tabIcons: ["\uf1b2", "\uf5fd", "\uf07b", "\uf067"]
     readonly property var counts: {
-        const totals = [0, 0, 0]
+        const totals = [0, 0, 0, primitives.length]
         for (const entry of catalog) {
             if (entry.kind === "model")
                 totals[0]++
-            else if (entry.kind === "template" && entry.library === libraryKey)
+            else if (entry.kind === "template")
                 totals[1]++
             else if (entry.kind === "library")
                 totals[2]++
@@ -61,16 +74,27 @@ Rectangle {
     }
 
     readonly property var cards: {
-        const query = search.text.trim().toLowerCase()
-        const kinds = ["model", "template", "library", "primitive"]
-        const kind = kinds[tabs.currentIndex]
+        const query = search.text.trim().toLowerCase().split(/\s+/).filter(Boolean)
+        const page = tabs.currentIndex
         const filterBiome = biome.toLowerCase().replace(/ /g, "_")
-        const entries = kind === "primitive" ? primitives : catalog
-        return entries.filter(entry => entry.kind === kind &&
-            (kind !== "template" || entry.library === libraryKey) &&
-            (kind !== "template" || !filterBiome || entry.name.toLowerCase().includes(filterBiome)) &&
-            (entry.name.toLowerCase().includes(query) || entry.detail.toLowerCase().includes(query)))
+        const entries = page === 3 ? primitives : catalog
+        return entries.filter(entry => {
+            if (page === 0 && entry.kind !== "model")
+                return false
+            if (page === 2 && entry.kind !== "library")
+                return false
+            if (page === 1 && (entry.kind !== "template" || (libraryKey !== "*" && entry.library !== libraryKey)))
+                return false
+            if (page === 1 && category && entry.category !== category)
+                return false
+            if (page === 1 && filterBiome && !entry.name.toLowerCase().includes(filterBiome))
+                return false
+            const lookup = [entry.name, entry.detail, entry.source, entry.search].join(" ").toLowerCase()
+            return query.every(term => lookup.includes(term))
+        })
     }
+
+    function focusSearch() { search.forceActiveFocus() }
 
     function activate(entry) {
         if (!entry)
@@ -163,7 +187,7 @@ Rectangle {
             radius: height / 2
             color: control.checked ? root.accentFill :
                 (control.hovered || control.down ? root.pressedSurface : root.raisedSurface)
-            border.color: control.checked || control.visualFocus ? root.accent : root.outline
+            border.color: control.visualFocus ? root.theme.focus : root.outline
             Behavior on color { ColorAnimation { duration: 120 } }
         }
     }
@@ -192,8 +216,8 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: [qsTr("Place 3D Model"), qsTr("Place Prefab — %1").arg(root.libraryName),
-                           qsTr("Browse Archetype Libraries"), qsTr("Place Primitive / Logic")][tabs.currentIndex]
+                    text: [qsTr("Place 3D Model"), qsTr("Place a Template"),
+                           qsTr("Browse Object Libraries"), qsTr("Place a Primitive")][tabs.currentIndex]
                     color: root.textPrimary
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -202,9 +226,9 @@ Rectangle {
                     color: root.textSecondary
                     font.pixelSize: 11
                     text: [qsTr("%1 models available").arg(root.cards.length),
-                           qsTr("%1 templates in %2").arg(root.cards.length).arg(root.libraryName),
+                           qsTr("%1 templates · %2").arg(root.cards.length).arg(root.libraryName),
                            qsTr("%1 libraries discovered").arg(root.cards.length),
-                           qsTr("Quick spawn markers")][tabs.currentIndex]
+                           qsTr("%1 built-in scene objects").arg(root.cards.length)][tabs.currentIndex]
                 }
             }
 
@@ -238,22 +262,28 @@ Rectangle {
             objectName: "ObjectPickerTabs"
             Layout.fillWidth: true
             spacing: 6
+            currentIndex: 1
             background: Item {}
             onCurrentIndexChanged: {
+                if (!categoryFilter || !search || !cardsView)
+                    return
+                root.category = ""
+                categoryFilter.currentIndex = 0
                 search.clear()
                 cardsView.currentIndex = 0
                 cardsView.positionViewAtBeginning()
             }
             PickerTab { text: qsTr("3D Models"); glyph: root.tabIcons[0]; count: root.counts[0] }
-            PickerTab { text: qsTr("Prefabs"); glyph: root.tabIcons[1]; count: root.counts[1] }
+            PickerTab { text: qsTr("Templates"); glyph: root.tabIcons[1]; count: root.counts[1] }
             PickerTab { text: qsTr("Libraries"); glyph: root.tabIcons[2]; count: root.counts[2] }
-            PickerTab { text: qsTr("Primitives"); glyph: root.tabIcons[3] }
+            PickerTab { text: qsTr("Primitives"); glyph: root.tabIcons[3]; count: root.counts[3] }
         }
 
         Controls.TextField {
             id: search
             Layout.fillWidth: true
-            placeholderText: qsTr("Filter by name or type…")
+            objectName: "ObjectPickerSearch"
+            placeholderText: qsTr("Search names, components or sources…")
             placeholderTextColor: root.textSecondary
             color: root.textPrimary
             padding: 9
@@ -269,6 +299,41 @@ Rectangle {
                 cardsView.currentIndex = Math.max(0, cardsView.currentIndex)
             }
             Component.onCompleted: forceActiveFocus()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: tabs.currentIndex === 1
+            Controls.ComboBox {
+                id: categoryFilter
+                objectName: "ObjectPickerCategory"
+                model: root.categories
+                implicitWidth: 190
+                textRole: "name"
+                valueRole: "key"
+                Accessible.name: qsTr("Filter by object type")
+                palette.button: root.raisedSurface
+                palette.buttonText: root.textPrimary
+                palette.window: root.surface
+                palette.text: root.textPrimary
+                onActivated: {
+                    root.category = currentValue
+                    cardsView.currentIndex = 0
+                    cardsView.positionViewAtBeginning()
+                }
+            }
+            PickerButton {
+                visible: tabs.currentIndex === 1 && root.libraryKey !== "*"
+                text: qsTr("Show All Sources")
+                onClicked: {
+                    root.libraryKey = "*"
+                    root.libraryName = qsTr("All Sources")
+                    root.biome = ""
+                    cardsView.currentIndex = 0
+                    cardsView.positionViewAtBeginning()
+                }
+            }
+            Item { Layout.fillWidth: true }
         }
 
         Flow {
@@ -303,7 +368,7 @@ Rectangle {
                 id: cardsView
                 anchors.fill: parent
                 cellWidth: width / (width >= 540 ? 2 : 1)
-                cellHeight: 61
+                cellHeight: 71
                 clip: true
                 model: root.cards
                 currentIndex: 0
@@ -319,11 +384,17 @@ Rectangle {
                     width: cardsView.cellWidth - 10
                     height: cardsView.cellHeight - 7
                     highlighted: cardsView.currentIndex === index
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: 600
+                    Controls.ToolTip.text: card.modelData.source
+                        ? qsTr("%1 · %2 · %3").arg(card.modelData.name).arg(card.modelData.detail).arg(card.modelData.source)
+                        : qsTr("%1 · %2").arg(card.modelData.name).arg(card.modelData.detail)
                     onClicked: root.activate(modelData)
                     background: Rectangle {
                         radius: 6
-                        color: card.hovered || card.highlighted ? root.raisedSurface : root.surface
-                        border.color: card.highlighted ? root.accent : root.outline
+                        color: card.highlighted ? root.theme.selection :
+                            card.hovered ? root.raisedSurface : root.surface
+                        border.color: card.visualFocus ? root.theme.focus : root.outline
                     }
                     contentItem: RowLayout {
                         spacing: 12
@@ -337,7 +408,7 @@ Rectangle {
                                 font.family: root.iconFamily
                                 font.pixelSize: 14
                                 color: card.modelData.kind === "model" ? root.theme.info : root.textSecondary
-                                text: ({
+                                text: card.modelData.glyph || ({
                                     model: "\uf1b2", template: "\uf5fd",
                                     library: "\uf07b", primitive: "\uf067"
                                 })[card.modelData.kind] || ""
@@ -356,7 +427,9 @@ Rectangle {
                             }
                             Text {
                                 width: parent.width
-                                text: card.modelData.detail
+                                text: card.modelData.source
+                                    ? qsTr("%1 · %2").arg(card.modelData.detail).arg(card.modelData.source)
+                                    : card.modelData.detail
                                 color: root.textSecondary
                                 font.pixelSize: 11
                                 elide: Text.ElideMiddle

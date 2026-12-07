@@ -41,6 +41,7 @@ struct Diagnostic {
 
 struct AnalysisResult {
     bool is_lua_file = false;
+    bool scene_lua_context = false;
     std::vector<std::string> scope_cache;       // scope per line
     std::vector<bool> chunk_flag;               // true if line is inside $...$end Lua chunk
     std::vector<bool> chunk_start;              // true if line opens a chunk

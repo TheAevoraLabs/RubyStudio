@@ -10,6 +10,10 @@ namespace ruby::filerift {
 
 namespace {
 
+bool available_in_context(const ruby::database::CatalogLuaApi& api, const AnalysisResult& analysis) {
+    return !analysis.scene_lua_context || api.context == "scene_lua" || api.context == "shared_mod_scene";
+}
+
 inline std::string trim(const std::string& s) {
     auto wsfront = std::find_if_not(s.begin(), s.end(), [](int c){ return std::isspace(c); });
     auto wsback = std::find_if_not(s.rbegin(), s.rend(), [](int c){ return std::isspace(c); }).base();
@@ -359,11 +363,27 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
     const std::string& prefix = ctx.current_token;
 
     if (ctx.inside_lua) {
+        std::unordered_set<std::string> receivers;
+        if (analysis.scene_lua_context && use_catalog) {
+            for (const auto& api : cat.lua_apis()) {
+                if (!available_in_context(api, analysis)) continue;
+                auto receiver = api.receiver;
+                while (!receiver.empty() && receivers.insert(receiver).second) {
+                    const auto separator = receiver.rfind('.');
+                    if (separator == std::string::npos) break;
+                    receiver.resize(separator);
+                }
+            }
+        }
+        const auto receiverAvailable = [&](const std::string& receiver) {
+            return !analysis.scene_lua_context || receivers.count(receiver) > 0;
+        };
         if (!ctx.lua_module_prefix.empty()) {
             if (use_catalog) {
                 auto apis = cat.find_lua_by_receiver(ctx.lua_module_prefix);
                 std::unordered_set<std::string> seen;
                 for (const auto* api : apis) {
+                    if (!available_in_context(*api, analysis)) continue;
                     if (ctx.is_method_call && api->call_style != "method") continue;
                     int r = match_rank(api->name, prefix);
                     if (r == 0) continue;
@@ -388,7 +408,7 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
                 // Also suggest nested sub-modules, e.g. "Mini." -> "Character", "Component." -> "Health"
                 const std::string dot_prefix = ctx.lua_module_prefix + ".";
                 for (const auto& rec : cat.lua_receivers()) {
-                    if (starts_with_icase(rec, dot_prefix)) {
+                    if (receiverAvailable(rec) && starts_with_icase(rec, dot_prefix)) {
                         std::string sub = rec.substr(dot_prefix.size());
                         if (sub.find('.') != std::string::npos) continue;
                         int r = match_rank(sub, prefix);
@@ -399,7 +419,7 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
                         ci.snippet_suffix = (sub.size() > prefix.size()) ? sub.substr(prefix.size()) : "";
                         ci.kind = CompletionKind::LuaModule;
                         ci.detail = rec + " (Module)";
-                        ci.availability = "scene_lua, mod_lua";
+                        ci.availability = analysis.scene_lua_context ? "scene_lua" : "scene_lua, mod_lua";
                         ci.replace_start_col = ctx.token_start_col;
                         ci.replace_end_col = ctx.token_end_col;
                         ci.priority = 220 + r;
@@ -449,7 +469,7 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
             if (use_catalog) {
                 // Global modules & nested root receivers
                 for (const auto& rec : cat.lua_receivers()) {
-                    if (rec.find('.') != std::string::npos) continue;
+                    if (!receiverAvailable(rec) || rec.find('.') != std::string::npos) continue;
                     int r = match_rank(rec, prefix);
                     if (r == 0) continue;
                     CompletionItem ci;
@@ -458,7 +478,7 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
                     ci.snippet_suffix = (rec.size() > prefix.size()) ? rec.substr(prefix.size()) : "";
                     ci.kind = CompletionKind::LuaModule;
                     ci.detail = "Engine Lua Module";
-                    ci.availability = "scene_lua, mod_lua";
+                    ci.availability = analysis.scene_lua_context ? "scene_lua" : "scene_lua, mod_lua";
                     ci.replace_start_col = ctx.token_start_col;
                     ci.replace_end_col = ctx.token_end_col;
                     ci.priority = 200 + r;
@@ -466,6 +486,7 @@ std::vector<CompletionItem> FileRiftLS::get_completions(
                 }
                 // Global functions (no receiver)
                 for (const auto* api : cat.find_lua_by_receiver("")) {
+                    if (!available_in_context(*api, analysis)) continue;
                     int r = match_rank(api->name, prefix);
                     if (r == 0) continue;
                     CompletionItem ci;
@@ -684,14 +705,21 @@ SymbolResolution FileRiftLS::resolve_symbol(
         }
         if (cat.is_loaded()) {
             auto apis = cat.find_lua_by_full_name(full_lookup);
+            const auto keepAvailable = [&](auto& candidates) {
+                candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto* candidate) {
+                    return !available_in_context(*candidate, analysis);
+                }), candidates.end());
+            };
+            keepAvailable(apis);
             if (apis.empty() && !ctx.lua_module_prefix.empty()) {
                 apis = cat.find_lua_by_receiver(ctx.lua_module_prefix);
-                for (const auto* a : apis) {
-                    if (iequals(a->name, word)) { apis = {a}; break; }
-                }
+                apis.erase(std::remove_if(apis.begin(), apis.end(), [&](const auto* api) {
+                    return !iequals(api->name, word) || !available_in_context(*api, analysis);
+                }), apis.end());
             }
-            if (apis.empty()) {
+            if (apis.empty() && (!analysis.scene_lua_context || ctx.lua_module_prefix.empty())) {
                 apis = cat.find_lua_by_name(word);
+                keepAvailable(apis);
             }
             if (!apis.empty()) {
                 const auto* api = apis.front();
@@ -839,9 +867,12 @@ SignatureHelpInfo FileRiftLS::get_signature_help(
     const auto& cat = ruby::database::EngineCatalog::instance();
     if (!cat.is_loaded()) return info;
     auto apis = cat.find_lua_by_full_name(expr);
-    if (apis.empty()) return info;
+    const auto match = std::find_if(apis.begin(), apis.end(), [&](const auto* api) {
+        return available_in_context(*api, analysis);
+    });
+    if (match == apis.end()) return info;
 
-    const auto* api = apis.front();
+    const auto* api = *match;
     info.active = true;
     info.full_name = api->full_name;
     info.signature = api->signature;

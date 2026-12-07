@@ -5328,7 +5328,7 @@
     "components": 96,
     "cpp_plugins": 147,
     "enums": 22,
-    "lua_apis": 762,
+    "lua_apis": 765,
     "lua_events": 28,
     "messages": 151,
     "unresolved_lua_registrations": 16
@@ -19883,6 +19883,96 @@
       "return_type": "unknown",
       "runtime_guards": [],
       "signature": "Program.IsRunning() -> unknown"
+    },
+    {
+      "availability": [
+        "scene_lua"
+      ],
+      "build_flags": [],
+      "c_function": "ProgramPrint",
+      "call_style": "dot",
+      "context": "scene_lua",
+      "description": "",
+      "example": "",
+      "full_name": "Program.Print",
+      "id": "lua:scene_lua:Program.Print",
+      "implementation_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:66",
+      "name": "Print",
+      "overlay_provenance": "ProgramState.cpp",
+      "params": [],
+      "receiver": "Program",
+      "registration_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:41",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Program.Print() -> void",
+      "summary": "Compatibility binding. The current implementation returns without logging."
+    },
+    {
+      "availability": [
+        "scene_lua"
+      ],
+      "build_flags": [],
+      "c_function": "ProgramSetKeepActive",
+      "call_style": "dot",
+      "context": "scene_lua",
+      "description": "",
+      "example": "Program.SetKeepActive(true)",
+      "full_name": "Program.SetKeepActive",
+      "id": "lua:scene_lua:Program.SetKeepActive",
+      "implementation_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:71",
+      "name": "SetKeepActive",
+      "overlay_provenance": "ProgramState.cpp",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "boolean"
+        }
+      ],
+      "receiver": "Program",
+      "registration_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:42",
+      "return_counts": [
+        0
+      ],
+      "return_type": "void",
+      "runtime_guards": [],
+      "signature": "Program.SetKeepActive(arg1: boolean) -> void",
+      "summary": "Allows a child program to update while its parent is blocked."
+    },
+    {
+      "availability": [
+        "scene_lua"
+      ],
+      "build_flags": [],
+      "c_function": "ProgramWait",
+      "call_style": "dot",
+      "context": "scene_lua",
+      "description": "The scene scheduler resumes the program after its wait timer expires. This function yields the current Lua coroutine.",
+      "example": "Program.Wait(0.25)",
+      "full_name": "Program.Wait",
+      "id": "lua:scene_lua:Program.Wait",
+      "implementation_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:46",
+      "name": "Wait",
+      "overlay_provenance": "ProgramState.cpp",
+      "params": [
+        {
+          "default": "",
+          "name": "arg1",
+          "optional": false,
+          "type": "number"
+        }
+      ],
+      "receiver": "Program",
+      "registration_provenance": "CaverEngine/engine/caver/scripting/ProgramState.cpp:40",
+      "return_counts": [],
+      "return_type": "unknown",
+      "runtime_guards": [],
+      "signature": "Program.Wait(arg1: number) -> unknown",
+      "summary": "Yields the current scene script for the given number of seconds."
     },
     {
       "availability": [

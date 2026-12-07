@@ -1,6 +1,6 @@
 # CaverEngine Lua API Reference (Generated)
 
-Total verified Lua bindings: **762** | Events: **28**
+Total verified Lua bindings: **765** | Events: **28**
 
 ## AnimationController
 
@@ -1727,6 +1727,16 @@ Total verified Lua bindings: **762** | Events: **28**
 
 ### `Program.IsRunning() -> unknown`
 - **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/component/ProgramComponent.cpp:34`
+
+### `Program.Print() -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramState.cpp:41`
+
+### `Program.SetKeepActive(arg1: boolean) -> void`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramState.cpp:42`
+
+### `Program.Wait(arg1: number) -> unknown`
+- **Context**: `scene_lua` | **Call**: `dot` | **Provenance**: `CaverEngine/engine/caver/scripting/ProgramState.cpp:40`
+- **Notes**: The scene scheduler resumes the program after its wait timer expires. This function yields the current Lua coroutine.
 
 ## Properties
 
