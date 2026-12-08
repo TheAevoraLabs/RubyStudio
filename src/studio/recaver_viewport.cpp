@@ -479,7 +479,7 @@ void RecaverViewport::initializeGL() {
 
 void RecaverViewport::cleanupGL(bool recreate) {
     if (!state_->renderer->Context()) return;
-    const bool lighting = gameLighting();
+    const auto lighting = viewportLighting();
     // The scene is reloaded from the authoring message when Qt recreates
     // this surface. Simulation state belongs to the old rendering context.
     if (recreate && hasScene()) {
@@ -504,7 +504,7 @@ void RecaverViewport::cleanupGL(bool recreate) {
         state_->renderer = std::make_unique<Caver::Editor::EditorViewport>(*state_->session);
         state_->lastSelection = -1;
         state_->lastSelectionSet.clear();
-        state_->renderer->SetGameLighting(lighting);
+        state_->renderer->SetLighting(lighting);
         applyStudioTheme();
     }
 }
@@ -578,7 +578,6 @@ void RecaverViewport::paintGL() {
     }
     reportSelection();
     if (changes.simulationChanged) emit stateChanged();
-    if (changes.lightingChanged) emit gameLightingChanged(gameLighting());
     if (changes.meshEditRequested)
         QMetaObject::invokeMethod(this, &RecaverViewport::beginMeshEdit, Qt::QueuedConnection);
     if (changes.meshApplyRequested)
@@ -719,7 +718,7 @@ ruby::RuntimeSnapshot RecaverViewport::runtimeSnapshot(const QString& target) co
             {tr("Pipeline"), tr("ReCaver GL3")},
             {tr("OpenGL context"), tr("%1.%2").arg(format.majorVersion()).arg(format.minorVersion())},
             {tr("Framebuffer"), tr("%1 × %2 px").arg(qRound(width() * devicePixelRatioF())).arg(qRound(height() * devicePixelRatioF()))},
-            {tr("Game lighting"), flag(gameLighting())},
+            {tr("Viewport lighting"), viewportLightingName()},
         }});
     }
 
@@ -865,7 +864,19 @@ ruby::RuntimeSnapshot RecaverViewport::runtimeSnapshot(const QString& target) co
     if (!programs.fields.isEmpty()) snapshot.sections.append(std::move(programs));
     return snapshot;
 }
-bool RecaverViewport::gameLighting() const { return state_->renderer->GameLighting(); }
+Caver::Editor::ViewportLighting RecaverViewport::viewportLighting() const {
+    return state_->renderer->Lighting();
+}
+
+QString RecaverViewport::viewportLightingName() const {
+    using Caver::Editor::ViewportLighting;
+    switch (viewportLighting()) {
+    case ViewportLighting::Studio: return tr("Studio Lighting");
+    case ViewportLighting::FullBright: return tr("Full Bright");
+    case ViewportLighting::Vanilla: return tr("Pro Vanilla");
+    }
+    return {};
+}
 
 void RecaverViewport::setMeshLodPreview(bool enabled) {
     state_->meshLodPreview = enabled;
@@ -873,10 +884,10 @@ void RecaverViewport::setMeshLodPreview(bool enabled) {
     update();
 }
 
-void RecaverViewport::setGameLighting(bool enabled) {
-    if (gameLighting() == enabled) return;
-    state_->renderer->SetGameLighting(enabled);
-    emit gameLightingChanged(enabled);
+void RecaverViewport::setViewportLighting(Caver::Editor::ViewportLighting mode) {
+    if (viewportLighting() == mode) return;
+    state_->renderer->SetLighting(mode);
+    emit viewportLightingChanged();
     update();
 }
 

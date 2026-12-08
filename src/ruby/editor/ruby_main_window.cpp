@@ -96,6 +96,7 @@
 #include <QtConcurrentRun>
 #include <QLabel>
 #include <QMenu>
+#include <QActionGroup>
 #include <QTextEdit>
 #include <QMessageBox>
 #include <QSettings>
@@ -416,7 +417,28 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         auto* cam_bounds_menu = new QMenu(btn_cam_bounds);
         btn_cam_bounds->setMenu(cam_bounds_menu);
         auto* btn_cube    = make_btn(normal_bar, "\xef\x86\xb3", tr("Toggle 3D ViewCube"), true);
-        auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Pro Vanilla Lighting (off: Flat Lighting)"), true, {}, QColor(0xFB, 0xBF, 0x24));
+        auto* btn_light   = make_btn(normal_bar, "\xef\x83\xab", tr("Viewport Lighting"), false, {}, QColor(0xFB, 0xBF, 0x24));
+        btn_light->setObjectName("SceneViewportLighting");
+        btn_light->setAccessibleName(tr("Viewport Lighting"));
+        btn_light->setPopupMode(QToolButton::InstantPopup);
+        auto* lightingMenu = new QMenu(btn_light);
+        btn_light->setMenu(lightingMenu);
+#if AEVORA_HAS_RECAVER
+        using Caver::Editor::ViewportLighting;
+        auto* lightingModes = new QActionGroup(lightingMenu);
+        const auto addLightingMode = [&](const QString& text, ViewportLighting mode) {
+            auto* action = lightingMenu->addAction(text);
+            action->setCheckable(true);
+            action->setData(static_cast<int>(mode));
+            lightingModes->addAction(action);
+            connect(action, &QAction::triggered, this, [this, mode] {
+                if (auto* viewport = active_native_viewport()) viewport->setViewportLighting(mode);
+            });
+        };
+        addLightingMode(tr("Studio Lighting"), ViewportLighting::Studio);
+        addLightingMode(tr("Full Bright"), ViewportLighting::FullBright);
+        addLightingMode(tr("Pro Vanilla"), ViewportLighting::Vanilla);
+#endif
         auto* btn_help    = make_btn(normal_bar, "\xef\x81\x99", tr("Viewport Controls"), false);
 
         tb_layout->addWidget(btn_mesh);
@@ -594,7 +616,9 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
                 vp->setShowObjectFocusAreas(on);
             });
             btn_cube->setEnabled(!sim);    btn_cube->setChecked(vp->showViewCube());
-            btn_light->setChecked(vp->gameLighting());
+            btn_light->setToolTip(tr("Viewport Lighting · %1").arg(vp->viewportLightingName()));
+            for (auto* action : lightingModes->actions())
+                action->setChecked(action->data().toInt() == static_cast<int>(vp->viewportLighting()));
 
             snap_menu->clear();
             auto* act_snap_t = snap_menu->addAction(tr("Snap Translation (%1)").arg(vp->snapGridStep(), 0, 'f', 0));
@@ -656,7 +680,6 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
         });
         connect(btn_bounds, &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowBounds(on); });
         connect(btn_cube,   &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setShowViewCube(on); });
-        connect(btn_light,  &QToolButton::clicked, this, [this](bool on) { if (auto* vp = active_native_viewport()) vp->setGameLighting(on); });
         connect(btn_mesh_move,   &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(0); });
         connect(btn_mesh_insert, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(1); });
         connect(btn_mesh_delete, &QToolButton::clicked, this, [this] { if (auto* vp = active_native_viewport()) vp->setMeshToolMode(2); });
@@ -3738,7 +3761,7 @@ void RubyMainWindow::open_native_scene(const QString& path) {
             if (active_native_viewport() == viewport && m_sync_viewport_toolbar)
                 m_sync_viewport_toolbar();
         });
-        connect(viewport, &RecaverViewport::gameLightingChanged, this, [this, viewport](bool) {
+        connect(viewport, &RecaverViewport::viewportLightingChanged, this, [this, viewport]() {
             if (active_native_viewport() == viewport && m_sync_viewport_toolbar)
                 m_sync_viewport_toolbar();
         });

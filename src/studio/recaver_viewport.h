@@ -1,6 +1,7 @@
 #pragma once
 
 #include "recaver_runtime_snapshot.h"
+#include "caver/editor/ViewportLighting.h"
 
 #include <QByteArray>
 #include <QList>
@@ -82,8 +83,9 @@ public:
     bool isSimulating() const;
     bool evaluateSimulationLua(const QString& source, QString& output);
     ruby::RuntimeSnapshot runtimeSnapshot(const QString& target = {}) const;
-    bool gameLighting() const;
-    void setGameLighting(bool enabled);
+    Caver::Editor::ViewportLighting viewportLighting() const;
+    void setViewportLighting(Caver::Editor::ViewportLighting mode);
+    QString viewportLightingName() const;
     void setMeshLodPreview(bool enabled);
 
     int objectCount() const;
@@ -174,7 +176,7 @@ signals:
     void sceneModified();
     void stateChanged();
     void meshEditChanged();
-    void gameLightingChanged(bool enabled);
+    void viewportLightingChanged();
     void errorOccurred(const QString& message);
     void templateDropped(const QString& name, const QVector3D& position);
     void modelDropped(const QString& path, const QVector3D& position);
