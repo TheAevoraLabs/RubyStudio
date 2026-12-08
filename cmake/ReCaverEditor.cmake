@@ -24,6 +24,11 @@ function(ruby_add_recaver_editor studio_target engine_root)
         message(FATAL_ERROR "ReCaver LuaJIT archive not found at ${luajit_lib}. Run tools/build.py in ${engine_root} first.")
     endif()
     set(pvr "${thirdparty}/pvrtools")
+    add_subdirectory("${thirdparty}/dobby" "${CMAKE_CURRENT_BINARY_DIR}/dobby" EXCLUDE_FROM_ALL)
+    set_target_properties(dobby_static PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
+    target_compile_options(dobby_static PRIVATE
+        "$<$<COMPILE_LANGUAGE:ASM>:-x;assembler-with-cpp>"
+        "$<$<COMPILE_LANGUAGE:CXX>:-Wno-macro-redefined>")
 
     # Keep generated messages first, as in the standalone Linux link.
     file(GLOB proto_sources CONFIGURE_DEPENDS "${engine}/caver/proto/*.pb.cc")
@@ -191,7 +196,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${thirdparty}/jolt"
     )
 
-    target_link_libraries(${studio_target} PRIVATE recaver_editor jolt_editor)
+    target_link_libraries(${studio_target} PRIVATE recaver_editor jolt_editor "$<LINK_ONLY:dobby_static>")
     if(EXISTS "${engine_root}/cmake/CaverNavigation.cmake")
         include("${engine_root}/cmake/CaverNavigation.cmake")
         caver_navigation_targets("${engine_root}" recaver_editor jolt_editor TRUE)
