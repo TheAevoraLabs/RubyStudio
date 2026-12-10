@@ -393,7 +393,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     )
 
     if(EXISTS "${CMAKE_SOURCE_DIR}/src/ruby/docs/docs.qrc")
-        list(APPEND MOBILE_SOURCES src/ruby/docs/docs.qrc)
+        list(APPEND MOBILE_SOURCES
+            src/ruby/docs/docs.qrc
+            src/ruby/database/generated/catalog.qrc)
     endif()
     if(NOT EXISTS "${CMAKE_SOURCE_DIR}/src/mobile/svg" AND EXISTS "${CMAKE_SOURCE_DIR}/android/svg")
         file(CREATE_LINK "${CMAKE_SOURCE_DIR}/android/svg" "${CMAKE_SOURCE_DIR}/src/mobile/svg" SYMBOLIC)
@@ -450,12 +452,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         "${caver_engine}/platform/*.cpp"
     )
     list(FILTER caver_engine_sources EXCLUDE REGEX "/render/vulkan/")
+    # Ruby's editor VM links Lua 5.1 directly. The release-game ABI
+    # trampolines are for the LuaJIT facade and must not enter libruby.
+    list(FILTER caver_engine_sources EXCLUDE REGEX "/mod/Lua51MangledCompat\\.cpp$")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/physics/World3DSession\\.cpp$")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/render/video/(Linux|Windows)VideoDecoder\\.cpp$")
     list(FILTER caver_engine_sources EXCLUDE REGEX "/editor/(EditorOverlay|EditorViewport|ModelViewport)\\.cpp$")
 
     file(GLOB caver_meshopt_sources CONFIGURE_DEPENDS "${caver_thirdparty}/meshoptimizer/src/*.cpp")
     add_library(caver_android_objs OBJECT
+        "${caver_thirdparty}/pugixml/pugixml.cpp"
         ${caver_meshopt_sources}
         ${caver_proto_cc}
         ${caver_engine_sources}
@@ -613,7 +619,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         set(RUBY_OPENAL_SO "${recaver_source}/android/app/src/main/jniLibs/${ANDROID_ABI}/libopenal-soft.so")
     endif()
 
+    set(CAVER_ROOT "${recaver_source}")
+    include("${recaver_source}/android/cmake/CaverAndroidDobby.cmake")
+
     target_link_libraries(ruby PRIVATE
+        "$<LINK_ONLY:dobby_caver>"
         Qt6::Core
         Qt6::Gui
         Qt6::Qml

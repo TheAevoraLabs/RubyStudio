@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import ".."
 
 Rectangle {
@@ -15,6 +16,8 @@ Rectangle {
     property string guideSvg: ""
     property string markdownContent: ""
     property int fontDelta: 0
+    property int searchOffset: 0
+    property string searchStatus: ""
 
     signal closed()
 
@@ -26,6 +29,7 @@ Rectangle {
         guideCategory = category
         guideSvg = svg
         fontDelta = 0
+        search.text = ""
         if (typeof rubyToolsBridge !== "undefined" && rubyToolsBridge) {
             markdownContent = rubyToolsBridge.loadDocMarkdown(qrcPath ? qrcPath : id)
         } else if (typeof toolsBridge !== "undefined" && toolsBridge) {
@@ -37,6 +41,26 @@ Rectangle {
         opacity = 1
     }
 
+    function findNext() {
+        const query = search.text.toLowerCase()
+        if (!query)
+            return
+        const content = mdViewer.getText(0, mdViewer.length).toLowerCase()
+        var match = content.indexOf(query, searchOffset)
+        if (match < 0 && searchOffset > 0)
+            match = content.indexOf(query)
+        if (match < 0) {
+            searchStatus = qsTr("No match in this document")
+            return
+        }
+        searchStatus = ""
+        searchOffset = match + query.length
+        mdViewer.select(match, searchOffset)
+        const position = mdViewer.positionToRectangle(match)
+        flickable.contentY = Math.max(0, Math.min(flickable.contentHeight - flickable.height,
+            readerCol.y + mdViewer.y + position.y - Theme.dp(20)))
+    }
+
     function close() {
         opacity = 0
         closed()
@@ -45,138 +69,90 @@ Rectangle {
     Column {
         anchors.fill: parent
 
-        // ── Top Header Navigation Bar ───────────────────────────────────
         Rectangle {
             id: headerBar
             width: parent.width
-            height: Theme.dp(56)
+            height: Theme.dp(62)
             color: Theme.surface1
-            border.color: Theme.borderSubtle
-            border.width: 1
-
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.dp(Theme.spacingMd)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.dp(Theme.spacingSm)
-
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: Theme.dp(8)
+                spacing: Theme.dp(6)
                 IconButton {
                     iconName: "arrow-left"
-                    variant: "soft"
-                    buttonSize: Theme.dp(40)
-                    iconSize: Theme.dp(20)
-                    square: true
+                    buttonSize: Theme.dp(44)
                     onClicked: root.close()
                 }
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: root.width - Theme.dp(210)
-                    spacing: Theme.dp(1)
-
-                    Text {
-                        width: parent.width
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
                         text: root.guideTitle
-                        font.pixelSize: Theme.dp(15)
-                        font.weight: Font.Bold
                         color: Theme.textPrimary
+                        font.weight: Font.DemiBold
+                        font.pixelSize: Theme.dp(16)
                         elide: Text.ElideRight
                     }
-
-                    Row {
-                        spacing: Theme.dp(6)
-                        Rectangle {
-                            height: Theme.dp(16)
-                            width: catTag.implicitWidth + Theme.dp(8)
-                            radius: Theme.radiusPill
-                            color: Theme.alpha(Theme.accentInk, 0.14)
-
-                            Text {
-                                id: catTag
-                                anchors.centerIn: parent
-                                text: root.guideCategory
-                                font.pixelSize: Theme.dp(9)
-                                font.weight: Font.Bold
-                                color: Theme.accentInk
-                            }
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: qsTr("Swordigo Modding Guide")
-                            font.pixelSize: Theme.dp(10)
-                            color: Theme.textMuted
-                        }
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.guideCategory
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.dp(11)
+                        elide: Text.ElideRight
                     }
                 }
+                Button { text: "A−"; flat: true; enabled: root.fontDelta > -3; onClicked: --root.fontDelta }
+                Button { text: "A+"; flat: true; enabled: root.fontDelta < 5; onClicked: ++root.fontDelta }
             }
+        }
 
-            // Right Font Zoom Buttons
-            Row {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.dp(Theme.spacingMd)
+        Rectangle {
+            id: searchBar
+            width: parent.width
+            height: Theme.dp(55)
+            color: Theme.surface1
+            TextField {
+                id: search
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.dp(12)
+                anchors.right: nextMatch.left
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.dp(4)
-
-                Rectangle {
-                    width: Theme.dp(36)
-                    height: Theme.dp(36)
-                    radius: Theme.radiusSm
-                    color: zoomOutMouse.pressed ? Theme.surface2 : Theme.surface1
-                    border.color: Theme.borderSubtle
-                    border.width: 1
-                    opacity: root.fontDelta > -3 ? 1.0 : 0.4
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "A-"
-                        font.pixelSize: Theme.dp(13)
-                        font.weight: Font.Bold
-                        color: Theme.textSecondary
-                    }
-
-                    MouseArea {
-                        id: zoomOutMouse
-                        anchors.fill: parent
-                        enabled: root.fontDelta > -3
-                        onClicked: root.fontDelta = Math.max(-3, root.fontDelta - 1)
-                    }
+                placeholderText: qsTr("Find in document")
+                onTextChanged: {
+                    root.searchOffset = 0
+                    root.searchStatus = ""
+                    mdViewer.deselect()
                 }
-
-                Rectangle {
-                    width: Theme.dp(36)
-                    height: Theme.dp(36)
-                    radius: Theme.radiusSm
-                    color: zoomInMouse.pressed ? Theme.surface2 : Theme.surface1
-                    border.color: Theme.borderSubtle
-                    border.width: 1
-                    opacity: root.fontDelta < 5 ? 1.0 : 0.4
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "A+"
-                        font.pixelSize: Theme.dp(13)
-                        font.weight: Font.Bold
-                        color: Theme.textSecondary
-                    }
-
-                    MouseArea {
-                        id: zoomInMouse
-                        anchors.fill: parent
-                        enabled: root.fontDelta < 5
-                        onClicked: root.fontDelta = Math.min(5, root.fontDelta + 1)
-                    }
-                }
+                onAccepted: root.findNext()
             }
+            Button {
+                id: nextMatch
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Find next")
+                enabled: search.text.length > 0
+                onClicked: root.findNext()
+            }
+        }
+        Label {
+            id: searchFeedback
+            visible: root.searchStatus.length > 0
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: root.searchStatus
+            color: Theme.textSecondary
         }
 
         // ── Scrollable Markdown Reader Content ──────────────────────────
         Flickable {
             id: flickable
             width: parent.width
-            height: parent.height - headerBar.height
+            height: parent.height - headerBar.height - searchBar.height -
+                    (searchFeedback.visible ? searchFeedback.height : 0)
             contentHeight: readerCol.implicitHeight + Theme.dp(Theme.spacingXl) * 2
             clip: true
+            ScrollBar.vertical: ScrollBar {}
             boundsBehavior: Flickable.StopAtBounds
 
             Column {
@@ -186,40 +162,13 @@ Rectangle {
                 topPadding: Theme.dp(Theme.spacingLg)
                 spacing: Theme.dp(Theme.spacingLg)
 
-                // Optional SVG Graphic Banner
-                Rectangle {
-                    width: parent.width
-                    height: Theme.dp(160)
-                    radius: Theme.radiusCard
-                    color: "#141721"
-                    border.color: Theme.border
-                    border.width: 1
-                    clip: true
-                    visible: root.guideSvg.length > 0
-
-                    Image {
-                        anchors.fill: parent
-                        source: root.guideSvg
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                    }
-
-                    // Ambient subtle vignette overlay
-                    Rectangle {
-                        anchors.fill: parent
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 1.0; color: "#AA0F1117" }
-                        }
-                    }
-                }
-
                 // Styled Markdown Viewer
                 TextEdit {
                     id: mdViewer
                     width: parent.width
                     readOnly: true
                     selectByMouse: true
+                    persistentSelection: true
                     textFormat: TextEdit.MarkdownText
                     wrapMode: TextEdit.Wrap
                     color: Theme.textPrimary
@@ -233,35 +182,6 @@ Rectangle {
                     }
                 }
 
-                // Footer End-of-Guide Pill
-                Rectangle {
-                    width: parent.width
-                    height: Theme.dp(48)
-                    radius: Theme.radiusMd
-                    color: Theme.surface1
-                    border.color: Theme.borderSubtle
-                    border.width: 1
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: Theme.dp(8)
-
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: "check"
-                            size: Theme.dp(16)
-                            color: "#10B981"
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: qsTr("End of Guide • Happy Modding!")
-                            font.pixelSize: Theme.dp(Theme.fontSm)
-                            font.weight: Font.Medium
-                            color: Theme.textSecondary
-                        }
-                    }
-                }
             }
         }
     }

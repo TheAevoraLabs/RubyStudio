@@ -5,42 +5,6 @@ import ".."
 import "../components"
 import Ruby 1.0
 
-// ============================================================================
-// SceneViewportView.qml — the LANDSCAPE-ONLY scene editor studio.
-//
-// WHY LANDSCAPE ONLY
-//   The studio is built around four simultaneous touch surfaces: a camera-move
-//   pad under the left thumb, a gizmo pad in the middle, a camera-fly pad under
-//   the right thumb, plus a full-height outliner and a full-height inspector.
-//   None of that fits a portrait phone without every surface becoming too small
-//   to hit accurately, so the editor asks SceneOrientation to hold the activity
-//   in landscape and, if that cannot be honoured (desktop dev build, or the user
-//   has rotation locked), it shows OrientationGate rather than laying itself out
-//   wrong. The studio stays mounted underneath, so rotating back is instant and
-//   loses no state.
-//
-// LAYOUT — the viewport is the base layer and is NEVER squeezed
-//   ┌─────────────────────────────────────────────────────────────┐
-//   │ [←  scene.scene  24 objects •]        [↶ ↷ ▤ ⚙ ⋮]           │  ← two glass HUD pills
-//   │                                                             │
-//   │            RubyQuickViewport  (full bleed)                  │
-//   │                                                             │
-//   │ ┌───────────────────────── console ──────────────────────┐  │
-//   │ │ ( MOVE PAD )   [ gizmo 3x3 + mode dots ]   ( FLY PAD ) │  │  ← one thumb-reachable deck
-//   │ └────────────────────────────────────────────────────────┘  │
-//   └─────────────────────────────────────────────────────────────┘
-//   The outliner (left) and inspector (right) slide in ON TOP of the viewport as
-//   full-height docks, so the 3D scene keeps rendering at full size behind them
-//   and nothing has to be torn down or re-laid-out when they open.
-//
-//        ┌──────────┬───────────────────────┬──────────────┐
-//        │ outliner │      viewport         │  inspector   │
-//        │  (tree)  │   (always full-bleed) │ (full height)│
-//        └──────────┴───────────────────────┴──────────────┘
-//
-// SIGNAL CONTRACT (unchanged from the portrait build):
-//   backRequested()
-// ============================================================================
 Item {
     id: root
 
@@ -68,13 +32,13 @@ Item {
     // target once its dead zone is subtracted. The studio sizes it in design
     // units instead and lets NavPad's internal `unit` scale its geometry, so
     // the touch math stays identical while the pad becomes thumb-sized.
-    readonly property real padSize: Theme.dp(68)
+    readonly property real padSize: Theme.dp(54)
     readonly property real consoleHeight: Theme.dp(98)
 
-    property bool forceBypassOrientation: true
+    property bool forceBypassOrientation: false
 
     /// Landscape (or at least wide enough) to host the four-surface deck.
-    readonly property bool studioFits: forceBypassOrientation
+    readonly property bool studioFits: orientationTimedOut || forceBypassOrientation
                                        || root.width > root.height
                                        || (typeof screenOrientation !== "undefined" && screenOrientation && screenOrientation.isLandscape)
 
@@ -87,18 +51,13 @@ Item {
 
     property var savedCameraState: null
     property bool viewportLoading: true
+    property string loadFailure: ""
     property string loadingMessage: qsTr("Opening scene…")
     property bool exitAfterSave: false
     property string lastLoadedPath: ""
     readonly property bool inAnyMeshEdit: (typeof viewportItem !== "undefined" && viewportItem)
                                           ? (viewportItem.meshEditActive || viewportItem.waterEditActive)
                                           : false
-
-    Timer {
-        id: loadingDismissTimer
-        interval: 0
-        onTriggered: root.viewportLoading = false
-    }
 
     function startLoading(status) {
         root.viewportLoading = true
@@ -142,18 +101,26 @@ Item {
         root.openScriptRequested(root.scenePath)
     }
 
-    readonly property bool viewportSurfaceReady: Qt.platform.os !== "android" || width > height
+    property bool viewportConstructed: false
+    property bool orientationTimedOut: false
+    readonly property bool viewportSurfaceReady: Qt.platform.os !== "android" || width > height || orientationTimedOut
+    Timer {
+        interval: 850
+        running: !root.viewportSurfaceReady
+        onTriggered: root.orientationTimedOut = true
+    }
     onViewportSurfaceReadyChanged: {
         if (viewportSurfaceReady)
             loadCurrentPath()
     }
 
     function loadCurrentPath() {
-        if (!viewportSurfaceReady)
+        if (!viewportConstructed || !viewportSurfaceReady)
             return
         if (scenePath.length > 0 && scenePath !== lastLoadedPath) {
             lastLoadedPath = scenePath
-            root.startLoading(qsTr("Loading 3D Geometry..."))
+            root.loadFailure = ""
+            root.startLoading(qsTr("Reading document…"))
             var parts = scenePath.split("/")
             root.sceneName = parts[parts.length - 1]
             var low = scenePath.toLowerCase()
@@ -172,6 +139,7 @@ Item {
 
     // ── Orientation policy ─────────────────────────────────────────────────
     Component.onCompleted: {
+        root.viewportConstructed = true
         root.viewportLoading = true
         if (typeof screenOrientation !== "undefined" && screenOrientation)
             screenOrientation.lockLandscape()
@@ -224,7 +192,12 @@ Item {
 
         onSceneLoaded: root.viewportLoading = false
         onModelLoaded: root.viewportLoading = false
-        onIsSceneLoadingChanged: if (!isSceneLoading) root.viewportLoading = false
+        onIsSceneLoadingChanged: {
+            if (!isSceneLoading) {
+                root.viewportLoading = false
+                root.loadFailure = lastError
+            }
+        }
         onObjectPlaced: (name) => root.showToast(qsTr("Placed %1").arg(name), false)
 
         // ── Touch selection (desktop single-click parity) ───────────────────
@@ -330,16 +303,6 @@ Item {
                 viewportItem.addTouchExclusionRect(pLeftHud.x - padMargin, pLeftHud.y - padMargin,
                                                   leftHud.width + padMargin * 2, leftHud.height + padMargin * 2)
             }
-            if (rightHud.visible) {
-                var pRightHud = rightHud.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pRightHud.x - padMargin, pRightHud.y - padMargin,
-                                                  rightHud.width + padMargin * 2, rightHud.height + padMargin * 2)
-            }
-            if (hudTogglePill.visible) {
-                var pHudToggle = hudTogglePill.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pHudToggle.x - padMargin, pHudToggle.y - padMargin,
-                                                  hudTogglePill.width + padMargin * 2, hudTogglePill.height + padMargin * 2)
-            }
             if (meshEditToolbar.visible) {
                 var pMeshBar = meshEditToolbar.mapToItem(viewportItem, 0, 0)
                 viewportItem.addTouchExclusionRect(pMeshBar.x - padMargin, pMeshBar.y - padMargin,
@@ -379,346 +342,122 @@ Item {
         onTriggered: viewportItem.updateExclusionRects()
     }
 
-    // ── Mesh Edit Floating Control Bar ─────────────────────────────────────
-    GlassmorphicOverlay {
+    Repeater {
+        model: viewportItem.meshEditActive ? viewportItem.meshHandles : []
+        delegate: Item {
+            required property var modelData
+            z: 15
+            width: Theme.dp(44)
+            height: width
+            x: modelData.x * root.width - width / 2
+            y: modelData.y * root.height - height / 2
+            Rectangle {
+                width: Theme.dp(11)
+                height: width
+                anchors.centerIn: parent
+                transform: Translate { x: vertexDrag.travel.x; y: vertexDrag.travel.y }
+                radius: width / 2
+                color: modelData.index === viewportItem.selectedMeshVertex ? Theme.colorWarning : Theme.accentInk
+                border.color: Theme.surface0
+                border.width: 2
+            }
+            TapHandler { onTapped: viewportItem.selectMeshVertex(modelData.index) }
+            DragHandler {
+                id: vertexDrag
+                target: null
+                enabled: modelData.xx !== undefined
+                property point travel: Qt.point(0, 0)
+                onActiveTranslationChanged: if (active) travel = activeTranslation
+                onActiveChanged: {
+                    if (active) {
+                        travel = Qt.point(0, 0)
+                        viewportItem.selectMeshVertex(modelData.index)
+                    } else {
+                        const dx = travel.x / root.width
+                        const dy = travel.y / root.height
+                        const area = modelData.xx * modelData.yy - modelData.xy * modelData.yx
+                        if (Math.abs(area) > 1e-10 && (dx || dy))
+                            viewportItem.dragSelected((dx * modelData.yy - dy * modelData.yx) / area,
+                                (dy * modelData.xx - dx * modelData.xy) / area, 0)
+                        travel = Qt.point(0, 0)
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
         id: meshEditToolbar
-        anchors.top: root.width > root.height ? parent.top : leftHud.bottom
-        anchors.right: root.width > root.height ? parent.right : undefined
-        anchors.horizontalCenter: root.width > root.height ? undefined : parent.horizontalCenter
-        anchors.topMargin: root.width > root.height ? Theme.dp(6) : Theme.dp(8)
-        anchors.rightMargin: root.width > root.height ? Theme.dp(6) : 0
-        height: Theme.dp(40)
-        width: meshToolbarRow.implicitWidth + Theme.dp(20)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.dp(12)
+        width: Math.min(parent.width - Theme.dp(24), Theme.dp(680))
+        height: terrainControls.implicitHeight + Theme.dp(16)
+        radius: Theme.dp(14)
+        color: Theme.surface1
+        border.color: Theme.borderSubtle
         z: 30
         visible: viewportItem.meshEditActive
 
-        Row {
-            id: meshToolbarRow
-            anchors.centerIn: parent
-            spacing: Theme.dp(5)
-
-            // Generator mode: Boulder / Zenith / Zypher. Switching pushes
-            // straight into boulderx (rubySettings) and re-runs the open edit.
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: genSegRow.implicitWidth + Theme.dp(8)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.9)
-                border.color: Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: genSegRow
-                    anchors.centerIn: parent
-                    spacing: 0
-
-                    Repeater {
-                        model: [
-                            { id: "boulder", label: qsTr("Boulder") },
-                            { id: "boulderx", label: qsTr("Caver") },
-                            { id: "zypher",  label: qsTr("Zypher") }
-                        ]
-                        Rectangle {
-                            height: Theme.dp(22)
-                            width: genSegLabel.implicitWidth + Theme.dp(14)
-                            radius: Theme.radiusSm
-                            color: root.genMode === modelData.id
-                                   ? Theme.alpha(Theme.accentInk, 0.22) : "transparent"
-                            border.color: root.genMode === modelData.id
-                                          ? Theme.accentInk : "transparent"
-                            border.width: 1
-                            Text {
-                                id: genSegLabel
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                font.pixelSize: Theme.dp(10)
-                                font.weight: root.genMode === modelData.id ? Font.Bold : Font.Medium
-                                color: root.genMode === modelData.id
-                                       ? Theme.accentInk : Theme.textSecondary
-                            }
-                            ToolTip.visible: generatorButton.containsMouse && modelData.id === "boulderx"
-                            ToolTip.text: qsTr("Zenith · Native Caver terrain")
-                            MouseArea {
-                                id: generatorButton
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: root.setGenerator(modelData.id)
-                            }
-                        }
-                    }
+        ColumnLayout {
+            id: terrainControls
+            anchors.fill: parent
+            anchors.margins: Theme.dp(8)
+            spacing: Theme.dp(3)
+            RowLayout {
+                Layout.fillWidth: true
+                ComboBox {
+                    id: terrainGenerator
+                    textRole: "label"
+                    valueRole: "key"
+                    model: [
+                        { key: "boulder", label: "Boulder" },
+                        { key: "boulderx", label: "Caver" },
+                        { key: "zypher", label: "Zypher" }
+                    ]
+                    currentIndex: indexOfValue(root.genMode)
+                    Accessible.name: qsTr("Terrain generator")
+                    onActivated: root.setGenerator(currentValue)
                 }
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: Theme.textSecondary
+                    text: viewportItem.selectedMeshVertex < 0 ? qsTr("Tap a vertex")
+                        : qsTr("Vertex %1 of %2").arg(viewportItem.selectedMeshVertex + 1).arg(viewportItem.meshVertexCount)
+                }
+                Button { text: qsTr("Cancel"); onClicked: viewportItem.discardMeshEdit() }
+                Button { text: qsTr("Apply"); highlighted: true; onClicked: viewportItem.applyMeshEdit() }
             }
-
-            // Pencil: toggles the Zypher mesh style bar (bottom). Present only
-            // on Zypher ground objects, where the style is generated geometry
-            // and therefore actually selectable.
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.zypherMode
-                iconName: "pencil"
-                buttonSize: Theme.dp(28)
-                iconSize: Theme.dp(14)
-                square: true
-                tint: root.styleBarOpen ? Theme.accentInk : Theme.textPrimary
-                plate: root.styleBarOpen ? Theme.alpha(Theme.accentInk, 0.20) : Theme.alpha(Theme.surface2, 0.9)
-                plateEdge: root.styleBarOpen ? Theme.accentInk : Theme.borderSubtle
-                onClicked: {
-                    if (typeof screenOrientation !== "undefined" && screenOrientation)
-                        screenOrientation.vibrateTouch(20)
-                    root.styleBarOpen = !root.styleBarOpen
-                    if (root.styleBarOpen) root.refreshZypherTuning()
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: qsTr("Split edge")
+                    enabled: viewportItem.selectedMeshVertex >= 0
+                    onClicked: viewportItem.insertMeshVertex(viewportItem.selectedMeshVertex, 0, 0)
                 }
-            }
-
-            // Discard Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: discardRow.implicitWidth + Theme.dp(12)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.9)
-                border.color: Theme.borderSubtle
-                border.width: 1
-                Row {
-                    id: discardRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(3)
-                    Icon { name: "x"; size: Theme.dp(13); color: Theme.colorErrorBright }
-                    Text { text: qsTr("Discard"); font.pixelSize: Theme.dp(11); font.weight: Font.Medium; color: Theme.textPrimary }
+                Button {
+                    text: qsTr("Delete vertex")
+                    enabled: viewportItem.selectedMeshVertex >= 0 && viewportItem.meshVertexCount > 3
+                    onClicked: viewportItem.deleteMeshVertex(viewportItem.selectedMeshVertex)
                 }
-                MouseArea {
-                    anchors.fill: parent
+                Button {
+                    text: qsTr("Depth −")
+                    enabled: viewportItem.selectedMeshVertex >= 0
+                    onClicked: viewportItem.adjustMeshEditZ(-1)
+                }
+                Button {
+                    text: qsTr("Depth +")
+                    enabled: viewportItem.selectedMeshVertex >= 0
+                    onClicked: viewportItem.adjustMeshEditZ(1)
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    visible: root.zypherMode
+                    text: root.styleBarOpen ? qsTr("Hide profile") : qsTr("Zypher profile")
                     onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(25)
-                        viewportItem.discardMeshEdit()
-                    }
-                }
-            }
-
-            // Divider
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: Theme.dp(18)
-                color: Theme.borderSubtle
-            }
-
-            // Terrain relief. The sheet is drafted in 2D, so Z cannot be drawn on
-            // it — every node would otherwise share one depth and the mesh would
-            // read as a flat plate. This gives each node its own depth inside the
-            // object's own range, without changing its thickness. Tap again for a
-            // different shape; long-press to go back to the object's OWN depths
-            // (the Z it shipped with, which the import recovers) — not to flat.
-            Rectangle {
-                id: reliefButton
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: reliefRow.implicitWidth + Theme.dp(12)
-                radius: Theme.radiusSm
-                color: Theme.alpha(viewportItem.hasGroundRelief()
-                                   ? Theme.accentEnd : Theme.surface2, 0.9)
-                border.color: viewportItem.hasGroundRelief()
-                              ? Theme.accentEnd : Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: reliefRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(3)
-                    Icon {
-                        name: "layers"
-                        size: Theme.dp(13)
-                        color: viewportItem.hasGroundRelief()
-                               ? Theme.textPrimary : Theme.textSecondary
-                    }
-                    Text {
-                        // "Vanilla Z" is the object's own per-node depth, recovered
-                        // from its baked mesh and carried through the edit; the seed
-                        // shows only once it has been replaced by a randomisation.
-                        // #will be unlocked after: per-node Z is staged off for this
-                        // release, so the pill says so rather than offering a tap that
-                        // would silently do nothing. Long-press (Flatten) still works.
-                        text: viewportItem.groundReliefStaged()
-                              ? qsTr("Z — #will be unlocked after")
-                              : (viewportItem.hasGroundRelief()
-                                 ? (viewportItem.groundReliefSeed() > 0
-                                    ? qsTr("Z %1").arg(viewportItem.groundReliefSeed())
-                                    : qsTr("Vanilla Z"))
-                                 : qsTr("Relief"))
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.Medium
-                        color: Theme.textPrimary
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onPressAndHold: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(25)
-                        viewportItem.clearGroundRelief()
-                    }
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(25)
-                        viewportItem.randomiseGroundRelief(-1, -1, -1)
-                    }
-                }
-            }
-
-            // Divider
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: Theme.dp(18)
-                color: Theme.borderSubtle
-            }
-
-            // Previous Vertex Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.dp(26)
-                height: Theme.dp(28)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.85)
-                border.color: Theme.borderSubtle
-                border.width: 1
-                Icon {
-                    anchors.centerIn: parent
-                    name: "chevron-left"
-                    size: Theme.dp(13)
-                    color: Theme.textPrimary
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                        viewportItem.selectPrevMeshVertex()
-                    }
-                }
-            }
-
-            // Vertex Index Badge
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: vertBadgeText.implicitWidth + Theme.dp(14)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.accentInk, 0.15)
-                border.color: Theme.alpha(Theme.accentInk, 0.4)
-                border.width: 1
-                Text {
-                    id: vertBadgeText
-                    anchors.centerIn: parent
-                    text: qsTr("V %1/%2").arg(viewportItem.selectedMeshVertex + 1).arg(viewportItem.meshVertexCount)
-                    font.pixelSize: Theme.dp(10)
-                    font.weight: Font.Bold
-                    color: Theme.accentInk
-                }
-            }
-
-            // Next Vertex Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.dp(26)
-                height: Theme.dp(28)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.85)
-                border.color: Theme.borderSubtle
-                border.width: 1
-                Icon {
-                    anchors.centerIn: parent
-                    name: "chevron-right"
-                    size: Theme.dp(13)
-                    color: Theme.textPrimary
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                        viewportItem.selectNextMeshVertex()
-                    }
-                }
-            }
-
-            // Add Vertex Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: addVertRow.implicitWidth + Theme.dp(12)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface3, 0.9)
-                border.color: Theme.accentInk
-                border.width: 1
-                Row {
-                    id: addVertRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(3)
-                    Icon { name: "plus"; size: Theme.dp(12); color: Theme.accentInk }
-                    Text { text: qsTr("Vertex"); font.pixelSize: Theme.dp(11); font.weight: Font.DemiBold; color: Theme.accentInk }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                        viewportItem.insertMeshVertex(viewportItem.selectedMeshVertex, 0, 0)
-                    }
-                }
-            }
-
-            // Delete Vertex Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: delVertRow.implicitWidth + Theme.dp(10)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.9)
-                border.color: Theme.borderSubtle
-                border.width: 1
-                enabled: viewportItem.meshVertexCount > 3
-                opacity: enabled ? 1.0 : 0.4
-                Row {
-                    id: delVertRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(2)
-                    Icon { name: "trash"; size: Theme.dp(12); color: Theme.colorDanger }
-                    Text { text: qsTr("Del"); font.pixelSize: Theme.dp(11); color: Theme.colorDanger }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(25)
-                        viewportItem.deleteMeshVertex(viewportItem.selectedMeshVertex)
-                    }
-                }
-            }
-
-            // Divider
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: Theme.dp(18)
-                color: Theme.borderSubtle
-            }
-
-            // Apply Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(28)
-                width: applyRow.implicitWidth + Theme.dp(14)
-                radius: Theme.radiusSm
-                color: Theme.colorSuccess
-                Row {
-                    id: applyRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(3)
-                    Icon { name: "check"; size: Theme.dp(13); color: "#ffffff" }
-                    Text { text: qsTr("Apply"); font.pixelSize: Theme.dp(11); font.weight: Font.Bold; color: "#ffffff" }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(25)
-                        viewportItem.applyMeshEdit()
+                        root.styleBarOpen = !root.styleBarOpen
+                        if (root.styleBarOpen) root.refreshZypherTuning()
                     }
                 }
             }
@@ -728,7 +467,7 @@ Item {
     // ── Water Mesh (W-Mesh) Floating Control Bar ───────────────────────────
     GlassmorphicOverlay {
         id: waterEditToolbar
-        anchors.top: root.width > root.height ? parent.top : leftHud.bottom
+        anchors.top: leftHud.bottom
         anchors.right: root.width > root.height ? parent.right : undefined
         anchors.horizontalCenter: root.width > root.height ? undefined : parent.horizontalCenter
         anchors.topMargin: root.width > root.height ? Theme.dp(6) : Theme.dp(8)
@@ -1096,7 +835,7 @@ Item {
         id: styleDock
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: meshEditToolbar.top
         height: (root.styleBarOpen && viewportItem.meshEditActive
                  && root.zypherMode) ? root.consoleHeight : 0
         clip: true
@@ -1182,553 +921,82 @@ Item {
         }
     }
 
-    // ── HUD: left pill (identity) ──────────────────────────────────────────
-    GlassmorphicOverlay {
+    Rectangle {
         id: leftHud
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.topMargin: Theme.dp(6)
-        anchors.leftMargin: Theme.dp(6)
-        height: Theme.dp(40)
-        width: Math.min(Theme.dp(300), root.width * 0.40)
-        z: 12
-        visible: root.controlsVisible
-        opacity: root.controlsVisible ? 1.0 : 0.0
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: Theme.dp(46)
+        color: Theme.surface1
+        z: 24
 
-        Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
-
-        Row {
-            id: leftHudRow
+        RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Theme.dp(2)
-            anchors.rightMargin: Theme.dp(Theme.spacingSm)
-            spacing: Theme.dp(Theme.spacingXs)
+            anchors.leftMargin: Theme.dp(4)
+            anchors.rightMargin: Theme.dp(4)
+            spacing: Theme.dp(4)
 
             IconButton {
-                anchors.verticalCenter: parent.verticalCenter
                 iconName: "arrow-left"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
+                buttonSize: Theme.dp(42)
                 onClicked: root.requestExit()
             }
-
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: leftHudRow.width - Theme.dp(32) - Theme.dp(Theme.spacingXs) * 2
+            ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 0
-
-                Row {
-                    width: parent.width
-                    spacing: Theme.dp(4)
-
-                    Text {
-                        width: parent.width - (viewportItem.dirty ? Theme.dp(12) : 0)
-                        text: root.sceneName.length > 0 ? root.sceneName : qsTr("Viewport")
-                        font.pixelSize: Theme.dp(Theme.fontMd)
-                        font.weight: Font.DemiBold
-                        color: Theme.textPrimary
-                        elide: Text.ElideMiddle
-                    }
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: viewportItem.dirty
-                        width: Theme.dp(7)
-                        height: Theme.dp(7)
-                        radius: width / 2
-                        color: Theme.colorWarning
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.sceneName + (viewportItem.dirty ? " •" : "")
+                    elide: Text.ElideMiddle
+                    color: Theme.textPrimary
+                    font.bold: true
                 }
-
-                Text {
-                    text: root.isModel
-                          ? qsTr("%1 meshes · %2 v").arg(viewportItem.meshCount).arg(viewportItem.vertexCount)
-                          : (viewportItem.meshEditActive
-                             // Name the generator that actually produced the current
-                             // mesh. BoulderX declines shapes it cannot reproduce
-                             // faithfully and the editor then uses Boulder, so a
-                             // fallback shown as plain success is indistinguishable
-                             // from BoulderX having worked. The reason is front-loaded
-                             // ("declined: …") so elision cannot hide the fact.
-                             ? (viewportItem.groundGeneratorStatus.length > 0
-                                ? qsTr("Mesh Edit (%1 v) · %2")
-                                      .arg(viewportItem.meshVertexCount)
-                                      .arg(viewportItem.groundGeneratorStatus)
-                                : qsTr("Mesh Edit (%1 v)").arg(viewportItem.meshVertexCount))
-                             : (viewportItem.waterEditActive
-                                ? qsTr("W-Mesh Edit (%1 v)").arg(viewportItem.waterVertexCount)
-                                : qsTr("%1 objects · %2").arg(viewportItem.objectCount)
-                                                     .arg(viewportItem.gizmoMode === 0
-                                                          ? qsTr("view")
-                                                          : root.gizmoModes[viewportItem.gizmoMode].name.toLowerCase())))
-                    font.pixelSize: Theme.dp(Theme.fontXs)
-                    color: viewportItem.meshEditActive
-                           ? Theme.colorWarning
-                           : (viewportItem.waterEditActive ? "#06b6d4" : Theme.textMuted)
+                Label {
+                    Layout.fillWidth: true
                     elide: Text.ElideRight
-                }
-            }
-        }
-    }
-
-    // ── Floating Controls / HUD Visibility Toggle chip ─────────────────────
-    Rectangle {
-        id: hudTogglePill
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Theme.dp(6)
-        height: Theme.dp(22)
-        width: Theme.dp(56)
-        radius: Theme.radiusPill
-        color: root.controlsVisible ? Theme.alpha(Theme.surface1, 0.65) : Theme.alpha(Theme.surface3, 0.90)
-        border.color: root.controlsVisible ? Theme.borderSubtle : Theme.accentInk
-        border.width: 1
-        z: 30
-        visible: root.controlsVisible && !root.inAnyMeshEdit
-
-        Row {
-            anchors.centerIn: parent
-            spacing: Theme.dp(3)
-
-            Icon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: root.controlsVisible ? "eye" : "eye-off"
-                size: Theme.dp(11)
-                color: root.controlsVisible ? Theme.textMuted : Theme.accentInk
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.controlsVisible ? qsTr("HUD") : qsTr("FULL")
-                font.pixelSize: Theme.dp(9)
-                font.weight: Font.Bold
-                color: root.controlsVisible ? Theme.textMuted : Theme.accentInk
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.controlsVisible = !root.controlsVisible
-        }
-    }
-
-    // ── HUD: right pill (tools) ───────────────────────────────────────────
-    GlassmorphicOverlay {
-        id: rightHud
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: Theme.dp(6)
-        anchors.rightMargin: Theme.dp(6)
-        height: Theme.dp(40)
-        width: rightHudRow.implicitWidth + Theme.dp(16)
-        z: 12
-        visible: root.controlsVisible && !root.inAnyMeshEdit
-        opacity: (root.controlsVisible && !root.inAnyMeshEdit) ? 1.0 : 0.0
-
-        Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
-
-        Row {
-            id: rightHudRow
-            anchors.centerIn: parent
-            spacing: Theme.dp(Theme.spacingXs)
-
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: true
-                iconName: root.isModel ? "file-text" : "braces"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                variant: "soft"
-                onClicked: {
-                    root.savedCameraState = viewportItem.getCameraState()
-                    if (viewportItem.dirty) {
-                        unsavedSceneDialog.open()
-                    } else {
-                        root.proceedToCodeEditor()
-                    }
+                    text: viewportItem.meshEditActive
+                        ? (viewportItem.groundGeneratorStatus || qsTr("%1 vertices").arg(viewportItem.meshVertexCount))
+                        : root.isModel ? qsTr("%1 meshes · %2 triangles").arg(viewportItem.meshCount).arg(viewportItem.triangleCount)
+                        : qsTr("%1 objects").arg(viewportItem.objectCount)
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.dp(11)
                 }
             }
 
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "undo"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                enabled: viewportItem.canUndo
-                onClicked: viewportItem.undo()
-            }
-
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "redo"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                enabled: viewportItem.canRedo
-                onClicked: viewportItem.redo()
-            }
-
-            // Mesh Edit mode toggle
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.canMeshEdit
-                height: Theme.dp(30)
-                width: meshEditRow.implicitWidth + Theme.dp(14)
-                radius: Theme.radiusSm
-                color: viewportItem.meshEditActive
-                       ? Theme.alpha(Theme.colorWarning, 0.35)
-                       : Theme.alpha(Theme.surface2, 0.90)
-                border.color: viewportItem.meshEditActive ? Theme.colorWarning : Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: meshEditRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(4)
-
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "edit"
-                        size: Theme.dp(13)
-                        color: viewportItem.meshEditActive ? Theme.colorWarning : Theme.textPrimary
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: viewportItem.meshEditActive ? qsTr("Editing") : qsTr("Mesh")
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: viewportItem.meshEditActive ? Theme.colorWarning : Theme.textPrimary
-                    }
+            Row {
+                id: rightHud
+                visible: !root.isModel && !root.inAnyMeshEdit
+                spacing: Theme.dp(3)
+                IconButton { iconName: "undo"; enabled: viewportItem.canUndo; buttonSize: Theme.dp(38); onClicked: viewportItem.undo() }
+                IconButton { iconName: "redo"; enabled: viewportItem.canRedo; buttonSize: Theme.dp(38); onClicked: viewportItem.redo() }
+                Button {
+                    visible: viewportItem.canMeshEdit
+                    text: qsTr("Terrain")
+                    onClicked: viewportItem.beginMeshEdit()
                 }
-
-                MouseArea {
-                    anchors.fill: parent
+                IconButton {
+                    iconName: "layers"
+                    buttonSize: Theme.dp(40)
+                    tint: root.outlinerOpen ? Theme.accentInk : Theme.textSecondary
                     onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) {
-                            screenOrientation.vibrateTouch(20)
-                            screenOrientation.lockLandscape()
-                        }
-                        if (viewportItem.meshEditActive) {
-                            viewportItem.applyMeshEdit()
-                        } else {
-                            viewportItem.beginMeshEdit()
-                        }
+                        root.outlinerOpen = !root.outlinerOpen
+                        if (root.outlinerOpen) root.inspectorOpen = false
+                        updateExclusionTimer.restart()
                     }
                 }
-            }
-
-            // Quick Z layer stepper for GroundMesh edit
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.meshEditActive || viewportItem.canMeshEdit
-                height: Theme.dp(30)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.90)
-                border.color: Theme.colorWarning
-                border.width: 1
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(2)
-
-                    IconButton {
-                        iconName: "minus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.adjustMeshEditZ(-5.0)
-                        }
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Z: %1").arg(Number(viewportItem.meshEditZ).toFixed(0))
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: Theme.colorWarning
-                    }
-
-                    IconButton {
-                        iconName: "plus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.adjustMeshEditZ(5.0)
-                        }
-                    }
-                }
-            }
-
-            // Water Mesh Edit mode toggle
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.canWaterMeshEdit
-                height: Theme.dp(30)
-                width: wmeshEditRow.implicitWidth + Theme.dp(14)
-                radius: Theme.radiusSm
-                color: viewportItem.waterEditActive
-                       ? Theme.alpha("#06b6d4", 0.35)
-                       : Theme.alpha(Theme.surface2, 0.90)
-                border.color: viewportItem.waterEditActive ? "#06b6d4" : Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: wmeshEditRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(4)
-
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "water"
-                        size: Theme.dp(13)
-                        color: viewportItem.waterEditActive ? "#06b6d4" : Theme.textPrimary
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: viewportItem.waterEditActive ? qsTr("W-Edit") : qsTr("W-Mesh")
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: viewportItem.waterEditActive ? "#06b6d4" : Theme.textPrimary
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
+                IconButton {
+                    iconName: "sliders-vertical"
+                    buttonSize: Theme.dp(40)
+                    tint: root.inspectorOpen ? Theme.accentInk : Theme.textSecondary
                     onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation) {
-                            screenOrientation.vibrateTouch(20)
-                            screenOrientation.lockLandscape()
-                        }
-                        if (viewportItem.waterEditActive) {
-                            viewportItem.applyWaterMeshEdit()
-                        } else {
-                            viewportItem.beginWaterMeshEdit()
-                        }
+                        root.inspectorOpen = !root.inspectorOpen
+                        if (root.inspectorOpen) root.outlinerOpen = false
+                        updateExclusionTimer.restart()
                     }
                 }
+                IconButton { iconName: "save"; enabled: viewportItem.dirty; buttonSize: Theme.dp(40); onClicked: viewportItem.saveScene() }
             }
-
-            // Quick Z Depth stepper for WaterMesh edit (Fluid Mesh 3D thickness)
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.waterEditActive
-                height: Theme.dp(30)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.90)
-                border.color: "#06b6d4"
-                border.width: 1
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(2)
-
-                    IconButton {
-                        iconName: "minus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.removeWaterSheetBack()
-                        }
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: {
-                            var d = Number(viewportItem.selectedWaterDepth);
-                            var sheets = Math.max(1, Math.round(d / 60.0));
-                            return qsTr("Sheets: %1 (%2 u)").arg(sheets).arg((sheets * 60).toFixed(0));
-                        }
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: "#06b6d4"
-                    }
-
-                    IconButton {
-                        iconName: "plus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.addWaterSheetBack()
-                        }
-                    }
-                }
-            }
-
-            // Quick Layer Z stepper for WaterMesh edit (Object 3D translation)
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.waterEditActive
-                height: Theme.dp(30)
-                radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.90)
-                border.color: "#a855f7"
-                border.width: 1
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(2)
-
-                    IconButton {
-                        iconName: "minus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.adjustWaterZ(-5.0)
-                        }
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Z: %1").arg(Number(viewportItem.selectedZ).toFixed(0))
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: "#a855f7"
-                    }
-
-                    IconButton {
-                        iconName: "plus"
-                        buttonSize: Theme.dp(26)
-                        iconSize: Theme.dp(10)
-                        onClicked: {
-                            if (typeof screenOrientation !== "undefined" && screenOrientation) screenOrientation.vibrateTouch(15)
-                            viewportItem.adjustWaterZ(5.0)
-                        }
-                    }
-                }
-            }
-
-            // Dedicated Fluid Studio button (visible when selected object is water)
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: viewportItem.isSelectedWater
-                height: Theme.dp(30)
-                width: waterRow.implicitWidth + Theme.dp(14)
-                radius: Theme.radiusSm
-                color: root.waterStudioOpen
-                       ? Theme.alpha("#06b6d4", 0.35)
-                       : Theme.alpha(Theme.surface2, 0.90)
-                border.color: root.waterStudioOpen ? "#06b6d4" : Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: waterRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(4)
-
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "water"
-                        size: Theme.dp(13)
-                        color: root.waterStudioOpen ? "#06b6d4" : Theme.textPrimary
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Fluid")
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: root.waterStudioOpen ? "#06b6d4" : Theme.textPrimary
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation)
-                            screenOrientation.vibrateTouch(20)
-                        root.waterStudioOpen = !root.waterStudioOpen
-                    }
-                }
-            }
-
-            // Prominent Save Button
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: Theme.dp(30)
-                width: saveRow.implicitWidth + Theme.dp(16)
-                radius: Theme.radiusSm
-                color: viewportItem.dirty ? Theme.alpha(Theme.colorWarning, 0.28) : Theme.alpha(Theme.surface2, 0.90)
-                border.color: viewportItem.dirty ? Theme.colorWarning : Theme.borderSubtle
-                border.width: 1
-
-                Row {
-                    id: saveRow
-                    anchors.centerIn: parent
-                    spacing: Theme.dp(4)
-
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "save"
-                        size: Theme.dp(14)
-                        color: viewportItem.dirty ? Theme.colorWarning : Theme.textPrimary
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Save")
-                        font.pixelSize: Theme.dp(11)
-                        font.weight: Font.DemiBold
-                        color: viewportItem.dirty ? Theme.colorWarning : Theme.textPrimary
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (typeof screenOrientation !== "undefined" && screenOrientation)
-                            screenOrientation.vibrateTouch(20)
-                        viewportItem.saveScene()
-                    }
-                }
-            }
-
             IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: root.controlsVisible ? "eye" : "eye-off"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                tint: root.controlsVisible ? Theme.textSecondary : Theme.accentInk
-                plate: !root.controlsVisible ? Theme.alpha(Theme.accentInk, 0.20) : "transparent"
-                onClicked: root.controlsVisible = !root.controlsVisible
-            }
-
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "layers"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                tint: root.outlinerOpen ? Theme.accentInk : Theme.textSecondary
-                plate: root.outlinerOpen ? Theme.alpha(Theme.accentInk, 0.16) : "transparent"
-                onClicked: {
-                    root.outlinerOpen = !root.outlinerOpen
-                    if (root.outlinerOpen) root.inspectorOpen = false
-                }
-            }
-
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "sliders-vertical"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
-                tint: root.inspectorOpen ? Theme.accentInk : Theme.textSecondary
-                plate: root.inspectorOpen ? Theme.alpha(Theme.accentInk, 0.16) : "transparent"
-                onClicked: {
-                    root.inspectorOpen = !root.inspectorOpen
-                    if (root.inspectorOpen) root.outlinerOpen = false
-                }
-            }
-
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
                 iconName: "more-vertical"
-                buttonSize: Theme.dp(32)
-                iconSize: Theme.dp(16)
+                buttonSize: Theme.dp(40)
                 onClicked: viewportMenu.open(false)
             }
         }
@@ -1835,7 +1103,7 @@ Item {
             width: Theme.dp(44)
             height: Theme.dp(24)
             radius: Theme.radiusSm
-            color: Theme.alpha(Theme.surface2, 0.85)
+            color: Theme.surface1
             border.color: Theme.borderSubtle
             border.width: 1
 
@@ -1861,7 +1129,7 @@ Item {
             width: Theme.dp(44)
             height: Theme.dp(24)
             radius: Theme.radiusSm
-            color: Theme.alpha(Theme.surface2, 0.85)
+            color: Theme.surface1
             border.color: Theme.borderSubtle
             border.width: 1
 
@@ -1886,7 +1154,7 @@ Item {
             width: Theme.dp(44)
             height: Theme.dp(24)
             radius: Theme.radiusSm
-            color: Theme.alpha(Theme.surface2, 0.85)
+            color: Theme.surface1
             border.color: Theme.borderSubtle
             border.width: 1
 
@@ -1938,7 +1206,7 @@ Item {
     Column {
         id: rightEdgeControls
         anchors.right: parent.right
-        anchors.top: rightHud.bottom
+        anchors.top: leftHud.bottom
         anchors.topMargin: Theme.dp(6)
         anchors.rightMargin: Theme.dp(6)
         spacing: Theme.dp(4)
@@ -2023,7 +1291,7 @@ Item {
                 width: Theme.dp(52)
                 height: Theme.dp(24)
                 radius: Theme.radiusPill
-                color: viewportItem.isGameView ? Theme.alpha(Theme.accentInk, 0.25) : Theme.alpha(Theme.surface2, 0.85)
+                color: viewportItem.isGameView ? Theme.alpha(Theme.accentInk, 0.25) : Theme.surface1
                 border.color: viewportItem.isGameView ? Theme.accentInk : Theme.borderSubtle
                 border.width: 1
 
@@ -2048,7 +1316,7 @@ Item {
                 width: Theme.dp(24)
                 height: Theme.dp(24)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.85)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2094,7 +1362,7 @@ Item {
                         radius: Theme.radiusSm
                         color: rightEdgeControls.activeRotAxis === modelData.axis
                                ? Theme.alpha(modelData.col, 0.28)
-                               : Theme.alpha(Theme.surface2, 0.85)
+                               : Theme.surface1
                         border.color: rightEdgeControls.activeRotAxis === modelData.axis
                                       ? modelData.col
                                       : Theme.borderSubtle
@@ -2194,7 +1462,7 @@ Item {
                     width: Theme.dp(34)
                     height: Theme.dp(30)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.90)
+                    color: Theme.surface1
                     border.color: Theme.borderSubtle
                     border.width: 1
 
@@ -2219,7 +1487,7 @@ Item {
                     width: Theme.dp(40)
                     height: Theme.dp(30)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.95)
+                    color: Theme.surface1
                     border.color: rightEdgeControls.activeAxisColor
                     border.width: 1
 
@@ -2289,7 +1557,7 @@ Item {
                     width: Theme.dp(34)
                     height: Theme.dp(30)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.90)
+                    color: Theme.surface1
                     border.color: Theme.borderSubtle
                     border.width: 1
 
@@ -2320,7 +1588,7 @@ Item {
                     width: Math.floor((Theme.dp(114) - Theme.dp(6)) / 3)
                     height: Theme.dp(20)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.85)
+                    color: Theme.surface1
                     border.color: Theme.borderSubtle
                     border.width: 1
 
@@ -2351,7 +1619,7 @@ Item {
                     width: Math.floor((Theme.dp(114) - Theme.dp(6)) / 3)
                     height: Theme.dp(20)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.85)
+                    color: Theme.surface1
                     border.color: Theme.borderSubtle
                     border.width: 1
 
@@ -2384,7 +1652,7 @@ Item {
                     width: Math.floor((Theme.dp(114) - Theme.dp(6)) / 3)
                     height: Theme.dp(20)
                     radius: Theme.radiusSm
-                    color: Theme.alpha(Theme.surface2, 0.85)
+                    color: Theme.surface1
                     border.color: Theme.borderSubtle
                     border.width: 1
 
@@ -2421,7 +1689,7 @@ Item {
                 width: Theme.dp(36)
                 height: Theme.dp(34)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.90)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2455,7 +1723,7 @@ Item {
                 width: Theme.dp(36)
                 height: Theme.dp(34)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.90)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2499,7 +1767,7 @@ Item {
                 width: Theme.dp(38)
                 height: Theme.dp(36)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.92)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2527,7 +1795,7 @@ Item {
                 width: Theme.dp(36)
                 height: Theme.dp(38)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.92)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2555,7 +1823,7 @@ Item {
                 width: Theme.dp(36)
                 height: Theme.dp(36)
                 radius: Theme.radiusSm
-                color: isTranslating ? Theme.alpha(Theme.accentInk, 0.45) : Theme.alpha(Theme.surface3, 0.96)
+                color: isTranslating ? Theme.alpha(Theme.accentInk, 0.45) : Theme.surface1
                 border.color: isTranslating ? "#ffffff" : Theme.alpha(Theme.accentInk, 0.7)
                 border.width: isTranslating ? 2.0 : 1.5
 
@@ -2646,7 +1914,7 @@ Item {
                 width: Theme.dp(36)
                 height: Theme.dp(38)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.92)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2674,7 +1942,7 @@ Item {
                 width: Theme.dp(38)
                 height: Theme.dp(36)
                 radius: Theme.radiusSm
-                color: Theme.alpha(Theme.surface2, 0.92)
+                color: Theme.surface1
                 border.color: Theme.borderSubtle
                 border.width: 1
 
@@ -2714,7 +1982,7 @@ Item {
         z: 11
         // The style bar takes the deck's place while it is open, so the two
         // never stack up and eat twice the height.
-        visible: root.controlsVisible && root.studioFits && !root.styleBarOpen
+        visible: root.controlsVisible && root.studioFits && !root.inAnyMeshEdit && !root.styleBarOpen
 
         // Left Thumbstick (Pan / Move Camera)
         NavPad {
@@ -3021,6 +2289,25 @@ Item {
                     viewportMenu.close()
                     if (typeof rubyFileModel !== "undefined" && rubyFileModel) {
                         rubyFileModel.startSceneInGame(root.scenePath)
+                    }
+                }
+            }
+
+            FieldLabel { text: qsTr("Viewport lighting"); visible: viewportItem.supportsLightingModes }
+            Repeater {
+                model: viewportItem.supportsLightingModes ? [
+                    { label: qsTr("Pro Vanilla"), mode: 0 },
+                    { label: qsTr("Studio Lighting"), mode: 2 },
+                    { label: qsTr("Full Bright"), mode: 1 }
+                ] : []
+                MenuRow {
+                    required property var modelData
+                    width: parent.width
+                    iconName: viewportItem.lightingMode === modelData.mode ? "check" : "eye"
+                    text: modelData.label
+                    onClicked: {
+                        viewportItem.lightingMode = modelData.mode
+                        viewportMenu.close()
                     }
                 }
             }
@@ -3444,6 +2731,8 @@ Item {
         anchors.fill: parent
         z: 95
         loading: root.viewportLoading || viewportItem.isSceneLoading
+        errorText: root.loadFailure
+        onCloseRequested: root.doExit()
         sceneName: root.sceneName
         statusText: !root.viewportSurfaceReady ? qsTr("Switching to landscape…")
             : viewportItem.isSceneLoading && viewportItem.loadingStatus.length > 0

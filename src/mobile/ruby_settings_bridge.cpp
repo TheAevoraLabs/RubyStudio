@@ -156,7 +156,7 @@ void RubySettingsBridge::setRuntimePlugin(const QString& /*id*/) {
 
 QString RubySettingsBridge::themeId() const {
     QSettings s;
-    QString id = s.value(QStringLiteral("ruby_mobile/theme_id"), QStringLiteral("oled")).toString().trimmed().toLower();
+    QString id = s.value(QStringLiteral("ruby_mobile/theme_id"), QStringLiteral("obsidian")).toString().trimmed().toLower();
     if (id != QLatin1String("oled") && id != QLatin1String("obsidian") &&
         id != QLatin1String("cyber") && id != QLatin1String("nordic") &&
         id != QLatin1String("monolith")) {
@@ -434,7 +434,7 @@ void RubySettingsBridge::resetToDefaults() {
     setHapticsEnabled(true);
     setGroundGenerator(QStringLiteral("zypher"));
     setRuntimePlugin(QStringLiteral("none"));
-    setThemeId(QStringLiteral("oled"));
+    setThemeId(QStringLiteral("obsidian"));
     setUserTitle(QStringLiteral("Swordigo Modder"));
     setAvatarImage(QStringLiteral("qrc:/svg/avatar_ruby_gem.svg"));
 }

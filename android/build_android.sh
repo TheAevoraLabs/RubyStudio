@@ -398,6 +398,17 @@ for ABI in "${ABIS[@]}"; do
         done
     fi
 
+    # Scene playtest and the editor use separate native libraries. A caller
+    # can package a freshly built standalone runtime without editing the
+    # prebuilt snapshot checked into this repository.
+    if [ "${ABI}" = "arm64-v8a" ] && [ -n "${RUBY_RECAVER_ARM64_LIBRARY:-}" ]; then
+        if [ ! -f "${RUBY_RECAVER_ARM64_LIBRARY}" ]; then
+            echo "ReCaver runtime not found: ${RUBY_RECAVER_ARM64_LIBRARY}" >&2
+            exit 1
+        fi
+        cp "${RUBY_RECAVER_ARM64_LIBRARY}" "${PACKAGE_DIR}/lib/${ABI}/libswordigo.so"
+    fi
+
     # 2. NDK libc++_shared.so
     LIBCXX="${ANDROID_NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
     if [[ "${ABI}" == "arm64-v8a" ]]; then

@@ -75,8 +75,7 @@ RubyFileModel::RubyFileModel(QObject* parent)
     connect(&ruby::core::RubyProject::instance(), &ruby::core::RubyProject::activeProjectChanged,
             this, [this]() {
         if (ruby::core::RubyProject::instance().hasActiveProject()) {
-            QString projRoot = ruby::core::RubyProject::instance().projectRoot();
-            navigateTo(projRoot);
+            navigateTo(ruby::core::RubyProject::instance().projectAssetsDir());
         }
     });
 

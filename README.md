@@ -3,7 +3,7 @@
 **RubyNeo** (`in.aevora.ruby` / `in.aevora.neo`) is the source-available **Qt 6** modding and scene authoring suite for **CaverEngine** (ReCaver), built for both desktop and mobile workflows:
 
 - **Ruby Studio** — Desktop editor for Linux and Windows built with **Qt 6 Widgets** and **ReCaver OpenGL 3.3**.
-- **Ruby Touch** — Android (`arm64-v8a`) mobile editor built with **Qt 6 QML**, **ReCaver OpenGL ES 1.1**, and an isolated **`libswordigo.so` scene launcher** for on-device playtesting.
+- **Ruby Touch** — Android (`arm64-v8a`) mobile editor built with **Qt 6 QML**, **ReCaver Vulkan Pro Vanilla**, and an isolated **`libswordigo.so` scene launcher** for on-device playtesting.
 
 ---
 
@@ -35,7 +35,7 @@ This repository contains **only the RubyNeo editor shell** under the **[AevoraOp
 
 ### Ruby Touch (Android `arm64-v8a`)
 - **Touch-First Qt 6 QML Workspace**: Responsive mobile UI (`src/mobile/qml/`) with hierarchy/inspector drawers, file browser, texture/audio viewers, code editor (`CodeEditorActivity`), and project workcenter.
-- **Offscreen GLES 1.1 Viewport (`RubyQuickViewport`)**: Bridges `Caver::Editor::EditorViewportTouch` (OpenGL ES 1.1 `EGLContext` + FBO) into Qt Quick's `QQuickFramebufferObject` (GLES 2/3) via `EGLImageKHR` (`glEGLImageTargetTexture2DOES`) with a `glReadPixels` fallback.
+- **Native Touch Viewport**: Uses Caver's hosted Vulkan Pro Vanilla renderer and an EGL compatibility path. Project Files open in the shared Ruby workspace. Scene and POD/GLB loading reports status over the landscape viewport, with mesh inspection and Caver, Zypher and Boulder terrain editing.
 - **In-Viewport Simulation & Touch Controls**: Orbit, pan, zoom, game-view camera, transform gizmo pad, and live Play/Pause/Stop simulation controls inside the editor viewport.
 - **Scene Launcher (`GameActivity` + `ruby_runner`)**: Launches the unmodified `libswordigo.so` runtime in a dedicated `:game` process (`android:process=":game"`) and injects the active scene via `ruby_runner` for instant on-device playtesting.
 

@@ -10,6 +10,7 @@ Item {
 
     signal fileSelectRequested(string targetField)
     signal openMeshStudioRequested()
+    signal openTerrainSceneRequested(string path)
 
     readonly property var tools: [
         { id: "converter",   label: qsTr("Model POD"),    icon: "cube",     accent: Theme.colorModel },
@@ -243,7 +244,7 @@ Item {
                         ThemedField {
                             id: rbmFilePath
                             width: parent.width - Theme.dp(Theme.iconButtonSize) - Theme.dp(Theme.spacingSm)
-                            placeholderText: qsTr("Path to .scene or .rbm file")
+                            placeholderText: qsTr("Path to .scene file")
                         }
 
                         IconButton {
@@ -263,14 +264,15 @@ Item {
 
                     PrimaryButton {
                         width: parent.width
-                        text: qsTr("Generate Ground Collision")
+                        text: qsTr("Open Terrain in Scene Editor")
                         iconName: "mountain"
-                        onClicked: toolsBridge.generateGroundMesh(rbmFilePath.text)
+                        enabled: rbmFilePath.text.toLowerCase().endsWith(".scene")
+                        onClicked: root.openTerrainSceneRequested(rbmFilePath.text)
                     }
 
                     PrimaryButton {
                         width: parent.width
-                        text: qsTr("Open Ground Mesh Sheet Studio (Model B)")
+                        text: qsTr("Open Terrain Sheet Studio")
                         iconName: "edit"
                         onClicked: root.openMeshStudioRequested()
                     }

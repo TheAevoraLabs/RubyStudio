@@ -85,6 +85,7 @@ public:
                                   const QStringList& abis,
                                   const QString& targetParentDir);
 
+    Q_INVOKABLE QVariantList recentProjects() const;
     Q_INVOKABLE bool openProject(const QString& rbpPathOrDir);
     Q_INVOKABLE void closeProject();
     Q_INVOKABLE bool updateMetadata(const QString& name,

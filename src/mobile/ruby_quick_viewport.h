@@ -82,9 +82,11 @@ private:
 class RubyQuickViewport : public QQuickFramebufferObject {
     Q_OBJECT
 
+    Q_PROPERTY(bool supportsLightingModes READ supportsLightingModes CONSTANT)
+    Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(int gizmoMode READ gizmoMode WRITE setGizmoMode NOTIFY gizmoModeChanged)
     Q_PROPERTY(int selectedObject READ selectedObject WRITE selectObject NOTIFY selectedObjectChanged)
-    Q_PROPERTY(int objectCount READ objectCount NOTIFY sceneLoaded)
+    Q_PROPERTY(int objectCount READ objectCount NOTIFY objectCountChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoStateChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoStateChanged)
     Q_PROPERTY(QObject* objectListModel READ objectListModel CONSTANT)
@@ -129,6 +131,7 @@ class RubyQuickViewport : public QQuickFramebufferObject {
     // Ground/Water mesh edit state properties (QML contract)
     Q_PROPERTY(bool meshEditActive READ meshEditActive NOTIFY meshEditActiveChanged)
     Q_PROPERTY(bool canMeshEdit READ canMeshEdit NOTIFY meshEditVerticesChanged)
+    Q_PROPERTY(QVariantList meshHandles READ meshHandles NOTIFY meshHandlesChanged)
     Q_PROPERTY(int meshVertexCount READ meshVertexCount NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(int selectedMeshVertex READ selectedMeshVertex NOTIFY meshEditVerticesChanged)
     Q_PROPERTY(float meshEditZ READ meshEditZ NOTIFY meshEditVerticesChanged)
@@ -171,6 +174,7 @@ public:
     enum class TerrainAction { None, Begin, Preview, Apply, Discard };
 
     struct PendingState {
+        int lightingMode = -1;
         TerrainAction terrainAction = TerrainAction::None;
         QList<native_scene::TerrainVertex> terrainVertices;
         int terrainGenerator = 2;
@@ -211,6 +215,8 @@ public:
         float pixelRatio = 0.0f;
 
         bool hasSceneLoad = false;
+        bool modelPreview = false;
+        QByteArray document;
         QString scenePath;
         QString resDir;
 
@@ -243,6 +249,9 @@ public:
 
     Renderer* createRenderer() const override;
 
+    bool supportsLightingModes() const;
+    int lightingMode() const { return m_lightingMode; }
+    void setLightingMode(int mode);
     int gizmoMode() const { return m_gizmoMode; }
     void setGizmoMode(int mode);
 
@@ -260,9 +269,9 @@ public:
     bool isSimulating() const { return m_isSimulating; }
 
     bool isModel() const { return m_hasModel; }
-    int meshCount() const { return 0; }
-    int vertexCount() const { return 0; }
-    int triangleCount() const { return 0; }
+    int meshCount() const { return m_meshCount; }
+    int vertexCount() const { return m_vertexCount; }
+    int triangleCount() const { return m_triangleCount; }
     QString modelName() const { return m_modelName; }
     int frameCount() const { return 0; }
     float frame() const { return m_frame; }
@@ -290,6 +299,7 @@ public:
 
     bool meshEditActive() const { return m_meshEditActive; }
     bool canMeshEdit() const { return m_canMeshEdit; }
+    QVariantList meshHandles() const { return m_meshHandles; }
     int meshVertexCount() const { return m_terrainVertices.size(); }
     int selectedMeshVertex() const { return m_terrainVertex; }
     float meshEditZ() const;
@@ -378,6 +388,7 @@ public:
     Q_INVOKABLE void adjustMeshEditZ(float delta);
     Q_INVOKABLE void insertMeshVertex(int index = -1, float x = 0.0f, float y = 0.0f);
     Q_INVOKABLE void deleteMeshVertex(int index = -1);
+    Q_INVOKABLE void selectMeshVertex(int index);
     Q_INVOKABLE void selectNextMeshVertex();
     Q_INVOKABLE void selectPrevMeshVertex();
     Q_INVOKABLE void refreshMeshEditPreview();
@@ -403,7 +414,8 @@ public:
 
     // Render-thread synchronization helpers (called by Renderer::synchronize)
     PendingState takePendingState();
-    void finishSceneLoad(const QString& path);
+    void publishMeshHandles(QVariantList handles);
+    void finishSceneLoad(const QString& path, const QString& error, int meshes, int vertices, int triangles);
     void applyRenderState(int objectCount, int selection,
                           const QVector3D& selPos, const QVector3D& selRot, float selScale,
                           const QVector3D& camPos, float camYaw, float camPitch,
@@ -416,10 +428,12 @@ public:
                           const QString& savedPath = QString());
 
 signals:
+    void lightingModeChanged();
     void gizmoModeChanged();
     void selectedObjectChanged();
     void objectTapped(int index, bool doubleTap);
     void sceneLoaded();
+    void objectCountChanged();
     void objectListChanged();
     void sceneSaved(const QString& path);
     void modelLoaded();
@@ -437,6 +451,7 @@ signals:
     void navStepChanged();
     void selectedTransformChanged();
     void meshEditActiveChanged();
+    void meshHandlesChanged();
     void meshEditVerticesChanged();
     void waterEditActiveChanged();
     void waterEditVerticesChanged();
@@ -471,6 +486,7 @@ private:
     QString m_lastError;
     QString m_modelName;
     QString m_loadingStatus;
+    int m_lightingMode = 0;
     int m_gizmoMode = 0;
     int m_selectedObject = -1;
     int m_objectCount = 0;
@@ -480,6 +496,11 @@ private:
     bool m_holdToSelect = false;
     bool m_isPlaying = false;
     bool m_isSimulating = false;
+    bool startDocumentLoad(const QString& path, bool model);
+    quint64 m_loadSerial = 0;
+    int m_meshCount = 0;
+    int m_vertexCount = 0;
+    int m_triangleCount = 0;
     bool m_hasModel = false;
     bool m_isSceneLoading = false;
     float m_loadingProgress = 0.0f;
@@ -501,6 +522,7 @@ private:
     int m_terrainVertex = -1;
     int m_terrainSeed = 0;
     QString m_terrainStatus;
+    QVariantList m_meshHandles;
     QList<native_scene::TerrainVertex> m_terrainVertices;
     bool m_waterEditActive = false;
     bool m_mouseDragging = false;

@@ -68,6 +68,7 @@
         <file>qml/views/SceneViewportView.qml</file>
         <file>qml/views/CodeEditorView.qml</file>
         <file>qml/views/ToolsView.qml</file>
+        <file>qml/views/DocsView.qml</file>
         <file>qml/views/SettingsView.qml</file>
         <file>qml/components/MeshStyleBar.qml</file>
         <file>qml/components/BubbleStepper.qml</file>

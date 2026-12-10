@@ -35,8 +35,13 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
+#if defined(Q_OS_ANDROID)
+    if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP"))
+        qputenv("QSG_RENDER_LOOP", "threaded");
+    qputenv("CAVER_PREFER_PNG", "1");
+#endif
     QGuiApplication app(argc, argv);
-    app.setApplicationName("Ruby GG");
+    app.setApplicationName("Ruby Touch");
     app.setOrganizationName("Aevora");
 
     // Enable Material 3 Style

@@ -1416,9 +1416,10 @@ static QByteArray bakeTerrain(std::string_view object, const QList<TerrainVertex
     }
 }
 
-QByteArray previewTerrain(const QByteArray& source, const QList<TerrainVertex>& vertices, int generator) {
-    QString error;
-    return bakeTerrain(view(source), vertices, generator, error, true);
+QByteArray previewTerrain(const QByteArray& source, const QList<TerrainVertex>& vertices, int generator,
+                          QString* error) {
+    QString discardedError;
+    return bakeTerrain(view(source), vertices, generator, error ? *error : discardedError, true);
 }
 
 QByteArray regenerateTerrain(const QByteArray& scene, int index, const QList<TerrainVertex>& vertices,

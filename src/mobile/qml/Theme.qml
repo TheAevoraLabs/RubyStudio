@@ -42,7 +42,7 @@ QtObject {
 
     // ── Active Theme ID & Palettes ─────────────────────────────────────────
     property string activeThemeId: (typeof rubySettings !== "undefined" && rubySettings && rubySettings.themeId)
-                                   ? rubySettings.themeId : "oled"
+                                   ? rubySettings.themeId : "obsidian"
 
     readonly property var availableThemes: [
         { id: "oled",     name: "OLED Pitch Black", desc: "Pure #000000 black canvas for OLED displays with vibrant ruby neon", bg: "#000000", card: "#090A0E", accent: "#FF2A5F" },

@@ -20,7 +20,6 @@ public:
     Q_INVOKABLE bool convertModel(const QString& sourcePath, const QString& destPath, double scale, bool flipUv);
     Q_INVOKABLE QVariantMap inspectModel(const QString& filePath);
     Q_INVOKABLE void convertModelAdvanced(const QVariantMap& options);
-    Q_INVOKABLE bool generateGroundMesh(const QString& rbmPath);
     Q_INVOKABLE bool batchConvertTextures(const QString& folderPath, const QString& targetFormat);
     Q_INVOKABLE QVariantMap generateScene(const QVariantMap& options);
     Q_INVOKABLE bool exportSwdm(const QString& filePath, const QVariantList& polygonPoints,

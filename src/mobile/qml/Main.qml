@@ -13,7 +13,7 @@ ApplicationWindow {
     visible: true
     width: 412
     height: 915
-    title: qsTr("Ruby Touch (Ruby Mobile)")
+    title: qsTr("Ruby Touch")
     color: Theme.surface0
 
     // ── Material 3 dark, keyed to the promoted QSS palette ─────────────────
@@ -50,7 +50,8 @@ ApplicationWindow {
     function switchTab(index) {
         if (index === 1) filesLoader.active = true
         else if (index === 2) toolsLoader.active = true
-        else if (index === 3) settingsLoader.active = true
+        else if (index === 3) docsLoader.active = true
+        else if (index === 4) settingsLoader.active = true
         bottomBar.currentIndex = index
         tabLayout.currentIndex = index
     }
@@ -130,12 +131,11 @@ ApplicationWindow {
     // ── Main 4-tab surface ─────────────────────────────────────────────────
     Item {
         id: mainTabsView
-        anchors.fill: parent
-        anchors.topMargin: (typeof androidContext !== "undefined" && androidContext) ? androidContext.safeInsetTop : 0
 
         StackLayout {
             id: tabLayout
             anchors.top: parent.top
+            anchors.topMargin: (typeof androidContext !== "undefined" && androidContext) ? androidContext.safeInsetTop : 0
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: bottomBar.top
@@ -158,7 +158,8 @@ ApplicationWindow {
                     if (toolName && toolName.length > 0 && toolsLoader.item)
                         toolsLoader.item.activeTool = toolName
                 }
-                onOpenSettingsRequested: window.switchTab(3)
+                onOpenSettingsRequested: window.switchTab(4)
+                onOpenDocsRequested: documentId => mainStack.push(docsViewComponent, { initialDocument: documentId })
                 onNewFileWizardRequested: {
                     window.switchTab(1)
                     if (filesLoader.item) filesLoader.item.openNewFileWizard()
@@ -183,9 +184,16 @@ ApplicationWindow {
                 active: false
                 sourceComponent: ToolsView {
                     onOpenMeshStudioRequested: mainStack.push(groundMeshStudioComponent)
+                    onOpenTerrainSceneRequested: path => window.openViewport(path, false)
                 }
             }
 
+            Loader {
+                id: docsLoader
+                active: false
+                function handleBack() { return item && item.handleBack() }
+                sourceComponent: DocsView { onBackRequested: window.switchTab(0) }
+            }
             Loader {
                 id: settingsLoader
                 active: false
@@ -207,6 +215,45 @@ ApplicationWindow {
         }
     }
 
+    Component {
+        id: docsViewComponent
+        DocsView {
+            onBackRequested: mainStack.pop()
+        }
+    }
+
+    property string openingPath: ""
+    property bool openingModel: false
+
+    function openViewport(path, model) {
+        if (!path || openingPath.length > 0)
+            return
+        openingPath = path
+        openingModel = model
+        if (typeof screenOrientation !== "undefined" && screenOrientation)
+            screenOrientation.lockLandscape()
+        openViewportTimer.start()
+    }
+
+    Timer {
+        id: openViewportTimer
+        interval: 80
+        onTriggered: {
+            mainStack.push(sceneViewComponent, {
+                scenePath: window.openingPath, isModel: window.openingModel
+            }, StackView.Immediate)
+            window.openingPath = ""
+        }
+    }
+
+    SceneLoadingOverlay {
+        anchors.fill: parent
+        z: 200
+        loading: window.openingPath.length > 0
+        sceneName: window.openingPath.split("/").pop()
+        statusText: qsTr("Opening viewport…")
+    }
+
     // ── Deep navigation helpers (contract unchanged) ───────────────────────
     function openFileByType(path, fileType) {
         if (typeof rubyFileModel !== "undefined" && rubyFileModel && path) {
@@ -214,7 +261,10 @@ ApplicationWindow {
         }
         var t = (fileType || "").toLowerCase()
         if (t === "scene") {
-            mainStack.push(sceneViewComponent, { scenePath: path, isModel: false }, StackView.Immediate)
+            window.openViewport(path, false)
+        } else if (path && path.toLowerCase().endsWith(".rbp")) {
+            if (typeof rubyProject !== "undefined" && rubyProject && rubyProject.openProject(path))
+                window.switchTab(0)
         } else if (t === "scl" || t === "code") {
             if (typeof androidContext !== "undefined" && androidContext && androidContext.supported) {
                 androidContext.openCodeEditor(path)
@@ -226,7 +276,7 @@ ApplicationWindow {
         } else if (t === "audio") {
             mainStack.push(audioViewComponent, { filePath: path })
         } else if (t === "model") {
-            mainStack.push(sceneViewComponent, { scenePath: path, isModel: true }, StackView.Immediate)
+            window.openViewport(path, true)
         } else {
             if (typeof androidContext !== "undefined" && androidContext && androidContext.supported) {
                 androidContext.openCodeEditor(path)
@@ -296,7 +346,7 @@ ApplicationWindow {
                 if (fromVisual) {
                     mainStack.pop()
                 } else {
-                    mainStack.push(sceneViewComponent, { scenePath: path, isModel: false }, StackView.Immediate)
+                    window.openViewport(path, false)
                 }
             }
         }

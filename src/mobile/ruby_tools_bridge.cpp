@@ -165,19 +165,6 @@ void RubyToolsBridge::convertModelAdvanced(const QVariantMap& options) {
     worker->start();
 }
 
-bool RubyToolsBridge::generateGroundMesh(const QString& rbmPath) {
-    QFileInfo fi(rbmPath);
-    if (!fi.exists()) {
-        m_lastStatus = QStringLiteral("RBM zone file not found: ") + rbmPath;
-        emit statusChanged();
-        return false;
-    }
-
-    m_lastStatus = QStringLiteral("Generated ground collision zones for: ") + fi.fileName();
-    emit statusChanged();
-    return true;
-}
-
 bool RubyToolsBridge::batchConvertTextures(const QString& folderPath, const QString& targetFormat) {
     if (m_batchRunning)
         return false;
@@ -258,7 +245,8 @@ bool RubyToolsBridge::batchConvertTextures(const QString& folderPath, const QStr
 
 QString RubyToolsBridge::loadDocMarkdown(const QString& docId) {
     QString qrcPath = docId;
-    if (!qrcPath.startsWith(QLatin1String(":/docs/"))) {
+    if (!qrcPath.startsWith(QLatin1String(":/docs/")) &&
+        !qrcPath.startsWith(QLatin1String(":/catalog/"))) {
         if (!qrcPath.endsWith(QLatin1String(".md"))) {
             qrcPath = QStringLiteral(":/docs/") + docId + QStringLiteral(".md");
         } else {
@@ -294,6 +282,31 @@ QVariantList RubyToolsBridge::getModdingGuides() {
         return m;
     };
 
+    list.append(makeGuide(
+        QStringLiteral("lua_api_reference"), tr("Lua API Reference"), tr("Engine Reference"),
+        tr("Scripting"), tr("Functions, arguments, return values, and engine events."),
+        {}, {}, QStringLiteral(":/catalog/lua_api_reference.md")
+    ));
+    list.append(makeGuide(
+        QStringLiteral("filerift_components_reference"), tr("FileRift Components"), tr("Engine Reference"),
+        tr("Components"), tr("Component fields, defaults, and script hooks."),
+        {}, {}, QStringLiteral(":/catalog/filerift_components_reference.md")
+    ));
+    list.append(makeGuide(
+        QStringLiteral("cpp_plugins_reference"), tr("C++ Plugin SDK"), tr("Engine Reference"),
+        tr("SDK"), tr("Plugin exports and native extension APIs."),
+        {}, {}, QStringLiteral(":/catalog/cpp_plugins_reference.md")
+    ));
+    list.append(makeGuide(
+        QStringLiteral("enums_and_constants"), tr("Enums and Constants"), tr("Engine Reference"),
+        tr("Scripting"), tr("Named values used by components and scripts."),
+        {}, {}, QStringLiteral(":/docs/enums_and_constants.md")
+    ));
+    list.append(makeGuide(
+        QStringLiteral("RUBY_PROJECT_SPECIFICATION"), tr("Ruby Project Format"), tr("Project Reference"),
+        tr("Projects"), tr("The .rbp format and project directory layout."),
+        {}, {}, QStringLiteral(":/docs/RUBY_PROJECT_SPECIFICATION.md")
+    ));
     list.append(makeGuide(
         QStringLiteral("pod_models"),
         QStringLiteral("Inside a Swordigo POD"),

@@ -76,7 +76,8 @@ struct TerrainOutline {
 };
 TerrainOutline terrainOutline(const QByteArray& scene, int index,
                               const QList<QByteArray>& inherited = {}, const QSet<int>& overrides = {});
-QByteArray previewTerrain(const QByteArray& source, const QList<TerrainVertex>& vertices, int generator);
+QByteArray previewTerrain(const QByteArray& source, const QList<TerrainVertex>& vertices, int generator,
+                          QString* error = nullptr);
 QByteArray regenerateTerrain(const QByteArray& scene, int index, const QList<TerrainVertex>& vertices,
                              int generator, QString& error, const QList<QByteArray>& inherited = {});
 

@@ -289,6 +289,18 @@ bool RubyProject::seedProjectAssets(const QString& projectPath, const QStringLis
 #endif
 }
 
+QVariantList RubyProject::recentProjects() const
+{
+    QVariantList result;
+    for (const auto& root : QSettings().value("recent_projects").toStringList()) {
+        const QString projectFile = findRbpInDirectory(root);
+        if (!projectFile.isEmpty())
+            result.append(QVariantMap{{"title", QFileInfo(projectFile).completeBaseName()},
+                                      {"path", projectFile}});
+    }
+    return result;
+}
+
 bool RubyProject::openProject(const QString& rbpPathOrDir) {
     if (rbpPathOrDir.isEmpty()) return false;
 
