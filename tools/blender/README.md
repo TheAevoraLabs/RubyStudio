@@ -122,3 +122,49 @@ The tests cover byte-identical POD returns, vertex and UV fields on skinned
 assets, a one-sample animation edit, rejection of a missing vertex ID, and GLB
 export scoped to the imported collection. They also cover new POD clips and
 reopening GLB drafts.
+
+## Headless POD commands
+
+Use `python3 tools/blender/rubyforge_cli.py --help` from the RubyStudio root.
+The `pod`, `clip`, and `sample` command groups work with Blender closed.
+Put `--json` before the command for compact JSON on stdout.
+
+```sh
+python3 tools/blender/rubyforge_cli.py pod info --pod wall_window.POD
+python3 tools/blender/rubyforge_cli.py pod vertex-move --pod wall_window.POD --mesh 0 --index 0 --value 1 0 0 --relative
+python3 tools/blender/rubyforge_cli.py pod vertex-move --pod wall_window.POD --mesh 0 --index 0 --value 1 0 0 --relative --write --expected-sha256 PREVIEW_BEFORE_SHA256
+python3 tools/blender/rubyforge_cli.py clip list --pod hiro.POD
+python3 tools/blender/rubyforge_cli.py clip copy --pod hiro_run.POD --destination hiro_run_fast.POD --speed 1.5 --write
+python3 tools/blender/rubyforge_cli.py sample get --pod hiro_run_fast.POD --node body --channel rotation --index 0
+```
+
+Edits preview by default. Use `--write` to commit and optionally supply the
+preview's `before_sha256` to reject a stale edit. An existing POD gets a
+revisioned `.original` backup before replacement. A new sibling requires a
+free destination. Name it with the rig prefix so RubyGX discovers it on its
+next Blender session open. For a clip without a supported transform stream,
+inspect the validation error before changing the asset.
+
+Sample indices address values stored in a channel, which may differ from
+timeline frame numbers. Clip speed changes use frame resampling. The report
+includes the actual speed after rounding to whole frames and the legacy
+ReCaver playback rate.
+
+For an MCP client, start the same commands as a local stdio server:
+
+```json
+{
+  "command": "python3",
+  "args": ["/absolute/path/to/RubyStudio/tools/blender/rubyforge_cli.py", "mcp"]
+}
+```
+
+The server advertises the exact argument schemas through `tools/list`. It
+uses the same operations as the CLI. Use it for local POD files. Live Blender
+editing and RubyGX's UI save session continue to use the existing bridge.
+
+Run the headless regression check with an extracted resources folder:
+
+```sh
+python3 tools/blender/tests/headless.py /path/to/resources
+```
