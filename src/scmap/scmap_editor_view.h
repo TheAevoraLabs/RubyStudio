@@ -7,6 +7,8 @@
 #include <QPointF>
 #include <QVector>
 #include <QStack>
+#include <QHash>
+#include <QImage>
 #include <QTimer>
 #include "scmap_codec.h"
 #include "scmap_layout.h"
@@ -15,6 +17,7 @@ class QLineEdit;
 class QComboBox;
 class QPushButton;
 class QLabel;
+class QToolButton;
 
 class ScmapEditorView : public QWidget {
     Q_OBJECT
@@ -23,7 +26,16 @@ public:
     explicit ScmapEditorView(QWidget* parent = nullptr);
 
     void load_map(const scmap::ScMap& map);
-    void load_bytes(const QByteArray& data);
+    bool load_bytes(const QByteArray& data);
+    bool open_document(const QString& path, const QByteArray& bytes, bool readable = true);
+    void forget_document(const QString& path);
+    QString selected_level() const { return m_selected_node; }
+    QByteArray save_bytes() const;
+    bool has_valid_document() const { return m_valid_document; }
+    void select_node(const QString& name);
+    void delete_zone(const QString& name);
+    void begin_inspector_edit();
+    void finish_inspector_edit(const QString& node = QString());
     const scmap::ScMap& get_map() const;
     scmap::ScMap& map() { return m_map; }
     const scmap::ScMap& map() const { return m_map; }
@@ -45,6 +57,8 @@ public:
     void zoom_out();
     void zoom_reset();
     void refresh();
+    void show_issues();
+    void test_route();
 
     void toggle_interiors(bool show);
     bool show_interiors() const { return m_show_interiors; }
@@ -62,6 +76,7 @@ signals:
     void zoneSelected(const QString& zone_name);
     void mapModified();
     void openSceneRequested(const QString& level_name);
+    void moveModeChanged(bool enabled);
 
 protected:
     void paintEvent(QPaintEvent* ev) override;
@@ -73,6 +88,7 @@ protected:
     void keyPressEvent(QKeyEvent* ev) override;
     void keyReleaseEvent(QKeyEvent* ev) override;
     void resizeEvent(QResizeEvent* ev) override;
+    void showEvent(QShowEvent* ev) override;
     void contextMenuEvent(QContextMenuEvent* ev) override;
 
 private:
@@ -94,6 +110,10 @@ private:
     QString m_zone_filter;
     QString m_search_filter;
     bool    m_modified = false;
+    bool    m_valid_document = true;
+    QByteArray m_original_bytes;
+    QByteArray m_clean_map;
+    QStringList m_route;
 
     // View transform
     double  m_zoom   = 80.0;   // pixels per world unit
@@ -119,7 +139,9 @@ private:
     int     m_snap_guide_dir = 0;
 
     // Connect mode (drag-to-connect)
-    bool    m_connect_mode = false;
+    enum class Tool { Select, Move, Link };
+    Tool m_tool = Tool::Select;
+    void set_tool(Tool tool);
     bool    m_dragging_connection = false;
     QString m_connect_src_node;
     QPointF m_connect_cur_pos;
@@ -132,6 +154,26 @@ private:
     struct UndoState { scmap::ScMap map; QVector<NodePos> positions; };
     QStack<UndoState> m_undo_stack;
     QStack<UndoState> m_redo_stack;
+    struct OpenMap {
+        QByteArray bytes;
+        QByteArray clean;
+        scmap::ScMap map;
+        QStack<UndoState> undo;
+        QStack<UndoState> redo;
+        QString selection;
+        QString zone;
+        QString search;
+        QPointF origin;
+        double zoom = 80;
+        bool showInteriors = false;
+        bool modified = false;
+    };
+    QHash<QString, OpenMap> m_open_maps;
+    QString m_document_path;
+    bool m_frame_on_show = false;
+    bool m_background_shader_failed = false;
+    QImage m_background;
+    QSize m_background_size;
 
     // Zone colors
     QVector<QColor> m_zone_colors;
@@ -139,15 +181,19 @@ private:
 
     // Top control bar
     QWidget*     m_toolbar = nullptr;
-    QPushButton* m_add_node_btn = nullptr;
-    QPushButton* m_connect_btn = nullptr;
-    QPushButton* m_add_zone_btn = nullptr;
-    QPushButton* m_toggle_interiors_btn = nullptr;
-    QPushButton* m_fit_btn = nullptr;
-    QPushButton* m_layout_btn = nullptr;
-    QPushButton* m_del_btn = nullptr;
+    QToolButton* m_add_node_btn = nullptr;
+    QToolButton* m_select_btn = nullptr;
+    QToolButton* m_move_btn = nullptr;
+    QToolButton* m_connect_btn = nullptr;
+    QToolButton* m_add_zone_btn = nullptr;
+    QToolButton* m_toggle_interiors_btn = nullptr;
+    QToolButton* m_fit_btn = nullptr;
+    QToolButton* m_layout_btn = nullptr;
+    QToolButton* m_del_btn = nullptr;
     QComboBox*   m_zone_filter_combo = nullptr;
     QLineEdit*   m_search_input = nullptr;
+    QToolButton* m_zoom_btn = nullptr;
+    QToolButton* m_issues_btn = nullptr;
     QLabel*      m_stats_label = nullptr;
 
     // Authentic game map sprites
@@ -171,13 +217,18 @@ private:
     mutable QMap<QRgb, QPixmap> m_tinted_node_cache;
     QPixmap get_tinted_node(const QColor& zone_color);
 
-    bool m_show_interiors = true;
+    bool m_show_interiors = false;
 
     void setup_toolbar();
     void update_toolbar_stats();
     void rebuild_layout();
     void recompute_zone_colors();
     void push_undo();
+    void record_change();
+    void zoom_at(double zoom, const QPointF& anchor);
+    QPointF view_center() const;
+    QRectF minimap_world_bounds() const;
+    QRectF minimap_content() const;
 
     // Coordinate transforms
     QPointF world_to_screen(double wx, double wy) const;
@@ -189,6 +240,7 @@ private:
     void pan_minimap_to(const QPointF& sp);
 
     // Draw helpers
+    void draw_background(QPainter& p);
     void draw_grid(QPainter& p);
     void draw_edges(QPainter& p, const QVector<bool>& visible);
     void draw_nodes(QPainter& p, const QVector<bool>& visible);
@@ -202,7 +254,7 @@ private:
 
     static constexpr double NODE_BASE_SIZE = 57.0;
     static constexpr double NODE_RADIUS    = 28.5;
-    static constexpr double MIN_ZOOM    = 20.0;
-    static constexpr double MAX_ZOOM    = 400.0;
+    static constexpr double MIN_ZOOM    = 6.0;
+    static constexpr double MAX_ZOOM    = 480.0;
     static constexpr int    TOOLBAR_HEIGHT = 42;
 };

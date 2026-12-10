@@ -29,7 +29,8 @@ This repository contains **only the RubyNeo editor shell** under the **[AevoraOp
 - **Runtime Model Cooking**: Use **Optimize for Runtime** in the model viewer or Asset Browser to build a sibling `.glbo` for ReCaver. Ruby edits the source GLB and shows the cook report in Output. Use **View → Preview Mesh LOD** to see distance-dependent detail in the model and scene viewports.
 - **WorldMesh & Terrain Authoring**: Dedicated `WorldMesh` panel and viewport tool (`world_mesh_viewport_tool`), plus terrain, water, portal, lighting, and post-processing toolchains.
 - **FileRift & Lua Tooling**: Integrated FileRift schema analyzer, syntax highlighter, virtual text buffer, and Lua script IDE (`script_ide_widget`).
-- **Asset & Project Management**: Project manager, `.scmap` map editor (`scmap_editor_view`), `.gamedata` editor, GLB/POD model conversion (`model_convert_dialog`), APK session panel, and `libgit2` integration.
+- **World Map Authoring**: The `.scmap` editor uses Caver's map placement and sprite rules. In Move mode (`M`), drag linked nodes along the eight supported portal directions. Pan on both axes and zoom around the cursor. Inspect one-way routes, field values, and unreachable or overlapping nodes.
+- **Asset & Project Management**: Project manager, `.gamedata` editor, GLB/POD model conversion (`model_convert_dialog`), APK session panel, and `libgit2` integration.
 - **No-Engine Compatibility Mode**: Optional `legacy` CMake preset (`-DENABLE_RECAVER=OFF`) builds `ruby_legacy_studio` without an upstream `CaverEngine` checkout.
 
 ### Ruby Touch (Android `arm64-v8a`)

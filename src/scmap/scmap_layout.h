@@ -25,18 +25,28 @@ struct LayoutNode {
     bool unreachable= false;
     double x = 0, y = 0;
 
+    QString positioned_from;
+    std::size_t portal_index = 0;
+
     Node* source_node = nullptr;
     Zone* source_zone = nullptr;
 };
 
 struct LayoutEdge {
     QString a, b;
+    bool forward = true;
+    bool backward = true;
+    bool draws_in_game = true;
 };
 
 struct Layout {
     std::vector<LayoutNode>  nodes;
     std::vector<LayoutEdge>  edges;
+    std::vector<LayoutEdge>  game_edges;
     std::unordered_map<std::string, LayoutNode*> by_name;
+#if defined(RUBY_NATIVE_SCMAP)
+    std::vector<Caver::MapEditor::Issue> issues;
+#endif
     std::vector<std::tuple<std::string, std::string, int>> zones; // name, title, count
 };
 

@@ -857,7 +857,7 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
             this, [this](const QString& lvl) {
                 if (m_scmap_inspector) {
                     m_scmap_inspector->show_node(lvl);
-                    if (m_scmap_inspector_dock) {
+                    if (!lvl.isEmpty() && m_scmap_inspector_dock) {
                         m_scmap_inspector_dock->show();
                         m_scmap_inspector_dock->raise();
                     }
@@ -866,7 +866,10 @@ RubyMainWindow::RubyMainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_scmap_view, &ScmapEditorView::mapModified,
             this, [this]() {
                 if (m_active_doc >= 0 && m_active_doc < m_docs.size()) {
-                    m_dirty_scripts.insert(m_docs[m_active_doc].path);
+                    const auto& doc = m_docs[m_active_doc];
+                    if (doc.kind != "scmap") return;
+                    if (m_scmap_view->is_modified()) m_dirty_scripts.insert(doc.path);
+                    else m_dirty_scripts.remove(doc.path);
                     refresh_tab_labels();
                 }
             });
@@ -2618,26 +2621,27 @@ void RubyMainWindow::setup_dock_panels() {
     tabifyDockWidget(m_inspector_dock, m_scmap_inspector_dock);
     m_scmap_inspector_dock->hide();
 
-    connect(m_scmap_inspector, &ScmapInspector::nodeChanged, this, [this](const QString&) {
-        if (m_scmap_view) m_scmap_view->refresh();
-        if (m_active_doc >= 0 && m_active_doc < m_docs.size()) {
-            m_dirty_scripts.insert(m_docs[m_active_doc].path);
-            refresh_tab_labels();
-        }
-    });
-    connect(m_scmap_inspector, &ScmapInspector::nodeSelected, this, [this](const QString& lvl) {
-        if (m_scmap_view) m_scmap_view->update();
-    });
-    connect(m_scmap_inspector, &ScmapInspector::addInteriorRequested, this, [this](const QString& parent_node) {
-        if (m_scmap_view) m_scmap_view->add_interior_node_dialog(parent_node);
-    });
-    connect(m_scmap_inspector, &ScmapInspector::zoneChanged, this, [this](const QString&) {
-        if (m_scmap_view) m_scmap_view->refresh();
-        if (m_active_doc >= 0 && m_active_doc < m_docs.size()) {
-            m_dirty_scripts.insert(m_docs[m_active_doc].path);
-            refresh_tab_labels();
-        }
-    });
+    connect(m_scmap_view, &ScmapEditorView::moveModeChanged,
+            m_scmap_inspector, &ScmapInspector::set_move_mode);
+    connect(m_scmap_inspector, &ScmapInspector::aboutToEdit,
+            m_scmap_view, &ScmapEditorView::begin_inspector_edit);
+    connect(m_scmap_inspector, &ScmapInspector::nodeChanged,
+            m_scmap_view, &ScmapEditorView::finish_inspector_edit);
+    connect(m_scmap_inspector, &ScmapInspector::zoneChanged, m_scmap_view,
+            [this] { m_scmap_view->finish_inspector_edit(); });
+    connect(m_scmap_inspector, &ScmapInspector::nodeSelected,
+            m_scmap_view, &ScmapEditorView::select_node);
+    connect(m_scmap_view, &ScmapEditorView::zoneSelected,
+            m_scmap_inspector, &ScmapInspector::show_zone);
+    connect(m_scmap_inspector, &ScmapInspector::addInteriorRequested,
+            m_scmap_view, &ScmapEditorView::add_interior_node_dialog);
+    connect(m_scmap_inspector, &ScmapInspector::deleteZoneRequested,
+            m_scmap_view, &ScmapEditorView::delete_zone);
+    connect(m_scmap_inspector, &ScmapInspector::deleteNodeRequested, m_scmap_view,
+            [this](const QString& node) {
+                m_scmap_view->select_node(node);
+                m_scmap_view->delete_selected();
+            });
 
     // Show the configured resource library when no project has been opened.
     auto& projects = ProjectManager::instance();
@@ -2894,6 +2898,11 @@ void RubyMainWindow::onUndo() {
         m_script_ide->undo();
         return;
     }
+    if (m_scmap_view && m_active_doc >= 0 && m_active_doc < m_docs.size() &&
+        m_docs[m_active_doc].kind == "scmap") {
+        m_scmap_view->undo();
+        return;
+    }
 #if AEVORA_HAS_RECAVER
     if (m_active_doc >= 0 && m_docs[m_active_doc].kind == "model" &&
         m_model_sketch && m_model_sketch->editing()) {
@@ -2936,6 +2945,11 @@ void RubyMainWindow::onRedo() {
     QWidget* focus = QApplication::focusWidget();
     if (m_script_ide && (focus == m_script_ide || m_script_ide->isAncestorOf(focus))) {
         m_script_ide->redo();
+        return;
+    }
+    if (m_scmap_view && m_active_doc >= 0 && m_active_doc < m_docs.size() &&
+        m_docs[m_active_doc].kind == "scmap") {
+        m_scmap_view->redo();
         return;
     }
 #if AEVORA_HAS_RECAVER
@@ -4152,9 +4166,14 @@ void RubyMainWindow::onSaveFile() {
 
     if (doc.kind == "scmap") {
         if (m_scmap_view) {
-            QByteArray data = scmap::encode_bytes(m_scmap_view->get_map());
+            if (!m_scmap_view->has_valid_document()) {
+                set_status_indication(tr("Unreadable map. The file was left intact."), "#EF4444", 5000);
+                return;
+            }
+            const QByteArray data = m_scmap_view->save_bytes();
             QSaveFile f(doc.path);
             if (f.open(QIODevice::WriteOnly) && f.write(data) == data.size() && f.commit()) {
+                m_scmap_view->mark_clean();
                 m_dirty_scripts.remove(doc.path);
                 refresh_tab_labels();
                 set_status_indication(tr("Saved %1").arg(QFileInfo(doc.path).fileName()), "#38bdf8", 4000);
@@ -6072,15 +6091,23 @@ void RubyMainWindow::activate_document(int index) {
     if (doc.kind == "scmap" && m_scmap_view) {
         QFile f(doc.path);
         if (f.open(QIODevice::ReadOnly)) {
-            m_scmap_view->load_bytes(f.readAll());
+            const bool loaded = m_scmap_view->open_document(doc.path, f.readAll());
             if (m_scmap_inspector) {
-                m_scmap_inspector->set_map(&m_scmap_view->map());
+                m_scmap_inspector->set_map(loaded ? &m_scmap_view->map() : nullptr);
+                m_scmap_inspector->show_node(m_scmap_view->selected_level());
                 if (m_scmap_inspector_dock && m_focused_workspace_state.isEmpty()) {
                     m_scmap_inspector_dock->show();
                     m_scmap_inspector_dock->raise();
                 }
             }
-            ruby::core::ProjectContext::instance().set_status("Loaded Level Map: " + doc.path);
+            if (loaded)
+                ruby::core::ProjectContext::instance().set_status("Loaded Level Map: " + doc.path);
+            else
+                set_status_indication(tr("Could not read %1").arg(QFileInfo(doc.path).fileName()), "#EF4444", 5000);
+        } else {
+            m_scmap_view->open_document(doc.path, {}, false);
+            if (m_scmap_inspector) m_scmap_inspector->set_map(nullptr);
+            set_status_indication(tr("Could not open %1").arg(QFileInfo(doc.path).fileName()), "#EF4444", 5000);
         }
     }
 
@@ -6143,6 +6170,7 @@ void RubyMainWindow::close_document(int index, bool persist_session) {
         const QSignalBlocker blocker(m_doc_tabs);
         m_doc_tabs->removeTab(index);
     }
+    if (doc.kind == "scmap" && m_scmap_view) m_scmap_view->forget_document(doc.path);
     m_docs.removeAt(index);
 #if AEVORA_HAS_RECAVER
     auto tab = m_native_scenes.find(doc.path);

@@ -3,6 +3,8 @@
 // ============================================================================
 
 #include "scmap_inspector.h"
+#include <QDoubleSpinBox>
+#include <cmath>
 #include <QGroupBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -14,26 +16,13 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    // Header
-    auto* header = new QWidget;
-    header->setFixedHeight(36);
-    header->setStyleSheet("background: #1a1e28; border-bottom: 1px solid #2a3346;");
-    auto* hl = new QHBoxLayout(header);
-    hl->setContentsMargins(12, 0, 12, 0);
-    auto* hlabel = new QLabel("🗺️ Map Inspector");
-    hlabel->setStyleSheet("font-size: 12px; font-weight: bold; color: #f1f5f9;");
-    hl->addWidget(hlabel);
-    root->addWidget(header);
-
     // Scroll area
     m_scroll = new QScrollArea;
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setStyleSheet("background: #141721;");
 
     m_content = new QWidget;
-    m_content->setStyleSheet("background: #141721;");
     m_content_layout = new QVBoxLayout(m_content);
     m_content_layout->setContentsMargins(10, 10, 10, 10);
     m_content_layout->setSpacing(10);
@@ -41,13 +30,11 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     // Empty label
     m_empty_label = new QLabel("Select a level node or zone to view and edit properties.");
     m_empty_label->setAlignment(Qt::AlignCenter);
-    m_empty_label->setStyleSheet("color: #64748b; font-size: 12px; padding: 24px;");
     m_content_layout->addWidget(m_empty_label);
 
     // ── Node group ──────────────────────────────────────────────────────────
-    m_node_group = new QGroupBox("Level Node Properties");
+    m_node_group = new QGroupBox("Level");
     m_node_group->setVisible(false);
-    m_node_group->setStyleSheet("QGroupBox { font-weight: bold; color: #cbd5e1; border: 1px solid #2a3346; border-radius: 6px; margin-top: 10px; padding-top: 14px; }");
     auto* node_form = new QFormLayout(m_node_group);
     node_form->setSpacing(8);
     node_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -60,8 +47,8 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     m_treasures  = new QSpinBox; m_treasures->setRange(0, 9999);
     m_xp_level   = new QSpinBox; m_xp_level->setRange(-1, 9999); m_xp_level->setSpecialValueText("(unset)");
     m_music_edit = new QLineEdit;
-    m_has_portal = new QCheckBox("Has portal icon (beacon dot)");
-    m_hidden     = new QCheckBox("Hidden (shares parent's hex)");
+    m_has_portal = new QCheckBox("Has travel portal");
+    m_hidden     = new QCheckBox("Interior (shares parent’s hex)");
     m_ignore_stats = new QCheckBox("Ignore in statistics");
 
     node_form->addRow("Level Name:", m_level_name);
@@ -75,8 +62,35 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     node_form->addRow("",           m_hidden);
     node_form->addRow("",           m_ignore_stats);
 
+#if defined(RUBY_NATIVE_SCMAP)
+    m_placement = new QLabel;
+    m_placement->setWordWrap(true);
+    node_form->addRow(tr("Placement"), m_placement);
+    m_coordinates = new QWidget;
+    auto* coordinates = new QVBoxLayout(m_coordinates);
+    coordinates->setContentsMargins(0, 0, 0, 0);
+    m_use_coordinates = new QCheckBox(tr("Author a position"));
+    coordinates->addWidget(m_use_coordinates);
+    auto* axes = new QHBoxLayout;
+    m_position_x = new QDoubleSpinBox;
+    m_position_y = new QDoubleSpinBox;
+    m_position_x->setPrefix(QStringLiteral("X "));
+    m_position_y->setPrefix(QStringLiteral("Y "));
+    for (auto* axis : {m_position_x, m_position_y}) {
+        axis->setRange(-1e7, 1e7);
+        axis->setDecimals(2);
+        axis->setKeyboardTracking(false);
+        axes->addWidget(axis);
+        connect(axis, &QDoubleSpinBox::valueChanged, this, &ScmapInspector::apply_node_changes);
+        connect(m_use_coordinates, &QCheckBox::toggled, axis, &QDoubleSpinBox::setEnabled);
+    }
+    coordinates->addLayout(axes);
+    node_form->addRow(m_coordinates);
+    connect(m_use_coordinates, &QCheckBox::toggled, this, &ScmapInspector::apply_node_changes);
+#endif
+
     m_treasures_summary = new QLabel;
-    m_treasures_summary->setStyleSheet("QLabel { color: #34d399; font-size: 11px; background: #064e3b; padding: 4px 8px; border-radius: 4px; border: 1px solid #059669; }");
+    m_treasures_summary->setWordWrap(true);
     m_treasures_summary->setVisible(false);
     node_form->addRow("In-Game:",   m_treasures_summary);
 
@@ -85,27 +99,20 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     parent_l->setContentsMargins(0, 0, 0, 0);
     parent_l->setSpacing(6);
     m_parent_info = new QLabel(m_parent_widget);
-    m_parent_info->setStyleSheet("color: #94a3b8; font-size: 11px;");
     m_jump_parent_btn = new QPushButton("↗ Jump to Parent", m_parent_widget);
-    m_jump_parent_btn->setStyleSheet("QPushButton { background: #1e293b; color: #38bdf8; border: 1px solid #0284c7; padding: 3px 8px; font-size: 11px; border-radius: 3px; } QPushButton:hover { background: #0369a1; color: white; }");
     parent_l->addWidget(m_parent_info);
     parent_l->addWidget(m_jump_parent_btn);
     parent_l->addStretch();
     m_parent_widget->setVisible(false);
     node_form->addRow("Parent:",    m_parent_widget);
 
-    m_delete_node = new QPushButton("🗑️ Delete Node");
-    m_delete_node->setStyleSheet(
-        "QPushButton { background: #451a1a; color: #f87171; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px; font-weight: bold; }"
-        "QPushButton:hover { background: #5c2020; }"
-    );
+    m_delete_node = new QPushButton("Delete Level");
     node_form->addRow("", m_delete_node);
     m_content_layout->addWidget(m_node_group);
 
     // ── Sub-rooms group ─────────────────────────────────────────────────────
-    m_subrooms_group = new QGroupBox("Interior Sub-Rooms Attached");
+    m_subrooms_group = new QGroupBox("Interiors");
     m_subrooms_group->setVisible(false);
-    m_subrooms_group->setStyleSheet("QGroupBox { font-weight: bold; color: #cbd5e1; border: 1px solid #2a3346; border-radius: 6px; margin-top: 10px; padding-top: 14px; }");
     auto* srg_layout = new QVBoxLayout(m_subrooms_group);
     srg_layout->setSpacing(6);
 
@@ -113,8 +120,7 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     m_subrooms_layout->setSpacing(4);
     srg_layout->addLayout(m_subrooms_layout);
 
-    m_add_subroom_btn = new QPushButton("➕ Add Sub-Room / Interior");
-    m_add_subroom_btn->setStyleSheet("QPushButton { background: #1e293b; color: #a78bfa; border: 1px solid #7c3aed; padding: 5px 10px; border-radius: 4px; font-weight: bold; font-size: 11px; } QPushButton:hover { background: #6d28d9; color: white; }");
+    m_add_subroom_btn = new QPushButton("Add Interior…");
     connect(m_add_subroom_btn, &QPushButton::clicked, this, [this]() {
         if (!m_current_node.isEmpty()) emit addInteriorRequested(m_current_node);
     });
@@ -122,9 +128,8 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     m_content_layout->addWidget(m_subrooms_group);
 
     // ── Portals group ───────────────────────────────────────────────────────
-    m_portals_group = new QGroupBox("Portals (Level Connections)");
+    m_portals_group = new QGroupBox("Links");
     m_portals_group->setVisible(false);
-    m_portals_group->setStyleSheet("QGroupBox { font-weight: bold; color: #cbd5e1; border: 1px solid #2a3346; border-radius: 6px; margin-top: 10px; padding-top: 14px; }");
     auto* pg_layout = new QVBoxLayout(m_portals_group);
     pg_layout->setSpacing(8);
 
@@ -132,15 +137,13 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     m_portals_layout->setSpacing(8);
     pg_layout->addLayout(m_portals_layout);
 
-    m_add_portal_btn = new QPushButton("➕ Add Portal Link");
-    m_add_portal_btn->setStyleSheet("QPushButton { background: #2563eb; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-weight: bold; } QPushButton:hover { background: #1d4ed8; }");
+    m_add_portal_btn = new QPushButton("Add Link…");
     pg_layout->addWidget(m_add_portal_btn);
     m_content_layout->addWidget(m_portals_group);
 
     // ── Zone group ──────────────────────────────────────────────────────────
-    m_zone_group = new QGroupBox("Zone Properties");
+    m_zone_group = new QGroupBox("Zone");
     m_zone_group->setVisible(false);
-    m_zone_group->setStyleSheet("QGroupBox { font-weight: bold; color: #cbd5e1; border: 1px solid #2a3346; border-radius: 6px; margin-top: 10px; padding-top: 14px; }");
     auto* zone_form = new QFormLayout(m_zone_group);
     zone_form->setSpacing(8);
     zone_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -155,11 +158,7 @@ ScmapInspector::ScmapInspector(QWidget* parent) : QWidget(parent) {
     zone_form->addRow("XP Level:",        m_zone_xp);
     zone_form->addRow("Music Track:",     m_zone_music);
 
-    m_delete_zone = new QPushButton("🗑️ Delete Zone");
-    m_delete_zone->setStyleSheet(
-        "QPushButton { background: #451a1a; color: #f87171; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px; font-weight: bold; }"
-        "QPushButton:hover { background: #5c2020; }"
-    );
+    m_delete_zone = new QPushButton("Delete Zone");
     zone_form->addRow("", m_delete_zone);
     m_content_layout->addWidget(m_zone_group);
     m_content_layout->addStretch();
@@ -201,6 +200,14 @@ void ScmapInspector::clear() {
     m_subrooms_group->setVisible(false);
     m_zone_group->setVisible(false);
     m_empty_label->setVisible(true);
+}
+
+void ScmapInspector::set_move_mode(bool enabled) {
+    m_move_mode = enabled;
+    m_node_group->setEnabled(!enabled);
+    m_subrooms_group->setEnabled(!enabled);
+    m_portals_group->setEnabled(!enabled);
+    m_zone_group->setEnabled(!enabled);
 }
 
 scmap::Node* ScmapInspector::find_node(const QString& name) const {
@@ -273,6 +280,36 @@ void ScmapInspector::show_node(const QString& level_name) {
     int extra_treasures = 0;
     std::string my_parent;
 
+#if defined(RUBY_NATIVE_SCMAP)
+    const auto preview = Caver::MapEditor::BuildPreview(*m_map);
+    std::size_t index = 0;
+    for (const auto& zone : m_map->zones) {
+        for (const auto& node : zone.nodes) {
+            const auto& place = preview.nodes[index++];
+            if (&node == n) {
+                my_parent = place.parent;
+                if (!place.reached)
+                    m_placement->setText(tr("No positioning path from the first level"));
+                else if (!place.parent.empty())
+                    m_placement->setText(tr("Shares the hex of %1").arg(QString::fromStdString(place.parent)));
+                else if (!place.positionedFrom.empty())
+                    m_placement->setText(tr("Linked from %1").arg(QString::fromStdString(place.positionedFrom)));
+                else
+                    m_placement->setText(tr("First level · map origin"));
+                m_coordinates->setVisible(!place.reached);
+                m_use_coordinates->setChecked(n->has_position);
+                m_position_x->setValue(std::isfinite(n->position_x) ? n->position_x : 0);
+                m_position_y->setValue(std::isfinite(n->position_y) ? n->position_y : 0);
+                m_position_x->setEnabled(n->has_position);
+                m_position_y->setEnabled(n->has_position);
+            }
+            if (!n->hidden && place.parent == n->level_name) {
+                subrooms.push_back({node.level_name, node.num_treasures});
+                extra_treasures += node.num_treasures;
+            }
+        }
+    }
+#else
     if (m_map) {
         if (n->hidden) {
             for (const auto& az : m_map->zones) {
@@ -304,8 +341,10 @@ void ScmapInspector::show_node(const QString& level_name) {
         }
     }
 
+    #endif
+
     if (!subrooms.empty()) {
-        m_treasures_summary->setText(QString("💎 Total in Game: %1 (%2 here, +%3 from %4 sub-rooms)")
+        m_treasures_summary->setText(tr("%1 total · %2 here · %3 across %4 interiors")
                                      .arg(n->num_treasures + extra_treasures)
                                      .arg(n->num_treasures)
                                      .arg(extra_treasures)
@@ -319,8 +358,7 @@ void ScmapInspector::show_node(const QString& level_name) {
 
         for (const auto& sr : subrooms) {
             QString sr_name = QString::fromStdString(sr.first);
-            auto* sr_btn = new QPushButton(QString("🚪 %1 (💎 %2)").arg(sr_name).arg(sr.second));
-            sr_btn->setStyleSheet("QPushButton { background: #161f2e; color: #93c5fd; border: 1px solid #1e3a5f; padding: 4px 8px; border-radius: 4px; font-size: 11px; text-align: left; } QPushButton:hover { background: #1e293b; color: white; border-color: #3b82f6; }");
+            auto* sr_btn = new QPushButton(tr("%1 · %2 treasures").arg(sr_name).arg(sr.second));
             connect(sr_btn, &QPushButton::clicked, this, [this, sr_name]() {
                 show_node(sr_name);
                 emit nodeSelected(sr_name);
@@ -401,8 +439,7 @@ void ScmapInspector::rebuild_portal_list() {
     for (int i = 0; i < (int)n->portals.size(); ++i) {
         scmap::Portal& pt = n->portals[i];
 
-        auto* card = new QGroupBox;
-        card->setStyleSheet("QGroupBox { background: #1a1e28; border: 1px solid #2e384d; border-radius: 6px; margin: 0; padding: 10px; }");
+        auto* card = new QWidget;
         auto* cl = new QVBoxLayout(card);
         cl->setSpacing(6);
 
@@ -428,9 +465,8 @@ void ScmapInspector::rebuild_portal_list() {
         auto* ignore = new QCheckBox("Ignore in node positioning");
         ignore->setChecked(pt.ignore_in_positioning == 1);
 
-        auto* remove_btn = new QPushButton("🗑️ Remove Link");
+        auto* remove_btn = new QPushButton("Remove Link");
         remove_btn->setFixedWidth(110);
-        remove_btn->setStyleSheet("QPushButton { background: #451a1a; color: #f87171; border: 1px solid #7f1d1d; padding: 4px; border-radius: 3px; font-size: 11px; } QPushButton:hover { background: #5c2020; }");
 
         auto* form = new QFormLayout;
         form->setSpacing(6);
@@ -449,36 +485,44 @@ void ScmapInspector::rebuild_portal_list() {
         m_portals_layout->addWidget(card);
 
         int cap_i = i;
-        connect(dest, &QComboBox::currentTextChanged, this, [this, cap_i](const QString& text) {
-            if (m_updating) return;
-            scmap::Node* nd = find_node(m_current_node);
-            if (nd && cap_i < (int)nd->portals.size()) {
-                nd->portals[cap_i].destination_name = text.trimmed().toStdString();
-            }
+        const auto commitDestination = [this, cap_i, dest] {
+            if (m_updating || m_move_mode) return;
+            auto* node = find_node(m_current_node);
+            if (!node || cap_i >= static_cast<int>(node->portals.size())) return;
+            auto& portal = node->portals[cap_i];
+            const auto name = dest->currentText().trimmed().toStdString();
+            if (name == portal.destination_name) return;
+            emit aboutToEdit();
+            portal.destination_name = name;
             emit nodeChanged(m_current_node);
-        });
+        };
+        connect(dest, &QComboBox::activated, this, commitDestination);
+        connect(dest->lineEdit(), &QLineEdit::editingFinished, this, commitDestination);
         connect(dir, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, cap_i](int idx) {
-            if (m_updating) return;
+            if (m_updating || m_move_mode) return;
             scmap::Node* nd = find_node(m_current_node);
             if (nd && cap_i < (int)nd->portals.size()) {
+                emit aboutToEdit();
                 nd->portals[cap_i].direction = idx + 1;
                 nd->portals[cap_i].has_direction = true;
             }
             emit nodeChanged(m_current_node);
         });
         connect(pass, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, cap_i](int idx) {
-            if (m_updating) return;
+            if (m_updating || m_move_mode) return;
             scmap::Node* nd = find_node(m_current_node);
             if (nd && cap_i < (int)nd->portals.size()) {
+                emit aboutToEdit();
                 nd->portals[cap_i].pass_direction = (idx == 0) ? -1 : (idx - 1);
                 nd->portals[cap_i].has_pass_direction = (idx > 0);
             }
             emit nodeChanged(m_current_node);
         });
         connect(ignore, &QCheckBox::toggled, this, [this, cap_i](bool checked) {
-            if (m_updating) return;
+            if (m_updating || m_move_mode) return;
             scmap::Node* nd = find_node(m_current_node);
             if (nd && cap_i < (int)nd->portals.size()) {
+                emit aboutToEdit();
                 nd->portals[cap_i].ignore_in_positioning = checked ? 1 : 0;
                 nd->portals[cap_i].has_ignore_in_positioning = true;
             }
@@ -492,7 +536,8 @@ void ScmapInspector::rebuild_portal_list() {
 
 void ScmapInspector::add_portal() {
     scmap::Node* n = find_node(m_current_node);
-    if (!n) return;
+    if (!n || m_move_mode) return;
+    emit aboutToEdit();
     scmap::Portal pt;
     pt.direction = 1;
     n->portals.push_back(pt);
@@ -502,87 +547,125 @@ void ScmapInspector::add_portal() {
 
 void ScmapInspector::remove_portal(int index) {
     scmap::Node* n = find_node(m_current_node);
-    if (!n || index < 0 || index >= (int)n->portals.size()) return;
+    if (m_move_mode || !n || index < 0 || index >= (int)n->portals.size()) return;
+    emit aboutToEdit();
     n->portals.erase(n->portals.begin() + index);
     rebuild_portal_list();
     emit nodeChanged(m_current_node);
 }
 
 void ScmapInspector::apply_node_changes() {
-    if (m_updating || !m_map) return;
-    scmap::Node* n = find_node(m_current_node);
-    if (!n) return;
+    if (m_updating || m_move_mode || !m_map) return;
+    auto* node = find_node(m_current_node);
+    if (!node) return;
 
-    QString new_name = m_level_name->text().trimmed();
-    if (!new_name.isEmpty() && new_name != m_current_node) {
-        // Rename
-        std::string old_s = m_current_node.toStdString();
-        std::string new_s = new_name.toStdString();
-        n->level_name = new_s;
-        for (auto& z : m_map->zones)
-            for (auto& nd : z.nodes)
-                for (auto& pt : nd.portals)
-                    if (pt.destination_name == old_s) pt.destination_name = new_s;
-        QString old_name = m_current_node;
-        m_current_node = new_name;
-        emit nodeChanged(old_name);
+    const auto name = m_level_name->text().trimmed();
+    if (name.isEmpty() || (name != m_current_node && find_node(name))) {
+        m_level_name->setText(m_current_node);
         return;
     }
 
-    n->title           = m_title_edit->text().toStdString();
-    n->music           = m_music_edit->text().toStdString();
-    n->num_treasures   = m_treasures->value();
-    n->experience_level= m_xp_level->value();
-    n->has_experience_level = (m_xp_level->value() >= 0);
-    n->type            = m_type_combo->currentIndex();
-    n->has_type        = true;
-    n->has_portal      = m_has_portal->isChecked();
-    n->has_has_portal  = true;
-    n->hidden          = m_hidden->isChecked();
-    n->has_hidden      = true;
-    n->ignore_in_statistics = m_ignore_stats->isChecked();
-    n->has_ignore_in_stats  = true;
+    auto updated = *node;
+    updated.level_name = name.toStdString();
+    if (sender() == m_title_edit) {
+        updated.title = m_title_edit->text().toStdString();
+        updated.has_title = !updated.title.empty();
+    } else if (sender() == m_music_edit) {
+        updated.music = m_music_edit->text().toStdString();
+        updated.has_music = !updated.music.empty();
+    } else if (sender() == m_treasures) {
+        updated.num_treasures = m_treasures->value();
+        updated.has_num_treasures = true;
+    } else if (sender() == m_xp_level) {
+        updated.experience_level = m_xp_level->value();
+        updated.has_experience_level = updated.experience_level >= 0;
+    } else if (sender() == m_type_combo) {
+        updated.type = m_type_combo->currentIndex();
+        updated.has_type = true;
+    } else if (sender() == m_has_portal) {
+        updated.has_portal = m_has_portal->isChecked();
+        updated.has_has_portal = true;
+    } else if (sender() == m_hidden) {
+        updated.hidden = m_hidden->isChecked();
+        updated.has_hidden = true;
+    } else if (sender() == m_ignore_stats) {
+        updated.ignore_in_statistics = m_ignore_stats->isChecked();
+        updated.has_ignore_in_stats = true;
+    }
+    bool positionsChanged = false;
+#if defined(RUBY_NATIVE_SCMAP)
+    if (sender() == m_use_coordinates || sender() == m_position_x || sender() == m_position_y) {
+        updated.has_position = m_use_coordinates->isChecked();
+        updated.has_position_x = updated.has_position_y = updated.has_position;
+        if (updated.has_position) {
+            updated.position_x = static_cast<float>(m_position_x->value());
+            updated.position_y = static_cast<float>(m_position_y->value());
+        }
+        positionsChanged = updated.has_position != node->has_position ||
+                           updated.position_x != node->position_x || updated.position_y != node->position_y;
+    }
+#endif
 
-    // Handle zone change
-    QString sel_zone = m_zone_combo->currentText();
-    scmap::Zone* cur_zone = node_zone(m_current_node);
-    scmap::Zone* new_zone = find_zone(sel_zone);
-    if (new_zone && cur_zone && new_zone != cur_zone) {
-        // Move node between zones
-        std::string nm = m_current_node.toStdString();
-        for (auto& nd : cur_zone->nodes) {
-            if (nd.level_name == nm) {
-                new_zone->nodes.push_back(nd);
-                cur_zone->nodes.erase(
-                    std::find_if(cur_zone->nodes.begin(), cur_zone->nodes.end(),
-                        [&](const scmap::Node& x){ return x.level_name == nm; })
-                );
-                break;
+    auto* from = node_zone(m_current_node);
+    auto* to = find_zone(m_zone_combo->currentText());
+    const bool moved = from && to && from != to;
+    const bool renamed = name != m_current_node;
+    if (!renamed && !moved && !positionsChanged && updated.title == node->title && updated.music == node->music &&
+        updated.num_treasures == node->num_treasures && updated.experience_level == node->experience_level &&
+        updated.type == node->type && updated.has_portal == node->has_portal &&
+        updated.hidden == node->hidden && updated.ignore_in_statistics == node->ignore_in_statistics) return;
+
+    emit aboutToEdit();
+    if (renamed) {
+        for (auto& zone : m_map->zones) {
+            for (auto& entry : zone.nodes) {
+                for (auto& link : entry.portals) {
+                    if (link.destination_name == node->level_name)
+                        link.destination_name = updated.level_name;
+                }
             }
         }
+        updated.portals = node->portals;
     }
 
-    emit nodeChanged(m_current_node);
+    if (moved) {
+        const auto index = node - from->nodes.data();
+        to->nodes.push_back(std::move(updated));
+        from->nodes.erase(from->nodes.begin() + index);
+    } else {
+        *node = std::move(updated);
+    }
+    m_current_node = name;
+    emit nodeChanged(name);
 }
 
 void ScmapInspector::apply_zone_changes() {
-    if (m_updating || !m_map) return;
-    scmap::Zone* z = find_zone(m_current_zone);
-    if (!z) return;
-
-    QString new_name = m_zone_name->text().trimmed();
-    if (!new_name.isEmpty() && new_name != m_current_zone) {
-        z->name = new_name.toStdString();
-        emit zoneChanged(m_current_zone);
-        m_current_zone = new_name;
+    if (m_updating || m_move_mode || !m_map) return;
+    auto* zone = find_zone(m_current_zone);
+    if (!zone) return;
+    const auto name = m_zone_name->text().trimmed();
+    if (name.isEmpty() || (name != m_current_zone && find_zone(name))) {
+        m_zone_name->setText(m_current_zone);
         return;
     }
-
-    z->title = m_zone_title->text().toStdString();
-    z->experience_level = m_zone_xp->value();
-    z->has_experience_level = (m_zone_xp->value() >= 0);
-    z->music = m_zone_music->text().toStdString();
-    emit zoneChanged(m_current_zone);
+    auto updated = *zone;
+    updated.name = name.toStdString();
+    if (sender() == m_zone_title) {
+        updated.title = m_zone_title->text().toStdString();
+        updated.has_title = !updated.title.empty();
+    } else if (sender() == m_zone_music) {
+        updated.music = m_zone_music->text().toStdString();
+        updated.has_music = !updated.music.empty();
+    } else if (sender() == m_zone_xp) {
+        updated.experience_level = m_zone_xp->value();
+        updated.has_experience_level = updated.experience_level >= 0;
+    }
+    if (updated.name == zone->name && updated.title == zone->title &&
+        updated.music == zone->music && updated.experience_level == zone->experience_level) return;
+    emit aboutToEdit();
+    *zone = std::move(updated);
+    m_current_zone = name;
+    emit zoneChanged(name);
 }
 
 void ScmapInspector::on_delete_node() {

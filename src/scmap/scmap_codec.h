@@ -8,7 +8,19 @@
 #include <cstdint>
 #include <QByteArray>
 
+#if defined(RUBY_CAVER) || defined(AEVORA_HAS_RECAVER)
+#define RUBY_NATIVE_SCMAP 1
+#include "caver/editor/MapEditorDocument.h"
+#endif
+
 namespace scmap {
+
+#if defined(RUBY_NATIVE_SCMAP)
+using Portal = Caver::MapEditor::Portal;
+using Node = Caver::MapEditor::Node;
+using Zone = Caver::MapEditor::Zone;
+using ScMap = Caver::MapEditor::Document;
+#else
 
 using RawField = std::vector<uint8_t>;
 
@@ -63,6 +75,8 @@ struct ScMap {
     std::vector<Zone> zones;
     std::vector<RawField> raw_fields;
 };
+
+#endif
 
 ScMap decode(const std::vector<uint8_t>& data);
 ScMap decode(const QByteArray& data);

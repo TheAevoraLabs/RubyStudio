@@ -13,6 +13,50 @@
 
 namespace scmap {
 
+#if defined(RUBY_NATIVE_SCMAP)
+Layout compute(ScMap& map) {
+    auto preview = Caver::MapEditor::BuildPreview(map);
+    Layout result;
+    std::map<std::string, int> interiorIndices;
+    std::size_t index = 0;
+    for (auto& zone : map.zones) {
+        result.zones.emplace_back(zone.name, zone.title, static_cast<int>(zone.nodes.size()));
+        for (auto& node : zone.nodes) {
+            const auto& placement = preview.nodes[index++];
+            auto& entry = result.nodes.emplace_back();
+            entry.id = QString::fromStdString(node.level_name);
+            entry.zone = QString::fromStdString(zone.name);
+            entry.title = QString::fromStdString(placement.title);
+            if (entry.title.isEmpty())
+                entry.title = entry.id;
+            entry.type = node.type;
+            entry.hidden = node.hidden;
+            entry.has_portal = placement.hasPortal;
+            entry.treasures = placement.treasures;
+            entry.parent = QString::fromStdString(placement.parent);
+            if (!entry.parent.isEmpty())
+                entry.hid_idx = ++interiorIndices[placement.parent];
+            entry.positioned_from = QString::fromStdString(placement.positionedFrom);
+            entry.portal_index = placement.portalIndex;
+            entry.unreachable = !placement.reached;
+            entry.x = placement.x / 54.0;
+            entry.y = -placement.y / 54.0;
+            entry.source_node = &node;
+            entry.source_zone = &zone;
+        }
+    }
+    for (const auto& link : preview.links)
+        result.edges.push_back({QString::fromStdString(link.from), QString::fromStdString(link.to),
+                                link.forward, link.backward, link.drawsInGame});
+    for (const auto& link : preview.gameLinks)
+        result.game_edges.push_back({QString::fromStdString(link.from), QString::fromStdString(link.to),
+                                     link.forward, link.backward, link.drawsInGame});
+    for (auto& node : result.nodes)
+        result.by_name[node.id.toStdString()] = &node;
+    result.issues = std::move(preview.issues);
+    return result;
+}
+#else
 static constexpr double R2 = 0.7071067811865476; // 1/sqrt(2)
 
 // direction index 1-8 -> {dx, dy}
@@ -181,5 +225,7 @@ Layout compute(ScMap& map) {
 
     return layout;
 }
+
+#endif
 
 } // namespace scmap

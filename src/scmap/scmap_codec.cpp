@@ -8,6 +8,25 @@
 
 namespace scmap {
 
+#if defined(RUBY_NATIVE_SCMAP)
+ScMap decode(const QByteArray& data) {
+    return Caver::MapEditor::Decode(data.toStdString());
+}
+
+ScMap decode(const std::vector<uint8_t>& data) {
+    return Caver::MapEditor::Decode(std::string(data.begin(), data.end()));
+}
+
+QByteArray encode_bytes(const ScMap& map) {
+    return QByteArray::fromStdString(Caver::MapEditor::Encode(map));
+}
+
+std::vector<uint8_t> encode(const ScMap& map) {
+    const auto bytes = Caver::MapEditor::Encode(map);
+    return {bytes.begin(), bytes.end()};
+}
+#else
+
 // ─── Low-level protobuf wire helpers ──────────────────────────────────────────
 
 static uint64_t read_varint(const std::vector<uint8_t>& buf, size_t& i) {
@@ -297,5 +316,7 @@ QByteArray encode_bytes(const ScMap& map) {
     auto v = encode(map);
     return QByteArray(reinterpret_cast<const char*>(v.data()), (int)v.size());
 }
+
+#endif
 
 } // namespace scmap

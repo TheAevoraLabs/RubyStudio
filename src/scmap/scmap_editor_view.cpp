@@ -15,6 +15,24 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QPushButton>
+#include <QToolButton>
+#include <QStyle>
+#include <QShortcut>
+#include <QListWidget>
+#include <QDialogButtonBox>
+#include <QApplication>
+#include <QSet>
+#include <QRadialGradient>
+#include <QLinearGradient>
+#if defined(RUBY_NATIVE_SCMAP)
+#include "caver/editor/MapEditorView.h"
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLVertexArrayObject>
+#endif
 #include <QLineEdit>
 #include <QComboBox>
 #include <QLabel>
@@ -33,18 +51,22 @@ static const std::pair<double,double> DIR_VEC[9] = {
 
 void ScmapEditorView::MapIcons::load() {
     if (loaded) return;
-    node.load(":/map_icons/icons/ui_map_node.png");
-    icon_town.load(":/map_icons/icons/ui_map_icon_town.png");
-    icon_boss.load(":/map_icons/icons/ui_map_icon_boss.png");
-    icon_portal.load(":/map_icons/icons/ui_map_icon_portal.png");
-    icon_portal_big.load(":/map_icons/icons/ui_map_icon_portal_big.png");
-    icon_treasure.load(":/map_icons/icons/ui_map_icon_treasure.png");
-    icon_locked.load(":/map_icons/icons/ui_map_icon_locked.png");
-    icon_checkmark.load(":/map_icons/icons/ui_map_icon_checkmark.png");
-    icon_quest.load(":/map_icons/icons/ui_map_icon_quest.png");
-    marker_selected.load(":/map_icons/icons/ui_map_marker_selected.png");
-    marker_hero.load(":/map_icons/icons/ui_map_marker_hero.png");
-    path.load(":/map_icons/icons/ui_map_path.png");
+    const auto loadSprite = [](const char* resource) {
+        // The resource crop follows OpenGL atlas scanline order.
+        return QPixmap(QString::fromLatin1(resource)).transformed(QTransform::fromScale(1, -1));
+    };
+    node = loadSprite(":/map_icons/icons/ui_map_node.png");
+    icon_town = loadSprite(":/map_icons/icons/ui_map_icon_town.png");
+    icon_boss = loadSprite(":/map_icons/icons/ui_map_icon_boss.png");
+    icon_portal = loadSprite(":/map_icons/icons/ui_map_icon_portal.png");
+    icon_portal_big = loadSprite(":/map_icons/icons/ui_map_icon_portal_big.png");
+    icon_treasure = loadSprite(":/map_icons/icons/ui_map_icon_treasure.png");
+    icon_locked = loadSprite(":/map_icons/icons/ui_map_icon_locked.png");
+    icon_checkmark = loadSprite(":/map_icons/icons/ui_map_icon_checkmark.png");
+    icon_quest = loadSprite(":/map_icons/icons/ui_map_icon_quest.png");
+    marker_selected = loadSprite(":/map_icons/icons/ui_map_marker_selected.png");
+    marker_hero = loadSprite(":/map_icons/icons/ui_map_marker_hero.png");
+    path = loadSprite(":/map_icons/icons/ui_map_path.png");
     loaded = true;
 }
 
@@ -102,58 +124,72 @@ ScmapEditorView::ScmapEditorView(QWidget* parent)
 
 void ScmapEditorView::setup_toolbar() {
     m_toolbar = new QWidget(this);
+    m_toolbar->setAutoFillBackground(true);
     m_toolbar->setObjectName("scmapToolbar");
     auto* tb_layout = new QHBoxLayout(m_toolbar);
     tb_layout->setContentsMargins(8, 4, 8, 4);
     tb_layout->setSpacing(6);
 
-    m_add_node_btn = new QPushButton(tr("Add Level"), m_toolbar);
-    connect(m_add_node_btn, &QPushButton::clicked, this, [this]() { add_node_dialog(); });
-    tb_layout->addWidget(m_add_node_btn);
+    const auto tool = [&](const QString& symbol, const QString& description) {
+        auto* button = new QToolButton(m_toolbar);
+        button->setText(symbol);
+        button->setToolTip(description);
+        button->setAccessibleName(description);
+        button->setAutoRaise(true);
+        button->setMinimumSize(28, 28);
+        tb_layout->addWidget(button);
+        return button;
+    };
 
-    m_connect_btn = new QPushButton(tr("Connect"), m_toolbar);
+    m_select_btn = tool(QStringLiteral("↖"), tr("Select levels (V)"));
+    m_move_btn = tool(QStringLiteral("✥"), tr("Move levels (M) · linked levels snap to eight directions"));
+    m_connect_btn = tool(QStringLiteral("↔"), tr("Link levels by dragging, or Shift-drag from Select"));
+    m_select_btn->setCheckable(true);
+    m_move_btn->setCheckable(true);
     m_connect_btn->setCheckable(true);
-    m_connect_btn->setToolTip("Click to toggle Connect mode, or hold Shift + drag between nodes");
-    connect(m_connect_btn, &QPushButton::toggled, this, [this](bool checked) {
-        m_connect_mode = checked;
-        setCursor(checked ? Qt::CrossCursor : Qt::ArrowCursor);
+    connect(m_select_btn, &QToolButton::clicked, this, [this] { set_tool(Tool::Select); });
+    connect(m_move_btn, &QToolButton::clicked, this, [this] { set_tool(Tool::Move); });
+    connect(m_connect_btn, &QToolButton::clicked, this, [this] { set_tool(Tool::Link); });
+
+    m_add_node_btn = tool(QStringLiteral("+"), tr("Add level (A)"));
+    connect(m_add_node_btn, &QToolButton::clicked, this, [this] {
+        if (!m_selected_node.isEmpty()) add_connected_node_dialog(m_selected_node);
+        else add_node_dialog(screen_to_world(view_center()));
     });
-    tb_layout->addWidget(m_connect_btn);
-
-    m_add_zone_btn = new QPushButton(tr("Add Zone"), m_toolbar);
-    connect(m_add_zone_btn, &QPushButton::clicked, this, &ScmapEditorView::add_zone_dialog);
-    tb_layout->addWidget(m_add_zone_btn);
-
-    m_fit_btn = new QPushButton(tr("Frame"), m_toolbar);
-    m_fit_btn->setToolTip("Center and fit all nodes (Shortcut: F)");
-    connect(m_fit_btn, &QPushButton::clicked, this, &ScmapEditorView::fit_view);
-    tb_layout->addWidget(m_fit_btn);
-
-    m_layout_btn = new QPushButton(tr("Auto-layout"), m_toolbar);
-    m_layout_btn->setToolTip("Re-align nodes according to original game directional BFS layout");
-    connect(m_layout_btn, &QPushButton::clicked, this, &ScmapEditorView::auto_layout);
-    tb_layout->addWidget(m_layout_btn);
-
-    m_del_btn = new QPushButton(tr("Delete"), m_toolbar);
-    m_del_btn->setProperty("class", "danger");
-    connect(m_del_btn, &QPushButton::clicked, this, &ScmapEditorView::delete_selected);
-    tb_layout->addWidget(m_del_btn);
-
-    m_toggle_interiors_btn = new QPushButton(tr("Show Interiors"), m_toolbar);
+    m_add_zone_btn = tool(QStringLiteral("▤"), tr("Add zone"));
+    connect(m_add_zone_btn, &QToolButton::clicked, this, &ScmapEditorView::add_zone_dialog);
+    m_toggle_interiors_btn = tool(QStringLiteral("⬡"), tr("Show interior levels separately"));
     m_toggle_interiors_btn->setCheckable(true);
-    m_toggle_interiors_btn->setChecked(true);
-    m_toggle_interiors_btn->setToolTip("Toggle displaying interior sub-rooms as companion nodes vs game merged hex");
-    connect(m_toggle_interiors_btn, &QPushButton::toggled, this, &ScmapEditorView::toggle_interiors);
-    tb_layout->addWidget(m_toggle_interiors_btn);
+    m_toggle_interiors_btn->setChecked(m_show_interiors);
+    connect(m_toggle_interiors_btn, &QToolButton::toggled, this, &ScmapEditorView::toggle_interiors);
+    m_del_btn = tool(QStringLiteral("×"), tr("Delete selected level (Delete)"));
+    connect(m_del_btn, &QToolButton::clicked, this, &ScmapEditorView::delete_selected);
 
-    tb_layout->addSpacing(10);
+    tb_layout->addSpacing(4);
+    m_fit_btn = tool(QStringLiteral("⌗"), tr("Frame visible levels (F)"));
+    connect(m_fit_btn, &QToolButton::clicked, this, &ScmapEditorView::fit_view);
+    auto* zoomOut = tool(QStringLiteral("−"), tr("Zoom out (−)"));
+    connect(zoomOut, &QToolButton::clicked, this, &ScmapEditorView::zoom_out);
+    m_zoom_btn = tool(QStringLiteral("100%"), tr("Reset zoom (Ctrl+0)"));
+    connect(m_zoom_btn, &QToolButton::clicked, this, &ScmapEditorView::zoom_reset);
+    auto* zoomIn = tool(QStringLiteral("+"), tr("Zoom in (+)"));
+    connect(zoomIn, &QToolButton::clicked, this, &ScmapEditorView::zoom_in);
 
-    auto* zone_lbl = new QLabel(tr("Zone"), m_toolbar);
-    zone_lbl->setProperty("role", "muted");
-    tb_layout->addWidget(zone_lbl);
+#if defined(RUBY_NATIVE_SCMAP)
+    m_issues_btn = tool(QStringLiteral("!"), tr("Check map links and placement"));
+    connect(m_issues_btn, &QToolButton::clicked, this, &ScmapEditorView::show_issues);
+    auto* route = tool(QStringLiteral("⇢"), tr("Test a route from the selected level"));
+    connect(route, &QToolButton::clicked, this, &ScmapEditorView::test_route);
+#else
+    m_layout_btn = tool(QStringLiteral("⟳"), tr("Recompute layout"));
+    connect(m_layout_btn, &QToolButton::clicked, this, &ScmapEditorView::auto_layout);
+#endif
 
     m_zone_filter_combo = new QComboBox(m_toolbar);
-    m_zone_filter_combo->addItem("All Zones", "");
+    m_zone_filter_combo->addItem(tr("All zones"), "");
+    m_zone_filter_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_zone_filter_combo->setMinimumContentsLength(9);
+    m_zone_filter_combo->setMaximumWidth(160);
     connect(m_zone_filter_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         set_zone_filter(m_zone_filter_combo->itemData(idx).toString());
     });
@@ -172,6 +208,23 @@ void ScmapEditorView::setup_toolbar() {
     m_stats_label = new QLabel(m_toolbar);
     m_stats_label->setProperty("role", "muted");
     tb_layout->addWidget(m_stats_label);
+    set_tool(Tool::Select);
+}
+
+void ScmapEditorView::set_tool(Tool tool) {
+    m_tool = tool;
+    m_select_btn->setChecked(tool == Tool::Select);
+    m_move_btn->setChecked(tool == Tool::Move);
+    m_connect_btn->setChecked(tool == Tool::Link);
+    m_add_node_btn->setEnabled(tool != Tool::Move);
+    m_add_zone_btn->setEnabled(tool != Tool::Move);
+    m_del_btn->setEnabled(tool != Tool::Move);
+    m_dragging_connection = m_dragging_node = m_snap_active = false;
+    const auto cursor = tool == Tool::Link ? Qt::CrossCursor
+                     : tool == Tool::Move ? Qt::SizeAllCursor : Qt::ArrowCursor;
+    setCursor(cursor);
+    emit moveModeChanged(tool == Tool::Move);
+    update();
 }
 
 void ScmapEditorView::update_toolbar_stats() {
@@ -206,6 +259,13 @@ void ScmapEditorView::update_toolbar_stats() {
 
 void ScmapEditorView::load_map(const scmap::ScMap& map) {
     m_map = map;
+    m_valid_document = true;
+    m_toolbar->setEnabled(true);
+    m_original_bytes.clear();
+    m_clean_map.clear();
+    m_node_positions.clear();
+    m_minimap_rect = {};
+    m_route.clear();
     m_selected_node.clear();
     m_hovered_node.clear();
     m_undo_stack.clear();
@@ -213,20 +273,107 @@ void ScmapEditorView::load_map(const scmap::ScMap& map) {
     rebuild_layout();
     mark_clean();
     update_toolbar_stats();
+    m_frame_on_show = !isVisible();
     fit_view();
 }
 
-void ScmapEditorView::load_bytes(const QByteArray& data) {
+bool ScmapEditorView::load_bytes(const QByteArray& data) {
     try {
         load_map(scmap::decode(data));
-    } catch (...) {
-        // Fallback on corrupt file
+        m_original_bytes = data;
+        return true;
+    } catch (const std::exception&) {
+        load_map({});
+        m_valid_document = false;
+        m_toolbar->setEnabled(false);
+        update();
+        return false;
+    }
+}
+
+bool ScmapEditorView::open_document(const QString& path, const QByteArray& bytes, bool readable) {
+    if (m_document_path == path && m_valid_document &&
+        (m_modified || (readable && bytes == m_original_bytes))) return true;
+
+    if (!m_document_path.isEmpty() && m_document_path != path && m_valid_document) {
+        m_open_maps.insert(m_document_path, {m_original_bytes, m_clean_map, std::move(m_map),
+            std::move(m_undo_stack), std::move(m_redo_stack), m_selected_node, m_zone_filter,
+            m_search_filter, m_origin, m_zoom, m_show_interiors, m_modified});
+    }
+
+    m_document_path = path;
+    if (!readable) {
+        load_map({});
+        m_valid_document = false;
+        m_toolbar->setEnabled(false);
+        return false;
+    }
+    if (!m_open_maps.contains(path)) return load_bytes(bytes);
+    auto state = m_open_maps.take(path);
+    if (!state.modified && state.bytes != bytes) return load_bytes(bytes);
+    load_map(state.map);
+    m_original_bytes = state.bytes;
+    m_clean_map = state.clean;
+    m_undo_stack = std::move(state.undo);
+    m_redo_stack = std::move(state.redo);
+    m_selected_node = state.selection;
+    m_zone_filter = state.zone;
+    m_search_input->setText(state.search);
+    toggle_interiors(state.showInteriors);
+    update_toolbar_stats();
+    zoom_at(state.zoom, view_center());
+    m_origin = state.origin;
+    m_modified = state.modified;
+    m_frame_on_show = false;
+    update();
+    return true;
+}
+
+void ScmapEditorView::forget_document(const QString& path) {
+    m_open_maps.remove(path);
+    if (m_document_path == path) {
+        m_document_path.clear();
+        load_map({});
     }
 }
 
 const scmap::ScMap& ScmapEditorView::get_map() const { return m_map; }
 bool ScmapEditorView::is_modified() const { return m_modified; }
-void ScmapEditorView::mark_clean()       { m_modified = false; }
+
+QByteArray ScmapEditorView::save_bytes() const {
+    const auto data = scmap::encode_bytes(m_map);
+    return data == m_clean_map && !m_original_bytes.isNull() ? m_original_bytes : data;
+}
+
+void ScmapEditorView::mark_clean() {
+    m_original_bytes = save_bytes();
+    m_clean_map = scmap::encode_bytes(m_map);
+    m_modified = false;
+}
+
+void ScmapEditorView::record_change() {
+    m_route.clear();
+    m_modified = scmap::encode_bytes(m_map) != m_clean_map;
+    update();
+    emit mapModified();
+}
+
+void ScmapEditorView::select_node(const QString& name) {
+    m_selected_node = find_node(name) ? name : QString();
+    emit nodeSelected(m_selected_node);
+    update();
+}
+
+void ScmapEditorView::begin_inspector_edit() {
+    push_undo();
+}
+
+void ScmapEditorView::finish_inspector_edit(const QString& node) {
+    if (!node.isEmpty())
+        m_selected_node = node;
+    rebuild_layout();
+    record_change();
+}
 
 void ScmapEditorView::set_zone_filter(const QString& zone_name) {
     m_zone_filter = zone_name;
@@ -240,15 +387,24 @@ void ScmapEditorView::set_search_filter(const QString& text) {
 
 void ScmapEditorView::toggle_interiors(bool show) {
     m_show_interiors = show;
+    if (m_toggle_interiors_btn->isChecked() != show)
+        m_toggle_interiors_btn->setChecked(show);
     update();
 }
 
 void ScmapEditorView::rebuild_layout() {
     m_layout = scmap::compute(m_map);
+#if defined(RUBY_NATIVE_SCMAP)
+    if (m_issues_btn) {
+        m_issues_btn->setText(QString::number(m_layout.issues.size()) + QStringLiteral(" !"));
+        m_issues_btn->setToolTip(tr("Map checks · %1 findings").arg(m_layout.issues.size()));
+    }
+#endif
 
     // Sync m_node_positions
     QVector<NodePos> next_positions;
     for (const auto& ln : m_layout.nodes) {
+#if !defined(RUBY_NATIVE_SCMAP)
         bool preserved = false;
         for (const auto& old : m_node_positions) {
             if (old.id == ln.id) {
@@ -257,7 +413,9 @@ void ScmapEditorView::rebuild_layout() {
                 break;
             }
         }
-        if (!preserved) {
+        if (!preserved)
+#endif
+        {
             double nx = ln.x;
             double ny = ln.y;
             if (ln.hidden && !ln.parent.isEmpty() && ln.hid_idx > 0) {
@@ -291,80 +449,74 @@ QPointF ScmapEditorView::screen_to_world(const QPointF& sp) const {
 }
 
 QString ScmapEditorView::node_at(const QPointF& sp) const {
-    double scale = std::clamp(m_zoom / 80.0, 0.45, 2.2);
+#if defined(RUBY_NATIVE_SCMAP)
+    const double base_r = 22.0 * m_zoom / 54.0;
+#else
+    const double scale = std::clamp(m_zoom / 80.0, 0.13, 3.5);
     const double base_r = NODE_RADIUS * scale;
+#endif
     const double r2 = (base_r + 4.0) * (base_r + 4.0);
 
-    QHash<QString, const scmap::LayoutNode*> layout_map;
-    for (const auto& ln : m_layout.nodes) layout_map[ln.id] = &ln;
-
+    const auto visible = compute_visibility();
+    QString hit;
+    double nearest = r2;
     for (int i = m_node_positions.size() - 1; i >= 0; --i) {
-        const auto& np = m_node_positions[i];
-        const scmap::LayoutNode* ln = layout_map.value(np.id, nullptr);
-        if (ln && ln->hidden && !m_show_interiors) continue;
-
-        QPointF sc = world_to_screen(np.wx, np.wy);
-        double dx = sp.x() - sc.x();
-        double dy = sp.y() - sc.y();
-        double cur_r2 = (ln && ln->hidden) ? (r2 * 0.55) : r2;
-        if (dx*dx + dy*dy <= cur_r2) return np.id;
+        if (!visible[i]) continue;
+        const auto& node = m_layout.nodes[i];
+        const auto& position = m_node_positions[i];
+        const QPointF offset = sp - world_to_screen(position.wx, position.wy);
+        const double distance = QPointF::dotProduct(offset, offset);
+        if (distance < nearest && distance <= (node.hidden ? r2 * 0.55 : r2)) {
+            nearest = distance;
+            hit = position.id;
+        }
     }
-    return QString();
+    return hit;
 }
 
 bool ScmapEditorView::is_in_minimap(const QPointF& sp) const {
     return m_minimap_rect.contains(sp);
 }
 
-void ScmapEditorView::pan_minimap_to(const QPointF& sp) {
-    if (m_node_positions.isEmpty() || !m_minimap_rect.isValid()) return;
+QRectF ScmapEditorView::minimap_content() const {
+    return m_minimap_rect.adjusted(10, 16, -10, -10);
+}
 
-    double min_x = 1e18, max_x = -1e18, min_y = 1e18, max_y = -1e18;
-    for (const auto& np : m_node_positions) {
-        min_x = std::min(min_x, np.wx); max_x = std::max(max_x, np.wx);
-        min_y = std::min(min_y, np.wy); max_y = std::max(max_y, np.wy);
+QRectF ScmapEditorView::minimap_world_bounds() const {
+    if (m_node_positions.isEmpty()) return {};
+    const auto& first = m_node_positions.front();
+    double left = first.wx, right = first.wx, top = first.wy, bottom = first.wy;
+    for (const auto& node : m_node_positions) {
+        left = std::min(left, node.wx);
+        right = std::max(right, node.wx);
+        top = std::min(top, node.wy);
+        bottom = std::max(bottom, node.wy);
     }
-    double rng_x = std::max(1.0, max_x - min_x + 4.0);
-    double rng_y = std::max(1.0, max_y - min_y + 4.0);
+    return QRectF(QPointF(left - 2, top - 2), QPointF(right + 2, bottom + 2));
+}
 
-    double rx = (sp.x() - m_minimap_rect.left()) / m_minimap_rect.width();
-    double ry = (sp.y() - m_minimap_rect.top()) / m_minimap_rect.height();
-
-    double target_wx = min_x - 2.0 + rx * rng_x;
-    double target_wy = min_y - 2.0 + ry * rng_y;
-
-    m_origin = QPointF(width() / 2.0 - target_wx * m_zoom, height() / 2.0 - target_wy * m_zoom);
+void ScmapEditorView::pan_minimap_to(const QPointF& point) {
+    const auto world = minimap_world_bounds();
+    const auto content = minimap_content();
+    if (!world.isValid() || !content.isValid()) return;
+    const double x = std::clamp((point.x() - content.left()) / content.width(), 0.0, 1.0);
+    const double y = std::clamp((point.y() - content.top()) / content.height(), 0.0, 1.0);
+    m_origin = view_center() - QPointF(world.left() + x * world.width(),
+                                       world.top() + y * world.height()) * m_zoom;
     update();
 }
 
 QVector<bool> ScmapEditorView::compute_visibility() const {
-    QVector<bool> vis(m_node_positions.size(), true);
-    for (int i = 0; i < m_node_positions.size(); ++i) {
-        const auto& np = m_node_positions[i];
-        if (!m_zone_filter.isEmpty()) {
-            bool zone_match = false;
-            for (const auto& ln : m_layout.nodes) {
-                if (ln.id == np.id && ln.zone == m_zone_filter) {
-                    zone_match = true;
-                    break;
-                }
-            }
-            if (!zone_match) { vis[i] = false; continue; }
-        }
-        if (!m_search_filter.isEmpty()) {
-            bool text_match = np.id.toLower().contains(m_search_filter);
-            if (!text_match) {
-                for (const auto& ln : m_layout.nodes) {
-                    if (ln.id == np.id && (ln.title.toLower().contains(m_search_filter) || ln.zone.toLower().contains(m_search_filter))) {
-                        text_match = true;
-                        break;
-                    }
-                }
-            }
-            if (!text_match) { vis[i] = false; continue; }
-        }
+    QVector<bool> visible(m_node_positions.size(), true);
+    for (int i = 0; i < visible.size(); ++i) {
+        const auto& node = m_layout.nodes[i];
+        visible[i] = (m_show_interiors || !node.hidden) &&
+            (m_zone_filter.isEmpty() || node.zone == m_zone_filter) &&
+            (m_search_filter.isEmpty() || node.id.contains(m_search_filter, Qt::CaseInsensitive) ||
+             node.title.contains(m_search_filter, Qt::CaseInsensitive) ||
+             node.zone.contains(m_search_filter, Qt::CaseInsensitive));
     }
-    return vis;
+    return visible;
 }
 
 int ScmapEditorView::calculate_direction(double dx, double dy) const {
@@ -408,6 +560,70 @@ void ScmapEditorView::draw_grid(QPainter& p) {
 void ScmapEditorView::draw_edges(QPainter& p, const QVector<bool>& visible) {
     p.setRenderHint(QPainter::Antialiasing);
 
+#if defined(RUBY_NATIVE_SCMAP)
+    const double scale = m_zoom / 54.0;
+    const auto& edges = m_show_interiors ? m_layout.edges : m_layout.game_edges;
+    for (const auto& edge : edges) {
+        const auto from = m_layout.by_name.find(edge.a.toStdString());
+        const auto to = m_layout.by_name.find(edge.b.toStdString());
+        if (from == m_layout.by_name.end() || to == m_layout.by_name.end()) continue;
+        const auto& a = *from->second;
+        const auto& b = *to->second;
+        if (!m_show_interiors && (a.hidden || b.hidden)) continue;
+
+        const auto fromIndex = from->second - m_layout.nodes.data();
+        const auto toIndex = to->second - m_layout.nodes.data();
+        const auto& pa = m_node_positions[fromIndex];
+        const auto& pb = m_node_positions[toIndex];
+        const auto start = world_to_screen(pa.wx, pa.wy);
+        const auto end = world_to_screen(pb.wx, pb.wy);
+        const QLineF line(start, end);
+        const int i = m_route.indexOf(edge.a);
+        const int j = m_route.indexOf(edge.b);
+        const bool onRoute = i >= 0 && j >= 0 && std::abs(i - j) == 1;
+        const bool selected = edge.a == m_selected_node || edge.b == m_selected_node;
+        if (!edge.draws_in_game && !m_show_interiors && !onRoute) continue;
+        if (!QRectF(start, end).normalized().adjusted(-8, -8, 8, 8).intersects(rect())) continue;
+        const auto fromScale = a.hidden ? 0.62f : 1.0f;
+        const auto toScale = b.hidden ? 0.62f : 1.0f;
+        const auto art = Caver::MapEditorView::ComposePath(line.length() / scale, fromScale, toScale);
+        if (art.width == 0) continue;
+
+        p.save();
+        p.translate(start);
+        p.rotate(-line.angle());
+        const double x = art.start * scale;
+        const double width = (art.end - art.start) * scale;
+        const double cap = art.cap * scale;
+        const double height = art.width * scale;
+        const bool inFilter = visible[fromIndex] && visible[toIndex];
+        if (!inFilter) p.setOpacity(0.18);
+        if (edge.draws_in_game && !m_icons.path.isNull()) {
+            const auto& pixmap = m_icons.path;
+            const double u = pixmap.width() * art.capLeftUV;
+            const double v = pixmap.width() * art.capRightUV;
+            const double y = -height / 2;
+            p.drawPixmap(QRectF(x - cap, y, cap * 2, height), pixmap, QRectF(0, 0, u, pixmap.height()));
+            p.drawPixmap(QRectF(x + cap, y, width - cap * 2, height), pixmap, QRectF(u, 0, v - u, pixmap.height()));
+            p.drawPixmap(QRectF(x + width - cap, y, cap * 2, height), pixmap, QRectF(v, 0, pixmap.width() - v, pixmap.height()));
+        }
+        if ((!edge.draws_in_game || onRoute || selected) && (m_show_interiors || onRoute || selected)) {
+            const auto color = onRoute || selected ? QColor(236, 193, 112) : QColor(154, 162, 172, 170);
+            p.setPen(QPen(color, onRoute ? 2.5 : 1.0, edge.draws_in_game ? Qt::SolidLine : Qt::DashLine));
+            p.drawLine(QPointF(x, 0), QPointF(x + width, 0));
+        }
+        if ((edge.forward != edge.backward) && (m_show_interiors || onRoute || selected) && width > 12) {
+            const double center = x + width / 2;
+            const double direction = edge.forward ? 1 : -1;
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(246, 222, 170));
+            p.drawPolygon(QPolygonF{QPointF(center + direction * 4, 0),
+                                    QPointF(center - direction * 4, -3),
+                                    QPointF(center - direction * 4, 3)});
+        }
+        p.restore();
+    }
+#else
     QHash<QString, int> idx_map;
     for (int i = 0; i < m_node_positions.size(); ++i) {
         idx_map[m_node_positions[i].id] = i;
@@ -416,7 +632,7 @@ void ScmapEditorView::draw_edges(QPainter& p, const QVector<bool>& visible) {
     QHash<QString, const scmap::LayoutNode*> layout_map;
     for (const auto& ln : m_layout.nodes) layout_map[ln.id] = &ln;
 
-    double scale = std::clamp(m_zoom / 80.0, 0.45, 2.2);
+    double scale = std::clamp(m_zoom / 80.0, 0.13, 3.5);
 
     for (const auto& edge : m_layout.edges) {
         int ia = idx_map.value(edge.a, -1);
@@ -446,16 +662,19 @@ void ScmapEditorView::draw_edges(QPainter& p, const QVector<bool>& visible) {
 
         bool vis_a = ia < visible.size() ? visible[ia] : true;
         bool vis_b = ib < visible.size() ? visible[ib] : true;
-        bool is_sel = (edge.a == m_selected_node || edge.b == m_selected_node);
+        const int routeIndex = m_route.indexOf(edge.a);
+        const int routeOther = m_route.indexOf(edge.b);
+        const bool onRoute = routeIndex >= 0 && routeOther >= 0 && std::abs(routeIndex - routeOther) == 1;
+        const bool is_sel = onRoute || edge.a == m_selected_node || edge.b == m_selected_node;
 
         // 1. Dark outer drop shadow
         p.setPen(QPen(QColor(0x0a, 0x0f, 0x1d, 180), 5.5 * scale, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(p_start, p_end);
 
         // 2. Main stone path line
-        QColor edge_color = is_sel ? QColor(0x38, 0xbd, 0xf8) : ((vis_a && vis_b) ? QColor(0x64, 0x74, 0x8b) : QColor(0x33, 0x41, 0x55));
+        QColor edge_color = is_sel ? QColor(0xed, 0xc8, 0x71) : ((vis_a && vis_b) ? QColor(0x64, 0x74, 0x8b) : QColor(0x33, 0x41, 0x55));
         double width_line = is_sel ? 3.5 * scale : 2.6 * scale;
-        p.setPen(QPen(edge_color, width_line, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(edge_color, width_line, edge.draws_in_game ? Qt::SolidLine : Qt::DashLine, Qt::RoundCap));
         p.drawLine(p_start, p_end);
 
         // 3. Inner stone dotted pavers (authentic texture)
@@ -463,38 +682,21 @@ void ScmapEditorView::draw_edges(QPainter& p, const QVector<bool>& visible) {
         p.setPen(QPen(inner_color, 1.4 * scale, Qt::DashLine, Qt::FlatCap));
         p.drawLine(p_start, p_end);
 
-        // 4. Direction chevron indicator at midpoint
-        QPointF mid = (p_start + p_end) / 2.0;
-        QPointF perp(-dir.y(), dir.x());
-        double arrow_sz = 6.0 * scale;
-
-        QPointF tip  = mid + dir * arrow_sz;
-        QPointF base = mid - dir * (arrow_sz * 0.6);
-        QPointF lp   = base + perp * (arrow_sz * 0.7);
-        QPointF rp   = base - perp * (arrow_sz * 0.7);
-
-        QPainterPath arrow;
-        arrow.moveTo(tip); arrow.lineTo(lp); arrow.lineTo(rp); arrow.closeSubpath();
-        p.fillPath(arrow, edge_color);
-
-        // Check if reverse edge also exists for bidirectional indication
-        bool is_bidi = false;
-        for (const auto& other_edge : m_layout.edges) {
-            if (other_edge.a == edge.b && other_edge.b == edge.a) {
-                is_bidi = true;
-                break;
-            }
-        }
-        if (is_bidi) {
-            QPointF b_tip  = mid - dir * arrow_sz;
-            QPointF b_base = mid + dir * (arrow_sz * 0.6);
-            QPointF b_lp   = b_base + perp * (arrow_sz * 0.7);
-            QPointF b_rp   = b_base - perp * (arrow_sz * 0.7);
-            QPainterPath b_arrow;
-            b_arrow.moveTo(b_tip); b_arrow.lineTo(b_lp); b_arrow.lineTo(b_rp); b_arrow.closeSubpath();
-            p.fillPath(b_arrow, edge_color);
+        if (edge.forward != edge.backward) {
+            const QPointF travel = edge.forward ? dir : -dir;
+            const QPointF across(-travel.y(), travel.x());
+            const QPointF midpoint = (p_start + p_end) / 2;
+            const double size = 6 * scale;
+            QPolygonF arrow;
+            arrow << midpoint + travel * size
+                  << midpoint - travel * size + across * size * 0.7
+                  << midpoint - travel * size - across * size * 0.7;
+            p.setPen(Qt::NoPen);
+            p.setBrush(edge_color);
+            p.drawPolygon(arrow);
         }
     }
+#endif
 }
 
 void ScmapEditorView::draw_nodes(QPainter& p, const QVector<bool>& visible) {
@@ -502,7 +704,66 @@ void ScmapEditorView::draw_nodes(QPainter& p, const QVector<bool>& visible) {
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    double scale = std::clamp(m_zoom / 80.0, 0.45, 2.2);
+#if defined(RUBY_NATIVE_SCMAP)
+    using Art = Caver::MapEditorView::Art;
+    const auto texture = [&](Art art) -> const QPixmap& {
+        switch (art) {
+        case Art::Town: return m_icons.icon_town;
+        case Art::Boss: return m_icons.icon_boss;
+        case Art::Portal: return m_icons.icon_portal;
+        case Art::Treasure: return m_icons.icon_treasure;
+        case Art::Selection: return m_icons.marker_selected;
+        case Art::Hex: return m_icons.node;
+        }
+        return m_icons.node;
+    };
+    const double scale = m_zoom / 54.0;
+    const auto draw = [&](Art art, const QPointF& center, double size) {
+        const auto& image = texture(art);
+        if (image.isNull()) return;
+        const QSizeF fit(image.width() * size * 0.5, image.height() * size * 0.5);
+        p.drawPixmap(QRectF(center - QPointF(fit.width() / 2, fit.height() / 2), fit), image, image.rect());
+    };
+    p.save();
+    p.setClipRect(QRect(0, TOOLBAR_HEIGHT, width(), height() - TOOLBAR_HEIGHT));
+    for (bool interiors : {false, true}) {
+        for (int i = 0; i < m_node_positions.size(); ++i) {
+            const auto& position = m_node_positions[i];
+            const auto& node = m_layout.nodes[i];
+            if (node.hidden != interiors || (interiors && !m_show_interiors)) continue;
+            const auto center = world_to_screen(position.wx, position.wy);
+            const bool selected = position.id == m_selected_node;
+            const auto art = Caver::MapEditorView::ComposeNode(node.type, node.has_portal,
+                node.treasures, interiors, selected, !visible[i]);
+            const double radius = art.radius * scale;
+            if (!rect().intersects(QRectF(center - QPointF(radius + 70, radius + 25),
+                                         QSizeF((radius + 70) * 2, (radius + 25) * 2)).toAlignedRect()))
+                continue;
+            p.setOpacity(art.opacity);
+            draw(Art::Hex, center, art.scale * scale);
+            if (art.emblem != Art::Hex)
+                draw(art.emblem, center, art.scale * scale);
+            for (const auto& badge : art.badges)
+                draw(badge.art, center + QPointF(badge.x, badge.y) * scale, art.scale * scale);
+            if (art.selected || m_route.contains(node.id)) {
+                p.setOpacity(1);
+                draw(Art::Selection, center, art.scale * scale);
+            } else if (node.id == m_hovered_node) {
+                p.setOpacity(0.55);
+                draw(Art::Selection, center, art.scale * scale);
+            }
+            if (m_show_interiors && !interiors && visible[i] && (m_zoom >= 88 || selected)) {
+                p.setOpacity(1);
+                p.setPen(QColor(233, 221, 191));
+                const auto label = p.fontMetrics().elidedText(node.title, Qt::ElideRight, 145);
+                p.drawText(QRectF(center.x() - 76, center.y() + radius + 2, 152, 20),
+                           Qt::AlignTop | Qt::AlignHCenter, label);
+            }
+        }
+    }
+    p.restore();
+#else
+    double scale = std::clamp(m_zoom / 80.0, 0.13, 3.5);
     const double base_size = NODE_BASE_SIZE; // 57.0 authentic CaverEngine hex dimensions
     const double node_w = base_size * scale;
     const double node_h = base_size * scale;
@@ -770,6 +1031,7 @@ void ScmapEditorView::draw_nodes(QPainter& p, const QVector<bool>& visible) {
             p.drawText(pill_rect, Qt::AlignCenter | Qt::TextSingleLine, label);
         }
     }
+#endif
 }
 
 void ScmapEditorView::draw_connection_preview(QPainter& p) {
@@ -849,6 +1111,7 @@ void ScmapEditorView::draw_snap_guide(QPainter& p) {
 void ScmapEditorView::draw_minimap(QPainter& p) {
     if (m_node_positions.isEmpty()) return;
 
+    if (width() < 350 || height() < 240) return;
     const double mw = 170.0;
     const double mh = 120.0;
     m_minimap_rect = QRectF(width() - mw - 12, height() - mh - 12, mw, mh);
@@ -865,20 +1128,11 @@ void ScmapEditorView::draw_minimap(QPainter& p) {
     QFont mf = p.font(); mf.setPixelSize(9); mf.setBold(true); p.setFont(mf);
     p.drawText(m_minimap_rect.adjusted(6, 4, 0, 0), Qt::AlignLeft | Qt::AlignTop, "MINIMAP");
 
-    // Extents of nodes
-    double min_x = 1e18, max_x = -1e18, min_y = 1e18, max_y = -1e18;
-    for (const auto& np : m_node_positions) {
-        min_x = std::min(min_x, np.wx); max_x = std::max(max_x, np.wx);
-        min_y = std::min(min_y, np.wy); max_y = std::max(max_y, np.wy);
-    }
-    double rng_x = std::max(1.0, max_x - min_x + 4.0);
-    double rng_y = std::max(1.0, max_y - min_y + 4.0);
-
-    auto world_to_mini = [&](double wx, double wy) -> QPointF {
-        double rx = (wx - min_x + 2.0) / rng_x;
-        double ry = (wy - min_y + 2.0) / rng_y;
-        return QPointF(m_minimap_rect.left() + 10 + rx * (mw - 20),
-                       m_minimap_rect.top() + 16 + ry * (mh - 26));
+    const auto world = minimap_world_bounds();
+    const auto content = minimap_content();
+    const auto world_to_mini = [&](double x, double y) {
+        return QPointF(content.left() + (x - world.left()) * content.width() / world.width(),
+                       content.top() + (y - world.top()) * content.height() / world.height());
     };
 
     // Draw miniature edges
@@ -911,22 +1165,92 @@ void ScmapEditorView::draw_minimap(QPainter& p) {
     QRectF frustum(mini_tl, mini_br);
     p.setPen(QPen(QColor(0x38, 0xbd, 0xf8, 200), 1.2));
     p.setBrush(QColor(0x38, 0xbd, 0xf8, 35));
-    p.drawRect(frustum.intersected(m_minimap_rect.adjusted(2, 2, -2, -2)));
+    p.drawRect(frustum.intersected(content));
+}
+
+void ScmapEditorView::draw_background(QPainter& painter) {
+#if defined(RUBY_NATIVE_SCMAP)
+    const int rows = qRound(8.0 * height() / std::max(width(), 1)) * 64;
+    const QSize textureSize(512, std::clamp(rows, 160, 512));
+    if (!m_background_shader_failed && textureSize != m_background_size) {
+        m_background_size = textureSize;
+        const auto render = [&]() -> QImage {
+            auto* previousContext = QOpenGLContext::currentContext();
+            auto* previousSurface = previousContext ? previousContext->surface() : nullptr;
+            QSurfaceFormat format;
+            format.setRenderableType(QSurfaceFormat::OpenGL);
+            format.setVersion(3, 3);
+            format.setProfile(QSurfaceFormat::CoreProfile);
+            QOpenGLContext context;
+            context.setFormat(format);
+            if (!context.create()) return {};
+            QOffscreenSurface surface;
+            surface.setFormat(context.format());
+            surface.create();
+            if (!surface.isValid() || !context.makeCurrent(&surface)) return {};
+
+            const auto draw = [&]() -> QImage {
+                QOpenGLFramebufferObject framebuffer(textureSize);
+                QOpenGLVertexArrayObject vao;
+                QOpenGLShaderProgram shader;
+                static constexpr char vertexSource[] = R"GLSL(#version 330 core
+out vec2 uv;
+void main() {
+    vec2 point = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    uv = point;
+    gl_Position = vec4(point * 2.0 - 1.0, 0.0, 1.0);
+}
+)GLSL";
+                if (!framebuffer.isValid() || !framebuffer.bind() || !vao.create() ||
+                    !shader.addShaderFromSourceCode(QOpenGLShader::Vertex, vertexSource) ||
+                    !shader.addShaderFromSourceCode(QOpenGLShader::Fragment, Caver::MapEditorView::BackgroundFragmentShader()) ||
+                    !shader.link() || !shader.bind()) return {};
+                QOpenGLVertexArrayObject::Binder binding(&vao);
+                shader.setUniformValue("aspectRatio", static_cast<float>(width()) / std::max(1, height()));
+                auto* gl = context.functions();
+                gl->glViewport(0, 0, textureSize.width(), textureSize.height());
+                gl->glDrawArrays(GL_TRIANGLES, 0, 3);
+                return framebuffer.toImage();
+            };
+            const auto image = draw();
+            context.doneCurrent();
+            if (previousContext && previousSurface) previousContext->makeCurrent(previousSurface);
+            return image;
+        };
+        m_background = render();
+        m_background_shader_failed = m_background.isNull();
+    }
+    if (!m_background.isNull()) {
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(rect(), m_background);
+        return;
+    }
+#endif
+    QLinearGradient base(0, 0, width() * 0.25, height());
+    base.setColorAt(0, QColor(23, 31, 43));
+    base.setColorAt(1, QColor(11, 14, 22));
+    painter.fillRect(rect(), base);
+    QRadialGradient glow(QPointF(width() * 0.43, height() * 0.41),
+                         std::max(width(), height()) * 0.62);
+    glow.setColorAt(0, QColor(80, 106, 127, 57));
+    glow.setColorAt(1, QColor(0, 0, 0, 0));
+    painter.fillRect(rect(), glow);
 }
 
 void ScmapEditorView::paintEvent(QPaintEvent*) {
     QPainter p(this);
-
-    // Background
-    p.fillRect(rect(), QColor(0x0f, 0x13, 0x1d));
+    draw_background(p);
+    m_minimap_rect = {};
 
     // Draw Blueprint Grid
-    draw_grid(p);
+    if (m_show_interiors) draw_grid(p);
 
     if (m_layout.nodes.empty()) {
         p.setPen(QColor(0x64, 0x74, 0x8b));
         QFont f = p.font(); f.setPixelSize(14); p.setFont(f);
-        p.drawText(rect(), Qt::AlignCenter, "No .scmap Loaded\n\nOpen a .scmap file or click '+ Add Node' above.");
+        p.drawText(rect(), Qt::AlignCenter, m_valid_document
+            ? tr("Open a world map or add a level.")
+            : tr("This world map could not be read."));
         return;
     }
 
@@ -938,56 +1262,134 @@ void ScmapEditorView::paintEvent(QPaintEvent*) {
     draw_minimap(p);
 }
 
+QPointF ScmapEditorView::view_center() const {
+    return QPointF(width() / 2.0, (height() + TOOLBAR_HEIGHT) / 2.0);
+}
+
 void ScmapEditorView::fit_view() {
-    if (m_node_positions.isEmpty()) return;
-
-    double min_x = 1e18, max_x = -1e18, min_y = 1e18, max_y = -1e18;
-    for (const auto& np : m_node_positions) {
-        min_x = std::min(min_x, np.wx); max_x = std::max(max_x, np.wx);
-        min_y = std::min(min_y, np.wy); max_y = std::max(max_y, np.wy);
+    const auto visible = compute_visibility();
+    double left = 0, right = 0, top = 0, bottom = 0;
+    bool hasBounds = false;
+    for (int i = 0; i < m_node_positions.size(); ++i) {
+        if (!visible[i]) continue;
+        const auto& node = m_node_positions[i];
+        left = hasBounds ? std::min(left, node.wx) : node.wx;
+        right = hasBounds ? std::max(right, node.wx) : node.wx;
+        top = hasBounds ? std::min(top, node.wy) : node.wy;
+        bottom = hasBounds ? std::max(bottom, node.wy) : node.wy;
+        hasBounds = true;
     }
-
-    double cx = (min_x + max_x) / 2.0;
-    double cy = (min_y + max_y) / 2.0;
-    double rng_x = max_x - min_x + 2.0;
-    double rng_y = max_y - min_y + 2.0;
-
-    double avail_w = width() - 100;
-    double avail_h = height() - TOOLBAR_HEIGHT - 100;
-
-    double zoom_x = avail_w / (rng_x * m_zoom) * m_zoom;
-    double zoom_y = avail_h / (rng_y * m_zoom) * m_zoom;
-    m_zoom = std::clamp(std::min(zoom_x, zoom_y), MIN_ZOOM, MAX_ZOOM);
-
-    m_origin = QPointF(width() / 2.0 - cx * m_zoom, (height() + TOOLBAR_HEIGHT) / 2.0 - cy * m_zoom);
+    if (!hasBounds) return;
+    const double zoom = std::min((width() - 64.0) / (right - left + 2),
+                                 (height() - TOOLBAR_HEIGHT - 64.0) / (bottom - top + 2));
+    zoom_at(std::clamp(zoom, MIN_ZOOM, 140.0), view_center());
+    m_origin = view_center() - QPointF((left + right) / 2, (top + bottom) / 2) * m_zoom;
     update();
 }
 
 void ScmapEditorView::auto_layout() {
-    push_undo();
-    m_layout = scmap::compute(m_map);
     m_node_positions.clear();
-    for (const auto& ln : m_layout.nodes) {
-        m_node_positions.push_back(NodePos(ln.id, ln.x, ln.y));
-    }
-    m_modified = true;
+    rebuild_layout();
     fit_view();
-    emit mapModified();
 }
 
-void ScmapEditorView::zoom_in() {
-    m_zoom = std::clamp(m_zoom * 1.2, MIN_ZOOM, MAX_ZOOM);
+void ScmapEditorView::zoom_at(double zoom, const QPointF& anchor) {
+    const double next = std::clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    m_origin = anchor - (anchor - m_origin) * (next / m_zoom);
+    m_zoom = next;
+    m_zoom_btn->setText(tr("%1%").arg(qRound(m_zoom * 100 / 80)));
     update();
 }
 
-void ScmapEditorView::zoom_out() {
-    m_zoom = std::clamp(m_zoom / 1.2, MIN_ZOOM, MAX_ZOOM);
-    update();
+void ScmapEditorView::zoom_in() { zoom_at(m_zoom * 1.2, view_center()); }
+void ScmapEditorView::zoom_out() { zoom_at(m_zoom / 1.2, view_center()); }
+void ScmapEditorView::zoom_reset() { zoom_at(80.0, view_center()); }
+
+void ScmapEditorView::show_issues() {
+#if defined(RUBY_NATIVE_SCMAP)
+    if (m_layout.issues.empty()) {
+        QMessageBox::information(this, tr("Map Checks"), tr("No link or placement issues found."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Map Checks"));
+    dialog.resize(560, 330);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* list = new QListWidget(&dialog);
+    list->setWordWrap(true);
+    for (const auto& issue : m_layout.issues) {
+        const auto level = QString::fromStdString(issue.level);
+        const auto message = QString::fromStdString(issue.message);
+        auto* item = new QListWidgetItem(level.isEmpty() ? message : tr("%1 · %2").arg(level, message), list);
+        item->setData(Qt::UserRole, level);
+    }
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    auto* locate = buttons->addButton(tr("Locate Level"), QDialogButtonBox::ActionRole);
+    locate->setEnabled(false);
+    connect(list, &QListWidget::currentItemChanged, &dialog, [locate](QListWidgetItem* item) {
+        locate->setEnabled(item && !item->data(Qt::UserRole).toString().isEmpty());
+    });
+    const auto navigate = [this, &dialog](QListWidgetItem* item) {
+        const auto level = item->data(Qt::UserRole).toString();
+        if (level.isEmpty()) return;
+        m_search_input->clear();
+        m_zone_filter_combo->setCurrentIndex(0);
+        if (const auto* node = find_node(level); node && node->hidden) toggle_interiors(true);
+        select_node(level);
+        m_origin = view_center() - node_world_pos(level) * m_zoom;
+        dialog.accept();
+    };
+    connect(locate, &QPushButton::clicked, &dialog, [list, navigate] { navigate(list->currentItem()); });
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, navigate);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(list);
+    layout->addWidget(buttons);
+    dialog.exec();
+#endif
 }
 
-void ScmapEditorView::zoom_reset() {
-    m_zoom = 80.0;
+void ScmapEditorView::test_route() {
+#if defined(RUBY_NATIVE_SCMAP)
+    if (m_layout.nodes.size() < 2) return;
+    QStringList levels;
+    for (const auto& node : m_layout.nodes) {
+        if (!node.id.isEmpty()) levels.append(node.id);
+    }
+    levels.removeDuplicates();
+    if (levels.size() < 2) return;
+    levels.sort();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Test Map Route"));
+    auto* form = new QFormLayout(&dialog);
+    auto* from = new QComboBox(&dialog);
+    auto* to = new QComboBox(&dialog);
+    from->addItems(levels);
+    to->addItems(levels);
+    from->setCurrentIndex(std::max(0, from->findText(m_selected_node)));
+    to->setCurrentIndex((from->currentIndex() + 1) % levels.size());
+    from->setEditable(true);
+    to->setEditable(true);
+    form->addRow(tr("From"), from);
+    form->addRow(tr("To"), to);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted) return;
+    m_route.clear();
+    const auto route = Caver::MapEditor::FindRoute(m_map, from->currentText().toStdString(),
+                                                        to->currentText().toStdString());
+    for (const auto& level : route) m_route.append(QString::fromStdString(level));
+    if (route.empty())
+        QMessageBox::information(this, tr("Test Map Route"), tr("No route between these levels."));
+    else {
+        m_search_input->clear();
+        m_zone_filter_combo->setCurrentIndex(0);
+        toggle_interiors(true);
+        fit_view();
+    }
     update();
+#endif
 }
 
 class ScmapAddNodeDialog : public QDialog {
@@ -1261,10 +1663,19 @@ void ScmapEditorView::add_node_dialog(const QPointF& world_pos) {
         n.portals.push_back(p2);
     }
 
+#if defined(RUBY_NATIVE_SCMAP)
+    if (!n.hidden && !m_layout.nodes.empty()) {
+        const auto& root = m_layout.nodes.front();
+        n.has_position = n.has_position_x = n.has_position_y = true;
+        n.position_x = static_cast<float>((world_pos.x() - root.x) * 54);
+        n.position_y = static_cast<float>((root.y - world_pos.y()) * 54);
+    }
+#endif
     target_zone->nodes.push_back(n);
 
     rebuild_layout();
 
+#if !defined(RUBY_NATIVE_SCMAP)
     if (!world_pos.isNull()) {
         for (auto& np : m_node_positions) {
             if (np.id == dlg.id()) {
@@ -1274,19 +1685,20 @@ void ScmapEditorView::add_node_dialog(const QPointF& world_pos) {
             }
         }
     }
+#endif
 
     m_selected_node = dlg.id();
-    m_modified = true;
-    update();
     emit nodeSelected(m_selected_node);
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::add_connected_node_dialog(const QString& src_node) {
     if (src_node.isEmpty()) return;
 
     QString default_zone;
+#if !defined(RUBY_NATIVE_SCMAP)
     QPointF src_pos = node_world_pos(src_node);
+#endif
     for (const auto& z : m_map.zones) {
         for (const auto& n : z.nodes) {
             if (n.level_name == src_node.toStdString()) {
@@ -1361,6 +1773,7 @@ void ScmapEditorView::add_connected_node_dialog(const QString& src_node) {
 
     rebuild_layout();
 
+#if !defined(RUBY_NATIVE_SCMAP)
     double dx = DIR_VEC[dir].first * 1.6;
     double dy = DIR_VEC[dir].second * 1.6;
     for (auto& np : m_node_positions) {
@@ -1371,11 +1784,10 @@ void ScmapEditorView::add_connected_node_dialog(const QString& src_node) {
         }
     }
 
+#endif
     m_selected_node = dlg.id();
-    m_modified = true;
-    update();
     emit nodeSelected(m_selected_node);
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::add_interior_node_dialog(const QString& parent_node) {
@@ -1455,10 +1867,8 @@ void ScmapEditorView::add_interior_node_dialog(const QString& parent_node) {
     rebuild_layout();
 
     m_selected_node = dlg.id();
-    m_modified = true;
-    update();
     emit nodeSelected(m_selected_node);
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::duplicate_node(const QString& level_name) {
@@ -1501,11 +1911,16 @@ void ScmapEditorView::duplicate_node(const QString& level_name) {
     if (!dup.title.empty()) dup.title += " (Copy)";
     dup.portals.clear();
 
+    const QPointF old_pos = node_world_pos(level_name);
+#if defined(RUBY_NATIVE_SCMAP)
+    const auto& root = m_layout.nodes.front();
+    dup.has_position = dup.has_position_x = dup.has_position_y = true;
+    dup.position_x = static_cast<float>((old_pos.x() + 1.2 - root.x) * 54);
+    dup.position_y = static_cast<float>((root.y - old_pos.y() - 0.5) * 54);
+#endif
     orig_z->nodes.push_back(dup);
-
-    QPointF old_pos = node_world_pos(level_name);
     rebuild_layout();
-
+#if !defined(RUBY_NATIVE_SCMAP)
     for (auto& np : m_node_positions) {
         if (np.id == copy_name) {
             np.wx = old_pos.x() + 1.2;
@@ -1513,12 +1928,11 @@ void ScmapEditorView::duplicate_node(const QString& level_name) {
             break;
         }
     }
+#endif
 
     m_selected_node = copy_name;
-    m_modified = true;
-    update();
     emit nodeSelected(copy_name);
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::refresh() {
@@ -1531,72 +1945,49 @@ void ScmapEditorView::add_zone_dialog() {
     QString name = QInputDialog::getText(this, "Add Map Zone", "Zone Name:", QLineEdit::Normal, QString(), &ok);
     if (!ok || name.trimmed().isEmpty()) return;
     name = name.trimmed();
+    if (std::any_of(m_map.zones.begin(), m_map.zones.end(),
+                    [&](const auto& zone) { return zone.name == name.toStdString(); })) {
+        QMessageBox::warning(this, tr("Add Zone"), tr("A zone with this name already exists."));
+        return;
+    }
 
     push_undo();
     scmap::Zone z;
     z.name = name.toStdString();
     m_map.zones.push_back(z);
     rebuild_layout();
-    m_modified = true;
-    update();
     emit zoneSelected(name);
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::connect_nodes(const QString& src, const QString& dst, int dir) {
     if (src.isEmpty() || dst.isEmpty() || src == dst) return;
 
+    auto* node = find_node(src);
+    if (!node || !find_node(dst) || dir < 1 || dir > 8) return;
+    auto to = dst.toStdString();
+    const auto existing = std::find_if(node->portals.begin(), node->portals.end(),
+        [&](const auto& portal) { return portal.destination_name == to; });
+    if (existing != node->portals.end() && existing->direction == dir) return;
     push_undo();
-    // Find src node in map
-    for (auto& z : m_map.zones) {
-        for (auto& n : z.nodes) {
-            if (n.level_name == src.toStdString()) {
-                // Check if portal to dst already exists
-                bool exists = false;
-                for (auto& p : n.portals) {
-                    if (p.destination_name == dst.toStdString()) {
-                        p.direction = dir;
-                        exists = true;
-                        break;
-                    }
-                }
-                if (!exists) {
-                    scmap::Portal p;
-                    p.destination_name = dst.toStdString();
-                    p.direction = dir;
-                    p.pass_direction = 0; // both ways by default
-                    n.portals.push_back(p);
-                }
-                break;
-            }
-        }
+    if (existing != node->portals.end()) {
+        existing->direction = dir;
+        existing->has_direction = true;
+    } else {
+        scmap::Portal portal;
+        portal.destination_name = to;
+        portal.direction = dir;
+        portal.has_direction = true;
+        node->portals.push_back(std::move(portal));
     }
-
     rebuild_layout();
-    m_modified = true;
-    update();
-    emit mapModified();
+    record_change();
 }
 
 void ScmapEditorView::push_undo() {
     UndoState st;
     st.map       = m_map;
     st.positions = m_node_positions;
-    if (!m_undo_stack.isEmpty()) {
-        const auto& top = m_undo_stack.top();
-        if (top.positions.size() == st.positions.size() &&
-            top.map.zones.size() == st.map.zones.size())
-        {
-            bool same = true;
-            for (int i = 0; i < top.positions.size() && same; ++i) {
-                if (top.positions[i].id != st.positions[i].id ||
-                    std::fabs(top.positions[i].wx - st.positions[i].wx) > 1e-6 ||
-                    std::fabs(top.positions[i].wy - st.positions[i].wy) > 1e-6)
-                    same = false;
-            }
-            if (same) return;
-        }
-    }
     m_undo_stack.push(st);
     if (m_undo_stack.size() > 100) m_undo_stack.remove(0);
     m_redo_stack.clear();
@@ -1612,12 +2003,9 @@ void ScmapEditorView::undo() {
     auto st = m_undo_stack.pop();
     m_map             = st.map;
     m_node_positions  = st.positions;
-    m_layout          = scmap::compute(m_map);
-    recompute_zone_colors();
-    update_toolbar_stats();
-    m_modified = true;
-    update();
-    emit mapModified();
+    rebuild_layout();
+    select_node(m_selected_node);
+    record_change();
 }
 
 void ScmapEditorView::redo() {
@@ -1630,16 +2018,13 @@ void ScmapEditorView::redo() {
     auto st = m_redo_stack.pop();
     m_map             = st.map;
     m_node_positions  = st.positions;
-    m_layout          = scmap::compute(m_map);
-    recompute_zone_colors();
-    update_toolbar_stats();
-    m_modified = true;
-    update();
-    emit mapModified();
+    rebuild_layout();
+    select_node(m_selected_node);
+    record_change();
 }
 
 void ScmapEditorView::delete_selected() {
-    if (m_selected_node.isEmpty()) return;
+    if (m_selected_node.isEmpty() || m_tool == Tool::Move) return;
     push_undo();
     std::string sel = m_selected_node.toStdString();
     for (auto& zone : m_map.zones) {
@@ -1656,21 +2041,42 @@ void ScmapEditorView::delete_selected() {
             );
         }
     }
-    m_selected_node.clear();
+    select_node({});
     rebuild_layout();
-    m_modified = true;
-    update();
-    emit mapModified();
+    record_change();
+}
+
+void ScmapEditorView::delete_zone(const QString& name) {
+    const auto key = name.toStdString();
+    const auto zone = std::find_if(m_map.zones.begin(), m_map.zones.end(),
+                                   [&](const auto& entry) { return entry.name == key; });
+    if (zone == m_map.zones.end()) return;
+    QSet<QString> removed;
+    for (const auto& node : zone->nodes)
+        removed.insert(QString::fromStdString(node.level_name));
+    push_undo();
+    m_map.zones.erase(zone);
+    for (auto& entry : m_map.zones) {
+        for (auto& node : entry.nodes) {
+            auto& portals = node.portals;
+            portals.erase(std::remove_if(portals.begin(), portals.end(), [&](const auto& portal) {
+                return removed.contains(QString::fromStdString(portal.destination_name));
+            }), portals.end());
+        }
+    }
+    rebuild_layout();
+    select_node({});
+    record_change();
 }
 
 void ScmapEditorView::mousePressEvent(QMouseEvent* ev) {
-    if (ev->position().y() <= TOOLBAR_HEIGHT) {
+    if (ev->position().y() <= TOOLBAR_HEIGHT || !m_valid_document) {
         QWidget::mousePressEvent(ev);
         return;
     }
 
     // Minimap click / pan
-    if (is_in_minimap(ev->position())) {
+    if (ev->button() == Qt::LeftButton && is_in_minimap(ev->position())) {
         m_dragging_minimap = true;
         pan_minimap_to(ev->position());
         return;
@@ -1690,7 +2096,7 @@ void ScmapEditorView::mousePressEvent(QMouseEvent* ev) {
         QString hit = node_at(ev->pos());
 
         // Connect mode or Shift+Click -> start connection drag
-        if (!hit.isEmpty() && (m_connect_mode || (ev->modifiers() & Qt::ShiftModifier))) {
+        if (!hit.isEmpty() && (m_tool == Tool::Link || (m_tool == Tool::Select && (ev->modifiers() & Qt::ShiftModifier)))) {
             m_dragging_connection = true;
             m_connect_src_node = hit;
             m_connect_cur_pos = ev->pos();
@@ -1700,10 +2106,12 @@ void ScmapEditorView::mousePressEvent(QMouseEvent* ev) {
 
         if (!hit.isEmpty()) {
             m_selected_node = hit;
-            m_dragging_node = true;
+            m_dragging_node = m_tool == Tool::Move;
             m_drag_start_world = screen_to_world(ev->pos());
+#if !defined(RUBY_NATIVE_SCMAP)
             m_drag_pre_map       = m_map;
             m_drag_pre_positions = m_node_positions;
+#endif
             for (const auto& np : m_node_positions) {
                 if (np.id == hit) {
                     m_drag_node_start = QPointF(np.wx, np.wy);
@@ -1712,7 +2120,10 @@ void ScmapEditorView::mousePressEvent(QMouseEvent* ev) {
             }
             emit nodeSelected(hit);
         } else {
-            m_selected_node.clear();
+            m_panning = true;
+            m_pan_start = ev->position();
+            m_pan_origin_start = m_origin;
+            setCursor(Qt::ClosedHandCursor);
         }
         update();
     }
@@ -1736,7 +2147,7 @@ void ScmapEditorView::mouseReleaseEvent(QMouseEvent* ev) {
 
     if (ev->button() == Qt::MiddleButton || m_panning) {
         m_panning = false;
-        setCursor(m_space_held ? Qt::OpenHandCursor : (m_connect_mode ? Qt::CrossCursor : Qt::ArrowCursor));
+        setCursor(m_space_held ? Qt::OpenHandCursor : (m_tool == Tool::Link ? Qt::CrossCursor : m_tool == Tool::Move ? Qt::SizeAllCursor : Qt::ArrowCursor));
     }
 
     // Connection drop
@@ -1755,6 +2166,23 @@ void ScmapEditorView::mouseReleaseEvent(QMouseEvent* ev) {
     }
 
     if (ev->button() == Qt::LeftButton && m_dragging_node) {
+        m_snap_active = false;
+#if defined(RUBY_NATIVE_SCMAP)
+        const QPointF delta = screen_to_world(ev->position()) - m_drag_start_world;
+        if (QLineF(delta, {}).length() * m_zoom >= QApplication::startDragDistance()) {
+            auto changed = m_map;
+            constexpr float units = Caver::MapEditor::UnitsPerLink;
+            if (Caver::MapEditor::MoveNode(changed, m_selected_node.toStdString(),
+                                          delta.x() * units, -delta.y() * units)) {
+                push_undo();
+                m_map = std::move(changed);
+                rebuild_layout();
+                emit nodeSelected(m_selected_node);
+                record_change();
+            }
+        }
+        update();
+#else
         m_snap_active = false;
         bool moved = false;
         if (!m_selected_node.isEmpty() && !m_drag_pre_positions.isEmpty()) {
@@ -1780,6 +2208,7 @@ void ScmapEditorView::mouseReleaseEvent(QMouseEvent* ev) {
             if (m_undo_stack.size() > 100) m_undo_stack.remove(0);
             m_redo_stack.clear();
         }
+#endif
         m_drag_pre_positions.clear();
         m_dragging_node = false;
     }
@@ -1808,9 +2237,30 @@ void ScmapEditorView::mouseMoveEvent(QMouseEvent* ev) {
         QPointF world_now = screen_to_world(ev->pos());
         QPointF delta_w = world_now - m_drag_start_world;
         QPointF raw_pos = m_drag_node_start + delta_w;
+#if !defined(RUBY_NATIVE_SCMAP)
         QPointF new_pos = raw_pos;
+#endif
         m_snap_active = false;
 
+#if defined(RUBY_NATIVE_SCMAP)
+        const auto entry = m_layout.by_name.find(m_selected_node.toStdString());
+        if (entry != m_layout.by_name.end() &&
+            QLineF(raw_pos, m_drag_node_start).length() * m_zoom >= QApplication::startDragDistance()) {
+            const auto& node = *entry->second;
+            if (!node.hidden && !node.positioned_from.isEmpty()) {
+                const auto source = node_world_pos(node.positioned_from);
+                m_snap_guide_dir = calculate_direction(raw_pos.x() - source.x(), raw_pos.y() - source.y());
+                const auto direction = DIR_VEC[m_snap_guide_dir];
+                m_snap_guide_p0 = source;
+                m_snap_guide_p1 = source + QPointF(std::round(direction.first * 54) / 54,
+                                                  std::round(direction.second * 54) / 54);
+                m_snap_active = true;
+            }
+        }
+        update();
+        return;
+    }
+#else
         const bool free_move = ev->modifiers().testFlag(Qt::AltModifier);
 
         if (!free_move) {
@@ -1958,6 +2408,7 @@ void ScmapEditorView::mouseMoveEvent(QMouseEvent* ev) {
         return;
     }
 
+#endif
     // Hover detection
     QString hit = node_at(ev->pos());
     if (hit != m_hovered_node) {
@@ -1967,6 +2418,7 @@ void ScmapEditorView::mouseMoveEvent(QMouseEvent* ev) {
 }
 
 void ScmapEditorView::mouseDoubleClickEvent(QMouseEvent* ev) {
+    if (ev->button() != Qt::LeftButton || m_tool != Tool::Select) return;
     QString hit = node_at(ev->pos());
     if (!hit.isEmpty()) {
         emit nodeDoubleClicked(hit);
@@ -1975,245 +2427,81 @@ void ScmapEditorView::mouseDoubleClickEvent(QMouseEvent* ev) {
 
 void ScmapEditorView::wheelEvent(QWheelEvent* ev) {
     if (ev->position().y() <= TOOLBAR_HEIGHT) {
-        QWidget::wheelEvent(ev);
+        ev->ignore();
         return;
     }
-
-    if (ev->modifiers() & Qt::ControlModifier) {
-        double factor = ev->angleDelta().y() > 0 ? 1.15 : (1.0 / 1.15);
-        double new_zoom = std::clamp(m_zoom * factor, MIN_ZOOM, MAX_ZOOM);
-        QPointF cursor = ev->position();
-        m_origin = cursor - (cursor - m_origin) * (new_zoom / m_zoom);
-        m_zoom   = new_zoom;
+    const QPoint pixels = ev->pixelDelta();
+    const QPoint angle = ev->angleDelta();
+    if (ev->modifiers().testFlag(Qt::ShiftModifier)) {
+        m_origin.rx() += !pixels.isNull() ? (pixels.x() ? pixels.x() : pixels.y())
+                                        : (angle.x() ? angle.x() : angle.y()) / 2.0;
         update();
-        ev->accept();
+    } else if (angle.y() || pixels.y()) {
+        const double steps = !pixels.isNull() ? pixels.y() / 60.0 : angle.y() / 120.0;
+        zoom_at(m_zoom * std::pow(1.2, steps), ev->position());
     } else {
-        QPointF delta(0, ev->angleDelta().y() * 0.5);
-        if (ev->modifiers() & Qt::ShiftModifier)
-            delta = QPointF(ev->angleDelta().y() * 0.5, 0);
-        m_origin += delta;
+        m_origin.rx() += !pixels.isNull() ? pixels.x() : angle.x() / 2.0;
         update();
     }
+    ev->accept();
 }
 
-void ScmapEditorView::contextMenuEvent(QContextMenuEvent* ev) {
-    if (ev->pos().y() <= TOOLBAR_HEIGHT) return;
-
-    QString hit = node_at(ev->pos());
+void ScmapEditorView::contextMenuEvent(QContextMenuEvent* event) {
+    if (!m_valid_document || event->pos().y() <= TOOLBAR_HEIGHT || is_in_minimap(event->pos())) return;
+    if (m_tool == Tool::Move) return;
+    const auto level = node_at(event->pos());
     QMenu menu(this);
-    menu.setStyleSheet(
-        "QMenu { background: #161a24; color: #f1f5f9; border: 1px solid #334155; padding: 4px; font-size: 12px; }"
-        "QMenu::item { padding: 5px 20px 5px 24px; border-radius: 3px; }"
-        "QMenu::item:selected { background: #2563eb; color: #ffffff; }"
-        "QMenu::separator { height: 1px; background: #283347; margin: 4px 8px; }"
-    );
-
-    if (!hit.isEmpty()) {
-        m_selected_node = hit;
-        emit nodeSelected(hit);
-        update();
-
-        QAction* hdr = menu.addAction(QString("📍 Level: %1").arg(hit));
-        QFont hf = hdr->font(); hf.setBold(true); hdr->setFont(hf);
-        hdr->setEnabled(false);
+    if (!level.isEmpty()) {
+        select_node(level);
+        menu.addAction(tr("Open Scene"), this, [this, level] { emit nodeDoubleClicked(level); });
         menu.addSeparator();
-
-        menu.addAction("🔍 Inspect Properties", this, [this, hit]() {
-            m_selected_node = hit;
-            emit nodeSelected(hit);
-            update();
-        });
-
-        menu.addAction("➕ Add Connected Node...", this, [this, hit]() {
-            add_connected_node_dialog(hit);
-        });
-
-        menu.addAction("🏠 Add Interior Room...", this, [this, hit]() {
-            add_interior_node_dialog(hit);
-        });
-
-        menu.addAction("📋 Duplicate Node", this, [this, hit]() {
-            duplicate_node(hit);
-        });
-
-        menu.addAction("🔗 Connect to Another Node...", this, [this, hit]() {
-            m_dragging_connection = true;
-            m_connect_src_node = hit;
-            m_connect_cur_pos = mapFromGlobal(QCursor::pos());
-            update();
-        });
-
+        menu.addAction(tr("Add Connected Level…"), this, [this, level] { add_connected_node_dialog(level); });
+        menu.addAction(tr("Add Interior…"), this, [this, level] { add_interior_node_dialog(level); });
+        menu.addAction(tr("Duplicate Level"), this, [this, level] { duplicate_node(level); });
+#if defined(RUBY_NATIVE_SCMAP)
+        menu.addAction(tr("Test Route…"), this, &ScmapEditorView::test_route);
+#endif
         menu.addSeparator();
-        menu.addAction("✏️ Rename Level Identifier...", this, [this, hit]() {
-            bool ok;
-            QString new_name = QInputDialog::getText(this, "Rename Level", "New level identifier:", QLineEdit::Normal, hit, &ok);
-            if (ok && !new_name.isEmpty() && new_name != hit) {
-                push_undo();
-                std::string old_s = hit.toStdString();
-                std::string new_s = new_name.toStdString();
-                for (auto& z : m_map.zones) {
-                    for (auto& n : z.nodes) {
-                        if (n.level_name == old_s) n.level_name = new_s;
-                        for (auto& p : n.portals)
-                            if (p.destination_name == old_s) p.destination_name = new_s;
-                    }
-                }
-                m_selected_node = new_name;
-                rebuild_layout();
-                m_modified = true;
-                update();
-                emit mapModified();
-                emit nodeSelected(new_name);
-            }
-        });
-
-        auto* type_menu = menu.addMenu("🏷️ Set Node Type");
-        type_menu->addAction("0 — Default Level (Normal Hex)", this, [this, hit]() {
-            push_undo();
-            for (auto& z : m_map.zones) for (auto& n : z.nodes) if (n.level_name == hit.toStdString()) { n.type = 0; n.has_type = false; break; }
-            rebuild_layout(); m_modified = true; update(); emit mapModified();
-        });
-        type_menu->addAction("1 — Town / Village (House ⌂)", this, [this, hit]() {
-            push_undo();
-            for (auto& z : m_map.zones) for (auto& n : z.nodes) if (n.level_name == hit.toStdString()) { n.type = 1; n.has_type = true; break; }
-            rebuild_layout(); m_modified = true; update(); emit mapModified();
-        });
-        type_menu->addAction("2 — Waypoint Portal (Portal ◎)", this, [this, hit]() {
-            push_undo();
-            for (auto& z : m_map.zones) for (auto& n : z.nodes) if (n.level_name == hit.toStdString()) { n.type = 2; n.has_type = true; break; }
-            rebuild_layout(); m_modified = true; update(); emit mapModified();
-        });
-        type_menu->addAction("3 — Boss Arena (Skull 💀)", this, [this, hit]() {
-            push_undo();
-            for (auto& z : m_map.zones) for (auto& n : z.nodes) if (n.level_name == hit.toStdString()) { n.type = 3; n.has_type = true; break; }
-            rebuild_layout(); m_modified = true; update(); emit mapModified();
-        });
-
-        menu.addSeparator();
-        menu.addAction("📂 Open Level Scene in Viewport", this, [this, hit]() {
-            emit openSceneRequested(hit);
-            emit nodeDoubleClicked(hit);
-        });
-
-        menu.addSeparator();
-        menu.addAction("🗑️ Delete Node", this, &ScmapEditorView::delete_selected);
+        menu.addAction(tr("Delete Level"), this, &ScmapEditorView::delete_selected);
     } else {
-        QPointF world_click = screen_to_world(ev->pos());
-        menu.addAction("➕ Add Level Node Here...", this, [this, world_click]() {
-            add_node_dialog(world_click);
-        });
-        menu.addAction("🏘️ Add Town Here...", this, [this, world_click]() {
-            QString def_zone = !m_zone_filter.isEmpty() ? m_zone_filter : (!m_map.zones.empty() ? QString::fromStdString(m_map.zones[0].name) : "");
-            ScmapAddNodeDialog dlg(m_map, def_zone, this);
-            dlg.setType(1);
-            if (dlg.exec() == QDialog::Accepted) {
-                push_undo();
-                QString zname = dlg.zone();
-                scmap::Zone* target_zone = nullptr;
-                for (auto& z : m_map.zones) if (z.name == zname.toStdString()) { target_zone = &z; break; }
-                if (!target_zone) { scmap::Zone nz; nz.name = zname.toStdString(); m_map.zones.push_back(nz); target_zone = &m_map.zones.back(); }
-                scmap::Node n;
-                n.level_name = dlg.id().toStdString();
-                n.title = dlg.title().toStdString();
-                n.has_title = !n.title.empty();
-                n.type = 1; n.has_type = true;
-                n.num_treasures = dlg.treasures(); n.has_num_treasures = (n.num_treasures > 0);
-                n.experience_level = dlg.xpLevel(); n.has_experience_level = (n.experience_level > 0);
-                n.has_portal = dlg.hasPortal(); n.has_has_portal = n.has_portal;
-                n.hidden = dlg.isInterior(); n.has_hidden = n.hidden;
-                target_zone->nodes.push_back(n);
-                rebuild_layout();
-                for (auto& np : m_node_positions) {
-                    if (np.id == dlg.id()) { np.wx = world_click.x(); np.wy = world_click.y(); break; }
-                }
-                m_selected_node = dlg.id();
-                m_modified = true;
-                update();
-                emit nodeSelected(m_selected_node);
-                emit mapModified();
-            }
-        });
-        menu.addAction("🌀 Add Waypoint Portal Here...", this, [this, world_click]() {
-            QString def_zone = !m_zone_filter.isEmpty() ? m_zone_filter : (!m_map.zones.empty() ? QString::fromStdString(m_map.zones[0].name) : "");
-            ScmapAddNodeDialog dlg(m_map, def_zone, this);
-            dlg.setType(2);
-            if (dlg.exec() == QDialog::Accepted) {
-                push_undo();
-                QString zname = dlg.zone();
-                scmap::Zone* target_zone = nullptr;
-                for (auto& z : m_map.zones) if (z.name == zname.toStdString()) { target_zone = &z; break; }
-                if (!target_zone) { scmap::Zone nz; nz.name = zname.toStdString(); m_map.zones.push_back(nz); target_zone = &m_map.zones.back(); }
-                scmap::Node n;
-                n.level_name = dlg.id().toStdString();
-                n.title = dlg.title().toStdString();
-                n.has_title = !n.title.empty();
-                n.type = 2; n.has_type = true;
-                n.num_treasures = dlg.treasures(); n.has_num_treasures = (n.num_treasures > 0);
-                n.experience_level = dlg.xpLevel(); n.has_experience_level = (n.experience_level > 0);
-                n.has_portal = dlg.hasPortal(); n.has_has_portal = n.has_portal;
-                n.hidden = dlg.isInterior(); n.has_hidden = n.hidden;
-                target_zone->nodes.push_back(n);
-                rebuild_layout();
-                for (auto& np : m_node_positions) {
-                    if (np.id == dlg.id()) { np.wx = world_click.x(); np.wy = world_click.y(); break; }
-                }
-                m_selected_node = dlg.id();
-                m_modified = true;
-                update();
-                emit nodeSelected(m_selected_node);
-                emit mapModified();
-            }
-        });
-        menu.addAction("💀 Add Boss Arena Here...", this, [this, world_click]() {
-            QString def_zone = !m_zone_filter.isEmpty() ? m_zone_filter : (!m_map.zones.empty() ? QString::fromStdString(m_map.zones[0].name) : "");
-            ScmapAddNodeDialog dlg(m_map, def_zone, this);
-            dlg.setType(3);
-            if (dlg.exec() == QDialog::Accepted) {
-                push_undo();
-                QString zname = dlg.zone();
-                scmap::Zone* target_zone = nullptr;
-                for (auto& z : m_map.zones) if (z.name == zname.toStdString()) { target_zone = &z; break; }
-                if (!target_zone) { scmap::Zone nz; nz.name = zname.toStdString(); m_map.zones.push_back(nz); target_zone = &m_map.zones.back(); }
-                scmap::Node n;
-                n.level_name = dlg.id().toStdString();
-                n.title = dlg.title().toStdString();
-                n.has_title = !n.title.empty();
-                n.type = 3; n.has_type = true;
-                n.num_treasures = dlg.treasures(); n.has_num_treasures = (n.num_treasures > 0);
-                n.experience_level = dlg.xpLevel(); n.has_experience_level = (n.experience_level > 0);
-                n.has_portal = dlg.hasPortal(); n.has_has_portal = n.has_portal;
-                n.hidden = dlg.isInterior(); n.has_hidden = n.hidden;
-                target_zone->nodes.push_back(n);
-                rebuild_layout();
-                for (auto& np : m_node_positions) {
-                    if (np.id == dlg.id()) { np.wx = world_click.x(); np.wy = world_click.y(); break; }
-                }
-                m_selected_node = dlg.id();
-                m_modified = true;
-                update();
-                emit nodeSelected(m_selected_node);
-                emit mapModified();
-            }
-        });
-
+        const auto position = screen_to_world(event->pos());
+        menu.addAction(tr("Add Level Here…"), this, [this, position] { add_node_dialog(position); });
+        menu.addAction(tr("Add Zone…"), this, &ScmapEditorView::add_zone_dialog);
+        auto* zones = menu.addMenu(tr("Inspect Zone"));
+        for (const auto& zone : m_map.zones) {
+            const auto name = QString::fromStdString(zone.name);
+            zones->addAction(name, this, [this, name] { emit zoneSelected(name); });
+        }
+        zones->setEnabled(!m_map.zones.empty());
         menu.addSeparator();
-        menu.addAction("🗺️ Add New Zone...", this, &ScmapEditorView::add_zone_dialog);
-        menu.addSeparator();
-        menu.addAction("🎯 Fit View (F)", this, &ScmapEditorView::fit_view);
-        menu.addAction("📐 Auto-Layout Map", this, &ScmapEditorView::auto_layout);
-        menu.addAction(m_show_interiors ? "🏠 Hide Interior Sub-rooms" : "🏠 Show Interior Sub-rooms", this, [this]() {
-            toggle_interiors(!m_show_interiors);
-        });
+        menu.addAction(tr("Frame Visible Levels"), this, &ScmapEditorView::fit_view);
+        menu.addAction(m_show_interiors ? tr("Hide Interiors") : tr("Show Interiors"),
+                       this, [this] { toggle_interiors(!m_show_interiors); });
     }
-
-    menu.exec(ev->globalPos());
+    menu.exec(event->globalPos());
 }
 
 void ScmapEditorView::keyPressEvent(QKeyEvent* ev) {
+    if (!m_valid_document) {
+        QWidget::keyPressEvent(ev);
+        return;
+    }
     switch (ev->key()) {
     case Qt::Key_Space:
         m_space_held = true;
         setCursor(Qt::OpenHandCursor);
+        break;
+
+    case Qt::Key_V:
+        if (ev->modifiers() == Qt::NoModifier) set_tool(Tool::Select);
+        break;
+
+    case Qt::Key_M:
+        if (ev->modifiers() == Qt::NoModifier) set_tool(Tool::Move);
+        break;
+
+    case Qt::Key_Escape:
+        set_tool(Tool::Select);
         break;
 
     case Qt::Key_F:
@@ -2250,7 +2538,7 @@ void ScmapEditorView::keyPressEvent(QKeyEvent* ev) {
         break;
 
     case Qt::Key_A:
-        if (ev->modifiers() == Qt::NoModifier) add_node_dialog();
+        if (m_tool != Tool::Move && ev->modifiers() == Qt::NoModifier) add_node_dialog(screen_to_world(view_center()));
         break;
 
     default:
@@ -2262,7 +2550,7 @@ void ScmapEditorView::keyReleaseEvent(QKeyEvent* ev) {
     if (ev->key() == Qt::Key_Space) {
         m_space_held = false;
         m_panning    = false;
-        setCursor(m_connect_mode ? Qt::CrossCursor : Qt::ArrowCursor);
+        setCursor(m_tool == Tool::Link ? Qt::CrossCursor : m_tool == Tool::Move ? Qt::SizeAllCursor : Qt::ArrowCursor);
     }
     QWidget::keyReleaseEvent(ev);
 }
@@ -2273,6 +2561,14 @@ void ScmapEditorView::resizeEvent(QResizeEvent*) {
     }
     if (m_layout.nodes.empty()) {
         m_origin = QPointF(width() / 2.0, (height() + TOOLBAR_HEIGHT) / 2.0);
+    }
+}
+
+void ScmapEditorView::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (m_frame_on_show) {
+        m_frame_on_show = false;
+        fit_view();
     }
 }
 

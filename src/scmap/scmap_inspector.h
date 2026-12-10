@@ -15,6 +15,7 @@
 #include "scmap_codec.h"
 
 class QGroupBox;
+class QDoubleSpinBox;
 
 class ScmapInspector : public QWidget {
     Q_OBJECT
@@ -26,8 +27,10 @@ public:
     void show_node(const QString& level_name);
     void show_zone(const QString& zone_name);
     void clear();
+    void set_move_mode(bool enabled);
 
 signals:
+    void aboutToEdit();
     void nodeChanged(const QString& level_name);
     void nodeSelected(const QString& level_name);
     void zoneChanged(const QString& zone_name);
@@ -60,6 +63,13 @@ private:
 
     // Node form
     QGroupBox*  m_node_group = nullptr;
+#if defined(RUBY_NATIVE_SCMAP)
+    QLabel* m_placement = nullptr;
+    QWidget* m_coordinates = nullptr;
+    QCheckBox* m_use_coordinates = nullptr;
+    QDoubleSpinBox* m_position_x = nullptr;
+    QDoubleSpinBox* m_position_y = nullptr;
+#endif
     QLineEdit*  m_level_name = nullptr;
     QLineEdit*  m_title_edit = nullptr;
     QComboBox*  m_zone_combo = nullptr;
@@ -96,4 +106,5 @@ private:
     QLabel* m_empty_label = nullptr;
 
     bool m_updating = false;
+    bool m_move_mode = false;
 };
