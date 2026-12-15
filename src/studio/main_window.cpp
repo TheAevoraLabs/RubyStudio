@@ -3,6 +3,10 @@
 // ============================================================================
 
 #include "main_window.h"
+#include "RubyShellBuildIdentity.h"
+#if defined(AEVORA_HAS_RECAVER) && AEVORA_HAS_RECAVER
+#include "caver/core/BuildInfo.h"
+#endif
 #include "studio_theme.h"
 #include "project_manager.h"
 #include "new_project_wizard.h"
@@ -488,11 +492,25 @@ void StudioMainWindow::setup_menus(QMenuBar* mb) {
     auto* m_help = mb->addMenu("&Help");
     m_help->addAction("Documentation & Guides…", QKeySequence::HelpContents, this, &StudioMainWindow::open_doc_viewer);
     m_help->addAction("About Ruby Studio", this, [this]() {
+        QString runtimeDesc =
+#if defined(AEVORA_HAS_RECAVER) && AEVORA_HAS_RECAVER
+            QString::fromUtf8(Caver::BuildInfo::Description());
+#else
+            QStringLiteral("Legacy Qt viewport");
+#endif
         QMessageBox::about(this, "About Ruby Studio",
-            "<b>Ruby Studio 2.0</b><br>"
-            "Professional Modding & Level Design IDE for Swordigo / CaverEngine.<br><br>"
-            "Developed by Aevora Labs / Quantum Creeper.<br>"
-            "Built with C++17, Qt 6, and OpenGL.");
+            QStringLiteral(
+                "<b>RubyShell / Ruby Studio 2.0</b><br>"
+                "%1<br>"
+                "<i>%2</i><br><br>"
+                "<b>Shell:</b> %3<br>"
+                "<b>Runtime:</b> %4<br><br>"
+                "Developed by Aevora Labs / Quantum Creeper.<br>"
+                "Built with C++17, Qt 6, and OpenGL.")
+                .arg(QString::fromUtf8(RUBYSHELL_RUNTIME_BANNER),
+                     QString::fromUtf8(RUBYSHELL_EDITION_STR),
+                     QString::fromUtf8(RUBYSHELL_BUILD_IDENTITY),
+                     runtimeDesc));
     });
 }
 

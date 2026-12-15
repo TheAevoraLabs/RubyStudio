@@ -750,6 +750,14 @@ if(ENABLE_RECAVER)
         RUBY_RECAVER_SDK_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../ReCaver-SDK"
     )
     find_package(Python3 COMPONENTS Interpreter QUIET)
+    set(rubyshell_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/rubyshell_identity.py")
+        execute_process(
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/rubyshell_identity.py"
+                "${rubyshell_generated_dir}/RubyShellBuildIdentity.h"
+        )
+    endif()
+    target_include_directories(ruby_studio PRIVATE "${rubyshell_generated_dir}")
     if(Python3_Interpreter_FOUND AND EXISTS "${recaver_source}/engine/caver/editor/FileRiftDescriptors.h")
         add_custom_command(
             OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/src/ruby/database/generated/ruby_engine_catalog.json"

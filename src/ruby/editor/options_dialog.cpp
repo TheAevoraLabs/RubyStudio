@@ -4,6 +4,10 @@
 #include "doc_viewer_dialog.h"
 #include "ruby/theme/ruby_theme.h"
 #include "studio/project_manager.h"
+#include "RubyShellBuildIdentity.h"
+#if defined(AEVORA_HAS_RECAVER) && AEVORA_HAS_RECAVER
+#include "caver/core/BuildInfo.h"
+#endif
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -223,13 +227,20 @@ OptionsDialog::OptionsDialog(QWidget* parent)
 
     auto* about = m_pages->widget(static_cast<int>(OptionsPage::About));
     auto* aboutLayout = pageLayout(about);
-    auto* product = new QLabel(tr("RubyGX"), about);
+    auto* product = new QLabel(tr("RubyShell / RubyGX"), about);
     product->setProperty("role", "settingHeading");
     aboutLayout->addWidget(product);
     aboutLayout->addWidget(description(about,
         tr("A desktop editor for ReCaver scenes, models, scripts and FileRift resources.")));
+    aboutLayout->addWidget(description(about, QString::fromUtf8(RUBYSHELL_RUNTIME_BANNER)));
+    aboutLayout->addWidget(description(about, QString::fromUtf8(RUBYSHELL_EDITION_STR)));
+    aboutLayout->addWidget(description(about, tr("Shell: %1").arg(QString::fromUtf8(RUBYSHELL_BUILD_IDENTITY))));
+#if defined(AEVORA_HAS_RECAVER) && AEVORA_HAS_RECAVER
+    aboutLayout->addWidget(description(about,
+        tr("Runtime: %1").arg(QString::fromUtf8(Caver::BuildInfo::Description()))));
+#endif
     if (!QCoreApplication::applicationVersion().isEmpty())
-        aboutLayout->addWidget(description(about, tr("Version %1").arg(QCoreApplication::applicationVersion())));
+        aboutLayout->addWidget(description(about, tr("Studio Package: %1").arg(QCoreApplication::applicationVersion())));
     aboutLayout->addStretch();
 
     connect(m_navigation, &QListWidget::currentRowChanged, this, &OptionsDialog::selectPage);

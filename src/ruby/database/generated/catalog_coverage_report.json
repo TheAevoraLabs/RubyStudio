@@ -1,9 +1,9 @@
 {
   "counts": {
     "components": 96,
-    "cpp_plugins": 147,
+    "cpp_plugins": 203,
     "enums": 22,
-    "lua_apis": 765,
+    "lua_apis": 733,
     "lua_events": 28,
     "messages": 151,
     "unresolved_lua_registrations": 16

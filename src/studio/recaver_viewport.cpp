@@ -559,7 +559,8 @@ void RecaverViewport::paintGL() {
                 state_->meshBakeRunning = true;
                 state_->meshBakeEditId = state_->meshEditId;
                 state_->meshBake.setFuture(QtConcurrent::run(
-                    ruby::native_scene::previewTerrain, state_->meshSource, vertices, generator));
+                    ruby::native_scene::previewTerrain, state_->meshSource, vertices, generator,
+                    static_cast<QString*>(nullptr)));
             }
         }
     } else {

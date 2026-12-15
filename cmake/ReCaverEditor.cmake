@@ -36,6 +36,18 @@ function(ruby_add_recaver_editor studio_target engine_root)
     set(filerift_dir "${CMAKE_CURRENT_BINARY_DIR}/filerift")
     set(filerift_descriptors "${filerift_dir}/FileRiftDescriptors.h")
     set(filerift_embed "${engine_root}/tools/EmbedFileRiftDescriptors.cmake")
+    set(caver_identity_inc "${filerift_dir}/CaverBuildIdentity.inc")
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS "${engine_root}/tools/build_identity.py")
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${engine_root}/tools/build_identity.py"
+                "${caver_identity_inc}" --ruby
+            RESULT_VARIABLE caver_id_rc
+        )
+        if(NOT caver_id_rc EQUAL 0)
+            message(WARNING "Failed to generate RubyCaver CaverBuildIdentity.inc")
+        endif()
+    endif()
     if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$" AND
        EXISTS "${engine_root}/tools/bin/protoc-2.3.0")
         set(filerift_protoc "${engine_root}/tools/bin/protoc-2.3.0")
@@ -128,6 +140,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         CAVER_HAS_LUAJIT=1
         CAVER_MOD_SUPPORT=1
         RUBY_CAVER=1
+        CAVER_BUILD_IDENTITY=1
     )
     target_compile_options(recaver_editor PRIVATE
         -stdlib=libstdc++
@@ -181,6 +194,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         CAVER_EXPT=1
         CAVER_MOD_SUPPORT=1
         RUBY_CAVER=1
+        CAVER_BUILD_IDENTITY=1
     )
     target_compile_options(jolt_editor PRIVATE
         -std=gnu++17
