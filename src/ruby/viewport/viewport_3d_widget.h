@@ -28,6 +28,7 @@ class QShowEvent;
 #include <memory>
 #include <vector>
 #include <map>
+#include <unordered_set>
 #include <mutex>
 #include <filesystem>
 namespace fs = std::filesystem;

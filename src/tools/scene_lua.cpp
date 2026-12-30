@@ -298,7 +298,7 @@ int l_EC_SetMoveSpeed(lua_State* L) {
     const float s = (float)luaL_checknumber(L, 2);
     if (po) {
         po->move_speed = s;
-        if (std::fabsf(po->dir) > 0.01f) po->vel[0] = po->dir * s;
+        if (fabsf(po->dir) > 0.01f) po->vel[0] = po->dir * s;
         po->moving = s > 0.01f;
     }
     return 0;
@@ -316,7 +316,7 @@ int l_EC_SetAcceleration(lua_State* L) {
     const bool instant = lua_toboolean(L, 3);
     if (po) {
         po->accel = a;
-        if (instant && std::fabsf(po->dir) > 0.01f) po->vel[0] += po->dir * a;
+        if (instant && fabsf(po->dir) > 0.01f) po->vel[0] += po->dir * a;
     }
     return 0;
 }

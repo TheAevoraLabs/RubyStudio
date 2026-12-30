@@ -17,6 +17,7 @@
 #include <QFutureWatcher>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <QQmlComponent>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -290,8 +291,16 @@ void RubyMainWindow::open_native_object_picker() {
     view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     layout->addWidget(view);
     const auto& palette = ruby::theme::get_palette(ruby::theme::get_current_theme());
-    view->setInitialProperties({{QStringLiteral("theme"), ruby::theme::qml_tokens(palette)}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ruby/authoring/PlaceObjectDialog.qml")));
+    const QUrl pickerUrl(QStringLiteral("qrc:/ruby/authoring/PlaceObjectDialog.qml"));
+    const QVariantMap initProps{{QStringLiteral("theme"), ruby::theme::qml_tokens(palette)}};
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    view->setInitialProperties(initProps);
+    view->setSource(pickerUrl);
+#else
+    auto* comp = new QQmlComponent(view->engine(), pickerUrl, view);
+    auto* item = comp->createWithInitialProperties(initProps);
+    view->setContent(pickerUrl, comp, item);
+#endif
     auto* picker = view->rootObject();
     if (!picker) {
         const auto errors = view->errors();

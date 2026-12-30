@@ -162,6 +162,7 @@ function(ruby_add_recaver_editor studio_target engine_root)
         "${thirdparty}/desktop"
         "${luajit_compat}"
         "${luajit_inc}"
+        "${engine_root}/linux/build/luajit-desktop/src"
         "${pvr}"
         "${pvr}/OGLES"
         "${imgui}"

@@ -31,7 +31,7 @@ static void insert_surface(TerrainGrid& g, size_t cell, float y) {
     float* list = &g.surf[cell * TerrainGrid::kMaxSurfaces];
     int n = g.cnt[cell];
     for (int i = 0; i < n; ++i)
-        if (std::fabsf(list[i] - y) < 24.0f) {
+        if (fabsf(list[i] - y) < 24.0f) {
             if (y > list[i]) list[i] = y;   // keep the top of near-equal level
             // Re-sort after updating in place so ascending order is preserved.
             std::sort(list, list + n);
@@ -53,7 +53,7 @@ static void insert_ceiling(TerrainGrid& g, size_t cell, float y) {
     float* list = &g.ceil[cell * TerrainGrid::kMaxSurfaces];
     int n = g.ceil_cnt[cell];
     for (int i = 0; i < n; ++i)
-        if (std::fabsf(list[i] - y) < 24.0f) {
+        if (fabsf(list[i] - y) < 24.0f) {
             if (y < list[i]) list[i] = y;   // keep the lowest of near-equal
             // Re-sort after in-place update to maintain ascending order.
             std::sort(list, list + n);

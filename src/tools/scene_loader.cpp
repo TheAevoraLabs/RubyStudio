@@ -641,11 +641,11 @@ static void resolve_object_render_data(SceneObject& obj) {
                         while (inner.read_field(sf)) {
                             if (sf.field_number == 2 && sf.wire_type == proto::WIRE_I32) {
                                 obj.model_y_rotation = sf.float_val;
-                                obj.has_model_y_rotation = std::fabsf(sf.float_val) > 1e-5f;
+                                obj.has_model_y_rotation = fabsf(sf.float_val) > 1e-5f;
                                 obj.rot_z = sf.float_val;
                             } else if (sf.field_number == 4 && sf.wire_type == proto::WIRE_I32) {
                                 obj.model_x_rotation = sf.float_val;
-                                obj.has_model_x_rotation = std::fabsf(sf.float_val) > 1e-5f;
+                                obj.has_model_x_rotation = fabsf(sf.float_val) > 1e-5f;
                                 obj.rot_x = sf.float_val;
                             } else if (sf.field_number == 6 && sf.wire_type == proto::WIRE_LEN) {
                                 read_vector3(sf.bytes_val, obj.model_origin);

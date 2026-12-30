@@ -792,7 +792,7 @@ void player_tick(Player& p, av::SceneData& scene, float dt, bool apply_to_scene)
             av::wall_clamp_circle(p.game_world.walls, cx, cy,
                                   p.hiro.pos[2], half_w);
             p.hiro.pos[0] = cx;   // only X is owned here
-            if (std::fabsf(cx - px) > 0.001f) wall_blocked = true;
+            if (fabsf(cx - px) > 0.001f) wall_blocked = true;
         }
         if (wall_blocked) {
             // A wall stopped us — kill the horizontal velocity so we don't

@@ -248,10 +248,22 @@ void TextureViewerPanel::rotate_right() {
     if (m_original.isNull()) return; m_undo.push_back(m_original); QTransform t; t.rotate(90); m_original = m_original.transformed(t); refresh_preview();
 }
 void TextureViewerPanel::flip_horizontal() {
-    if (m_original.isNull()) return; m_undo.push_back(m_original); m_original = m_original.flipped(Qt::Horizontal); refresh_preview();
+    if (m_original.isNull()) return; m_undo.push_back(m_original);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    m_original = m_original.flipped(Qt::Horizontal);
+#else
+    m_original = m_original.mirrored(true, false);
+#endif
+    refresh_preview();
 }
 void TextureViewerPanel::flip_vertical() {
-    if (m_original.isNull()) return; m_undo.push_back(m_original); m_original = m_original.flipped(Qt::Vertical); refresh_preview();
+    if (m_original.isNull()) return; m_undo.push_back(m_original);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    m_original = m_original.flipped(Qt::Vertical);
+#else
+    m_original = m_original.mirrored(false, true);
+#endif
+    refresh_preview();
 }
 void TextureViewerPanel::fill_transparent() {
     if (m_original.isNull()) return; m_undo.push_back(m_original); m_original.fill(Qt::transparent); refresh_preview();
