@@ -354,11 +354,10 @@ Item {
                 SettingRow {
                     title: qsTr("Viewport Renderer")
                     description: (typeof rubySettings !== "undefined" && rubySettings)
-                                 ? qsTr("Active: %1 (%2) • Device Vulkan: %3 — restart app to apply%4")
+                                 ? qsTr("Active: %1 (%2) • Device Vulkan: %3\nRestart app after switching backend")
                                    .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
                                    .arg(rubySettings.activeGraphicsApi)
                                    .arg(rubySettings.vulkanCapabilityStatus)
-                                   .arg(rubySettings.vulkanLastError.length > 0 ? ("\n⚠ " + rubySettings.vulkanLastError) : "")
                                  : qsTr("Restart app to apply backend change")
                     leadingIcon: "layers"
                     choiceOptions: [
@@ -423,11 +422,12 @@ Item {
                 Text {
                     width: parent.width
                     text: (typeof rubySettings !== "undefined" && rubySettings)
-                          ? qsTr("Active: %1 (%2) • Auto-recovered: %3\nDevice Vulkan: %4 • Persisted trace: %5\nLast probe: %6")
+                          ? qsTr("Active: %1 (%2) • Auto-recovered: %3\nDevice Vulkan: %4 • Loop: %5 • Trace: %6\nLast probe: %7")
                             .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
                             .arg(rubySettings.activeGraphicsApi)
                             .arg(rubySettings.vulkanAutoRecovered ? qsTr("YES") : qsTr("no"))
                             .arg(rubySettings.vulkanCapabilityStatus)
+                            .arg(rubySettings.vulkanRenderLoop)
                             .arg(rubySettings.vulkanHasPrevTrace ? qsTr("saved") : qsTr("none"))
                             .arg(rubySettings.vulkanLastProbeResult)
                           : qsTr("Captures the last 5 minutes of runtime and Vulkan logs.")
@@ -497,13 +497,25 @@ Item {
                     spacing: Theme.dp(Theme.spacingSm)
 
                     PrimaryButton {
-                        text: qsTr("Retry Vulkan (Next Launch)")
+                        text: qsTr("Retry VK (Threaded)")
                         iconName: "refresh"
-                        width: parent.width
+                        width: (parent.width - Theme.dp(Theme.spacingSm)) * 0.5
                         onClicked: {
                             if (typeof rubySettings !== "undefined" && rubySettings) {
-                                rubySettings.retryVulkan()
-                                diagnosticsCard.logStatusText = qsTr("Vulkan queued & boot guard cleared. Swipe Ruby Touch away from Recents, then reopen to test Vulkan.")
+                                rubySettings.retryVulkanWithLoop("threaded")
+                                diagnosticsCard.logStatusText = qsTr("Queued Vulkan (threaded loop). Swipe away from Recents & reopen.")
+                            }
+                        }
+                    }
+
+                    PrimaryButton {
+                        text: qsTr("Retry VK (Basic)")
+                        iconName: "refresh"
+                        width: (parent.width - Theme.dp(Theme.spacingSm)) * 0.5
+                        onClicked: {
+                            if (typeof rubySettings !== "undefined" && rubySettings) {
+                                rubySettings.retryVulkanWithLoop("basic")
+                                diagnosticsCard.logStatusText = qsTr("Queued Vulkan (basic single-thread loop). Swipe away from Recents & reopen.")
                             }
                         }
                     }

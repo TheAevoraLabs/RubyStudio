@@ -229,6 +229,13 @@ bool RubySettingsBridge::vulkanHasPrevTrace() const {
     return logs::hasPersistedVulkanTrace();
 }
 
+QString RubySettingsBridge::vulkanRenderLoop() const {
+    QSettings s;
+    const QString loop = s.value(QStringLiteral("ruby_mobile/vulkan_render_loop"),
+                                 QStringLiteral("threaded")).toString().trimmed().toLower();
+    return (loop == QLatin1String("basic")) ? QStringLiteral("basic") : QStringLiteral("threaded");
+}
+
 QString RubySettingsBridge::vulkanLastError() const {
     QSettings s;
     return s.value(QStringLiteral("ruby_mobile/vulkan_last_error")).toString();
@@ -630,16 +637,24 @@ int RubySettingsBridge::logEntryCount() const {
 }
 
 void RubySettingsBridge::retryVulkan() {
+    retryVulkanWithLoop(QStringLiteral("threaded"));
+}
+
+void RubySettingsBridge::retryVulkanWithLoop(const QString& loopMode) {
+    const QString normalizedLoop =
+        (loopMode.trimmed().toLower() == QLatin1String("basic"))
+            ? QStringLiteral("basic") : QStringLiteral("threaded");
     QSettings s;
     const QString prevBackend = s.value(QStringLiteral("ruby_mobile/viewport_backend"),
                                         QStringLiteral("legacy")).toString();
     s.setValue(QStringLiteral("ruby_mobile/vulkan_boot_pending"), false);
     s.setValue(QStringLiteral("ruby_mobile/vulkan_last_error"), QString());
+    s.setValue(QStringLiteral("ruby_mobile/vulkan_render_loop"), normalizedLoop);
     s.setValue(QStringLiteral("ruby_mobile/viewport_backend"), QStringLiteral("recaver"));
     s.sync();
     logs::append(QStringLiteral("VK-BOOT"),
-                 QStringLiteral("Retry Vulkan queued by user (boot_pending cleared; backend=%1 -> recaver).")
-                     .arg(prevBackend));
+                 QStringLiteral("Retry Vulkan queued by user (loop=%1; boot_pending cleared; backend=%2 -> recaver).")
+                     .arg(normalizedLoop, prevBackend));
     if (prevBackend != QLatin1String("recaver")) {
         emit viewportBackendChanged(QStringLiteral("recaver"));
     }

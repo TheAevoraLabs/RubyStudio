@@ -121,7 +121,6 @@ Item {
 
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
                     iconName: "close"
                     iconSize: Theme.dp(16)
                     buttonSize: Theme.dp(32)

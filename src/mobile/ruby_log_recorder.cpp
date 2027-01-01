@@ -306,9 +306,14 @@ void appendVkTraceRawLocked(const State& st, const QString& line, bool doFsync) 
 bool shouldMirrorToVkTrace(const QString& line, int androidPriority) {
     if (line.contains(QLatin1String("[VK-BOOT]")) ||
         line.contains(QLatin1String("[VK-VP]")) ||
+        line.contains(QLatin1String("qt.rhi")) ||
+        line.contains(QLatin1String("qt.scenegraph")) ||
+        line.contains(QLatin1String("qt.vulkan")) ||
         line.contains(QLatin1String("Vulkan")) ||
         line.contains(QLatin1String("SceneGraph")) ||
-        line.contains(QLatin1String("QRhi"))) {
+        line.contains(QLatin1String("QRhi")) ||
+        line.contains(QLatin1String("swapchain")) ||
+        line.contains(QLatin1String("AdrenoVK"))) {
         return true;
     }
 #if defined(Q_OS_ANDROID)
@@ -338,6 +343,9 @@ void recordLine(const QString& formatted, int androidPriority, const char* tag) 
             const bool urgent =
                 formatted.contains(QLatin1String("[VK-BOOT]")) ||
                 formatted.contains(QLatin1String("[VK-VP]")) ||
+                formatted.contains(QLatin1String("qt.rhi")) ||
+                formatted.contains(QLatin1String("qt.vulkan")) ||
+                formatted.contains(QLatin1String("swapchain")) ||
 #if defined(Q_OS_ANDROID)
                 androidPriority >= ANDROID_LOG_ERROR;
 #else

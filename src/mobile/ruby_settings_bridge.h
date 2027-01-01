@@ -72,6 +72,7 @@ class RubySettingsBridge : public QObject {
     Q_PROPERTY(bool vulkanAutoRecovered READ vulkanAutoRecovered CONSTANT)
     Q_PROPERTY(bool vulkanBootPending READ vulkanBootPending NOTIFY vulkanStatusChanged)
     Q_PROPERTY(bool vulkanHasPrevTrace READ vulkanHasPrevTrace NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(QString vulkanRenderLoop READ vulkanRenderLoop NOTIFY vulkanStatusChanged)
     Q_PROPERTY(QString vulkanLastError READ vulkanLastError NOTIFY vulkanStatusChanged)
     Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
@@ -168,6 +169,7 @@ public:
     bool vulkanAutoRecovered() const { return m_vulkanAutoRecovered; }
     bool vulkanBootPending() const;
     bool vulkanHasPrevTrace() const;
+    QString vulkanRenderLoop() const;
     QString vulkanLastError() const;
     int lightingMode() const;
     void setLightingMode(int mode);
@@ -207,6 +209,7 @@ public:
     Q_INVOKABLE QString saveLastFiveMinutesLog();
     Q_INVOKABLE int logEntryCount() const;
     Q_INVOKABLE void retryVulkan();
+    Q_INVOKABLE void retryVulkanWithLoop(const QString& loopMode);
 
 signals:
     void userNameChanged(const QString& name);

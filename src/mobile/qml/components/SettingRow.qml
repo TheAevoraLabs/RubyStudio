@@ -37,8 +37,9 @@ Item {
     readonly property bool hasChoice: choiceOptions.length > 0
 
     implicitHeight: hasChoice
-                    ? Theme.dp(58) + Theme.dp(38)
-                    : (description.length > 0 ? Theme.dp(58) : Theme.dp(50))
+                    ? Math.max(Theme.dp(46), textRow.implicitHeight + Theme.dp(Theme.spacingMd) * 2) + Theme.dp(34) + Theme.dp(Theme.spacingSm)
+                    : Math.max(description.length > 0 ? Theme.dp(58) : Theme.dp(50),
+                               textRow.implicitHeight + Theme.dp(Theme.spacingMd) * 2)
     width: parent ? parent.width : implicitWidth
 
     Rectangle {
@@ -53,14 +54,15 @@ Item {
         anchors.leftMargin: Theme.dp(Theme.spacingSm)
         anchors.right: parent.right
         anchors.rightMargin: Theme.dp(Theme.spacingSm)
-        // A choice row pushes its text to the top so the chips have the bottom
-        // line to themselves; every other row stays vertically centred.
+        // A choice row pushes its text to the top so the dropdown has the bottom
+        // line to itself; every other row stays vertically centred.
         anchors.top: root.hasChoice ? parent.top : undefined
         anchors.topMargin: Theme.dp(Theme.spacingMd)
         anchors.verticalCenter: root.hasChoice ? undefined : parent.verticalCenter
         spacing: Theme.dp(Theme.spacingMd)
 
         Icon {
+            id: leadIcon
             anchors.verticalCenter: parent.verticalCenter
             visible: root.leadingIcon.length > 0
             name: root.leadingIcon
@@ -70,10 +72,16 @@ Item {
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            // Reserve room for the switch only when one shares the line.
-            width: (root.hasSwitch && !root.hasChoice)
-                   ? parent.width - Theme.dp(52) : parent.width
-            spacing: Theme.dp(1)
+            // Reserve room for leading icon, switch, chevron, and trailing text.
+            width: Math.max(
+                Theme.dp(80),
+                parent.width
+                - (root.leadingIcon.length > 0 ? leadIcon.width + textRow.spacing : 0)
+                - (root.hasSwitch && !root.hasChoice ? switchControl.implicitWidth + Theme.dp(Theme.spacingMd) : 0)
+                - (root.hasChevron && !root.hasChoice ? trailing.width + Theme.dp(Theme.spacingMd) : 0)
+                - (root.trailingText.length > 0 && !root.hasChoice ? trailingLabel.implicitWidth + Theme.dp(Theme.spacingMd) : 0)
+            )
+            spacing: Theme.dp(2)
 
             Text {
                 width: parent.width
@@ -90,6 +98,7 @@ Item {
                 font.pixelSize: Theme.dp(Theme.fontSm)
                 color: Theme.textMuted
                 wrapMode: Text.WordWrap
+                lineHeight: 1.2
             }
         }
     }
@@ -135,6 +144,7 @@ Item {
     }
 
     Text {
+        id: trailingLabel
         anchors.right: trailing.left
         anchors.rightMargin: Theme.dp(Theme.spacingSm)
         anchors.verticalCenter: parent.verticalCenter
