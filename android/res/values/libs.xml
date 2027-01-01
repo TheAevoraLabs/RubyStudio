@@ -30,9 +30,9 @@
         <item>arm64-v8a;Qt6OpenGL_arm64-v8a</item>
         <item>arm64-v8a;Qt6Svg_arm64-v8a</item>
         <item>arm64-v8a;Qt6Qml_arm64-v8a</item>
-        <item>arm64-v8a;Qt6QmlMeta_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlModels_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlWorkerScript_arm64-v8a</item>
+        <item>arm64-v8a;Qt6QmlMeta_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlCore_arm64-v8a</item>
         <item>arm64-v8a;Qt6Quick_arm64-v8a</item>
         <item>arm64-v8a;Qt6QuickTemplates2_arm64-v8a</item>

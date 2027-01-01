@@ -288,15 +288,39 @@ Java_in_aevora_ruby_RubyActivity_nativeOnPickerResult(
     env->ReleaseStringUTFChars(tag, strTag);
     env->ReleaseStringUTFChars(path, strPath);
 
-    QMetaObject::invokeMethod(qApp, [qTag, qPath, isFolder]() {
-        if (auto* inst = ruby::android::SceneOrientation::instance()) {
-            if (isFolder) {
-                emit inst->folderPicked(qTag, qPath);
-            } else {
-                emit inst->filePicked(qTag, qPath);
+    if (qApp) {
+        QMetaObject::invokeMethod(qApp, [qTag, qPath, isFolder]() {
+            if (auto* inst = ruby::android::SceneOrientation::instance()) {
+                if (isFolder) {
+                    emit inst->folderPicked(qTag, qPath);
+                } else {
+                    emit inst->filePicked(qTag, qPath);
+                }
             }
+        }, Qt::QueuedConnection);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_in_aevora_ruby_RubyActivity_nativeOnStoragePermissionGranted(
+    JNIEnv* env, jclass clazz, jboolean granted)
+{
+    Q_UNUSED(env);
+    Q_UNUSED(clazz);
+    if (!qApp) return;
+    QMetaObject::invokeMethod(qApp, [granted]() {
+        if (auto* inst = ruby::android::SceneOrientation::instance()) {
+            Q_UNUSED(inst);
+            Q_UNUSED(granted);
         }
     }, Qt::QueuedConnection);
+}
+
+JNIEXPORT void JNICALL
+Java_com_openswordigo_ruby_RubyActivity_nativeOnStoragePermissionGranted(
+    JNIEnv* env, jclass clazz, jboolean granted)
+{
+    Java_in_aevora_ruby_RubyActivity_nativeOnStoragePermissionGranted(env, clazz, granted);
 }
 
 namespace {

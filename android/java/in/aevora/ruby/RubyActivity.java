@@ -82,6 +82,7 @@ public class RubyActivity extends QtActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         sInstance = this;
+        installCrashLogger();
         super.onCreate(savedInstanceState);
 
         // Guard against Samsung / Android display event race condition during early Qt initialization
@@ -115,6 +116,30 @@ public class RubyActivity extends QtActivity {
 
         // Handle file open intent if launched from external file manager
         handleIntent(getIntent());
+    }
+
+    private void installCrashLogger() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        final Context appCtx = getApplicationContext();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                throwable.printStackTrace(new java.io.PrintWriter(sw));
+                String trace = "Thread: " + thread.getName() + "\n" + sw.toString();
+                Log.e("RubyTouchCrash", trace);
+                File dir = (appCtx != null) ? appCtx.getExternalFilesDir(null) : null;
+                if (dir == null && appCtx != null) dir = appCtx.getFilesDir();
+                if (dir != null) {
+                    dir.mkdirs();
+                    try (FileOutputStream out = new FileOutputStream(new File(dir, "last_crash.txt"))) {
+                        out.write(trace.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+            } catch (Throwable ignored) {}
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable);
+            }
+        });
     }
 
     /**
@@ -612,7 +637,7 @@ public class RubyActivity extends QtActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 boolean granted = Environment.isExternalStorageManager();
                 Log.i(TAG, "MANAGE_EXTERNAL_STORAGE result: " + granted);
-                nativeOnStoragePermissionGranted(granted);
+                try { nativeOnStoragePermissionGranted(granted); } catch (UnsatisfiedLinkError ignored) {}
             }
         } else if (requestCode == REQUEST_PICK_FOLDER) {
             if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
@@ -647,7 +672,7 @@ public class RubyActivity extends QtActivity {
         if (requestCode == REQUEST_LEGACY_STORAGE) {
             boolean granted = (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
             Log.i(TAG, "WRITE_EXTERNAL_STORAGE result: " + granted);
-            nativeOnStoragePermissionGranted(granted);
+            try { nativeOnStoragePermissionGranted(granted); } catch (UnsatisfiedLinkError ignored) {}
         }
     }
 

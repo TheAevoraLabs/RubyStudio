@@ -7,6 +7,7 @@
 #include <QSGRendererInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlError>
 #include <QQuickStyle>
 #include <string>
 
@@ -94,9 +95,18 @@ int main(int argc, char* argv[]) {
     engine.addImportPath(QStringLiteral("qrc:/"));
 
     const QUrl url(QStringLiteral("qrc:/qml/Main.qml"));
+#if defined(Q_OS_ANDROID)
+    QObject::connect(&engine, &QQmlApplicationEngine::warnings,
+                     &app, [](const QList<QQmlError>& warnings) {
+        for (const auto& w : warnings) {
+            qWarning("QML: %s", qUtf8Printable(w.toString()));
+        }
+    });
+#endif
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [url](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl) {
+            qCritical("Ruby Touch: failed to load root QML %s", qUtf8Printable(objUrl.toString()));
             QCoreApplication::exit(-1);
         } else if (obj && url == objUrl) {
 #if defined(Q_OS_ANDROID)
