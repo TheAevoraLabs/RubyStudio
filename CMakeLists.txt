@@ -353,6 +353,9 @@ set(LUA_SOURCES
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    # qt6-host rcc may have QT_FEATURE_zstd=1 while Qt 6.8.2 Android QtCore has
+    # QT_FEATURE_zstd=-1 (qt_resourceFeatureZstd=0), causing qrc:/ I/O errors.
+    set(CMAKE_AUTORCC_OPTIONS "--no-zstd")
     option(RUBY_FOSS_COMPLIANT "Build FOSS-compliant APK without proprietary GlossHook" OFF)
 
     set(MOBILE_SOURCES
