@@ -382,6 +382,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         # mobile studio can delete, duplicate and hide objects in the document
         # instead of only in its list model.
         src/ruby/editor/native_scene_tools.cpp
+        src/ruby/viewport/ruby_picking.cpp
         src/ruby/database/swordigo_engine_db.cpp
         src/ruby/core/project_context.cpp
         src/ruby/core/project/ruby_project.cpp

@@ -171,6 +171,7 @@ QT_KEEP_LIBS=(
     libQt6OpenGL
     libQt6Qml
     libQt6QmlCore
+    libQt6QmlMeta
     libQt6QmlModels
     libQt6QmlWorkerScript
     libQt6Quick
@@ -665,21 +666,29 @@ fi
 SIGNED_OK=0
 if [ -n "${RUBY_KEYSTORE_PATH:-}" ] && [ -f "${RUBY_KEYSTORE_PATH}" ]; then
     RUBY_KEY_ALIAS="${RUBY_KEY_ALIAS:-rubytouch}"
+    RUBY_KEYSTORE_PASS_FILE=""
     if [ -z "${RUBY_KEYSTORE_PASS:-}" ]; then
         KEY_DIR="$(dirname "${RUBY_KEYSTORE_PATH}")"
-        for pass_file in "${KEY_DIR}/password.txt" "${KEY_DIR}/pass.txt" "${KEY_DIR}/key.pass" "${RUBY_KEYSTORE_PATH%.*}.pass"; do
+        for pass_file in "${RUBY_KEYSTORE_PATH}.pass" "${RUBY_KEYSTORE_PATH%.*}.pass" "${KEY_DIR}/password.txt" "${KEY_DIR}/pass.txt" "${KEY_DIR}/key.pass"; do
             if [ -f "${pass_file}" ]; then
-                RUBY_KEYSTORE_PASS="$(cat "${pass_file}" | tr -d '\r\n')"
+                RUBY_KEYSTORE_PASS_FILE="${pass_file}"
                 break
             fi
         done
-        RUBY_KEYSTORE_PASS="${RUBY_KEYSTORE_PASS:-rubytouch}"
     fi
-    RUBY_KEY_PASS="${RUBY_KEY_PASS:-${RUBY_KEYSTORE_PASS}}"
     echo "[*] Signing with release keystore ${RUBY_KEYSTORE_PATH} (alias ${RUBY_KEY_ALIAS})"
-    if "${APKSIGNER}" sign --ks "${RUBY_KEYSTORE_PATH}" --ks-pass "pass:${RUBY_KEYSTORE_PASS}" --ks-key-alias "${RUBY_KEY_ALIAS}" --key-pass "pass:${RUBY_KEY_PASS}" "${FINAL_APK}"; then
-        SIGNED_OK=1
+    if [ -n "${RUBY_KEYSTORE_PASS_FILE}" ]; then
+        if "${APKSIGNER}" sign --ks "${RUBY_KEYSTORE_PATH}" --ks-pass "file:${RUBY_KEYSTORE_PASS_FILE}" --ks-key-alias "${RUBY_KEY_ALIAS}" "${FINAL_APK}"; then
+            SIGNED_OK=1
+        fi
     else
+        RUBY_KEYSTORE_PASS="${RUBY_KEYSTORE_PASS:-rubytouch}"
+        RUBY_KEY_PASS="${RUBY_KEY_PASS:-${RUBY_KEYSTORE_PASS}}"
+        if "${APKSIGNER}" sign --ks "${RUBY_KEYSTORE_PATH}" --ks-pass "pass:${RUBY_KEYSTORE_PASS}" --ks-key-alias "${RUBY_KEY_ALIAS}" --key-pass "pass:${RUBY_KEY_PASS}" "${FINAL_APK}"; then
+            SIGNED_OK=1
+        fi
+    fi
+    if [ "${SIGNED_OK}" -eq 0 ]; then
         echo "[!] Release keystore signing returned non-zero. Falling back to debug key..."
     fi
 fi

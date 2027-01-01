@@ -164,7 +164,10 @@ public class RubyActivity extends QtActivity {
                 (android.hardware.display.DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
             if (dm == null) return;
 
-            final Object delegate = org.qtproject.qt.android.QtNative.activityDelegate();
+            java.lang.reflect.Method delegateMethod =
+                org.qtproject.qt.android.QtNative.class.getDeclaredMethod("activityDelegate");
+            delegateMethod.setAccessible(true);
+            final Object delegate = delegateMethod.invoke(null);
             if (delegate == null) return;
 
             java.lang.reflect.Field listenerField = delegate.getClass().getDeclaredField("displayListener");

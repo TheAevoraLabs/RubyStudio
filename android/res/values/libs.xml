@@ -30,6 +30,7 @@
         <item>arm64-v8a;Qt6OpenGL_arm64-v8a</item>
         <item>arm64-v8a;Qt6Svg_arm64-v8a</item>
         <item>arm64-v8a;Qt6Qml_arm64-v8a</item>
+        <item>arm64-v8a;Qt6QmlMeta_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlModels_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlWorkerScript_arm64-v8a</item>
         <item>arm64-v8a;Qt6QmlCore_arm64-v8a</item>
@@ -108,7 +109,7 @@
         <item>arm64-v8a;libplugins_imageformats_qsvg_arm64-v8a.so</item>
         <item>arm64-v8a;libplugins_iconengines_qsvgicon_arm64-v8a.so</item>
         <item>arm64-v8a;libqml_QtCore_qtqmlcoreplugin_arm64-v8a.so</item>
-        <item>arm64-v8a;libqml_QtQml_qmlmetaplugin_arm64-v8a.so</item>
+        <item>arm64-v8a;libqml_QtQml_qmlplugin_arm64-v8a.so</item>
         <item>arm64-v8a;libqml_QtQml_Models_modelsplugin_arm64-v8a.so</item>
         <item>arm64-v8a;libqml_QtQml_WorkerScript_workerscriptplugin_arm64-v8a.so</item>
         <item>arm64-v8a;libqml_QtQuick_qtquick2plugin_arm64-v8a.so</item>
