@@ -271,17 +271,33 @@ public:
         auto* renderer = window->rendererInterface();
         auto* instance = window->vulkanInstance();
         const auto resource = [window, renderer](QSGRendererInterface::Resource id) {
-            return renderer->getResource(window, id);
+            return renderer ? renderer->getResource(window, id) : nullptr;
         };
         auto* physical = static_cast<VkPhysicalDevice*>(resource(QSGRendererInterface::PhysicalDeviceResource));
         auto* device = static_cast<VkDevice*>(resource(QSGRendererInterface::DeviceResource));
         auto* queue = static_cast<VkQueue*>(resource(QSGRendererInterface::CommandQueueResource));
         auto* family = static_cast<uint32_t*>(resource(QSGRendererInterface::GraphicsQueueFamilyIndexResource));
-        if (!instance || !physical || !device || !queue || !family)
+        qInfo("[VK-VP] initializeVulkan size=%dx%d renderer=%p instance=%p vkInst=%p phys=%p dev=%p queue=%p family=%p(%u)",
+              size.width(), size.height(),
+              static_cast<const void*>(renderer),
+              static_cast<const void*>(instance),
+              instance ? reinterpret_cast<void*>(instance->vkInstance()) : nullptr,
+              static_cast<const void*>(physical),
+              static_cast<const void*>(device),
+              static_cast<const void*>(queue),
+              static_cast<const void*>(family),
+              family ? *family : 0u);
+        if (!instance || !physical || !device || !queue || !family) {
+            qWarning("[VK-VP] missing Qt Vulkan resource handle(s); aborting hosted init.");
             return false;
+        }
         auto* context = m_viewport->InitializeVulkan();
+        qInfo("[VK-VP] EditorViewportTouch::InitializeVulkan() -> context=%p", static_cast<const void*>(context));
         m_initialized = Caver::VulkanBackendInitHosted(context, instance->vkInstance(), *physical,
             *device, *queue, *family, size.width(), size.height(), false);
+        qInfo("[VK-VP] VulkanBackendInitHosted -> %d hostedImage=%p",
+              int(m_initialized),
+              reinterpret_cast<void*>(Caver::VulkanBackendHostedImage(context)));
         if (!m_initialized)
             m_viewport->Release();
         return m_initialized;
@@ -290,8 +306,10 @@ public:
     Caver::RenderingContext* context() const { return m_viewport->Context(); }
 
     void releaseVulkan() {
+        qInfo("[VK-VP] releaseVulkan()");
         m_viewport->Release();
         m_initialized = false;
+        m_vkFrameLogs = 0;
         m_sceneDirtyModel = true;
         m_publish = {};
         m_timer.restart();
@@ -305,8 +323,16 @@ public:
             context(),
             m_viewport->IsSimulating() ? int(Caver::Editor::ViewportLighting::Vanilla) : m_lightingMode,
             m_viewport->GetCameraState().distance);
-        return m_viewport->RenderVulkan(delta);
+        const bool ok = m_viewport->RenderVulkan(delta);
+        if (m_vkFrameLogs < 3 || !ok) {
+            ++m_vkFrameLogs;
+            qInfo("[VK-VP] renderVulkan frame#%d ok=%d size=%dx%d dt=%.4f img=%p",
+                  m_vkFrameLogs, int(ok), size.width(), size.height(), delta,
+                  reinterpret_cast<void*>(Caver::VulkanBackendHostedImage(context())));
+        }
+        return ok;
     }
+    int m_vkFrameLogs = 0;
 #endif
 
     void synchronize(RubyRecaverViewport* vp) {

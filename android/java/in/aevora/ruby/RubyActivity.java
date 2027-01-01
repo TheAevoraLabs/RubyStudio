@@ -1213,4 +1213,41 @@ public class RubyActivity extends QtActivity {
             try { if (extractor != null) extractor.release(); } catch (Exception ignored) {}
         }
     }
+
+    public static String getExternalFilesPathSafe() {
+        try {
+            RubyActivity act = sInstance;
+            if (act == null) return "";
+            File dir = act.getExternalFilesDir(null);
+            if (dir == null) dir = act.getFilesDir();
+            if (dir != null) {
+                dir.mkdirs();
+                return dir.getAbsolutePath();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "getExternalFilesPathSafe failed: " + t.getMessage());
+        }
+        return "";
+    }
+
+    public static void shareLogText(final String title, final String content) {
+        final RubyActivity act = sInstance;
+        if (act == null) {
+            Log.w(TAG, "shareLogText: RubyActivity instance is null");
+            return;
+        }
+        act.runOnUiThread(() -> {
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "Ruby Touch Logs");
+                send.putExtra(Intent.EXTRA_TEXT, content != null ? content : "");
+                Intent chooser = Intent.createChooser(send, title != null ? title : "Share Logs");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(chooser);
+            } catch (Throwable t) {
+                Log.e(TAG, "shareLogText failed: " + t.getMessage(), t);
+            }
+        });
+    }
 }

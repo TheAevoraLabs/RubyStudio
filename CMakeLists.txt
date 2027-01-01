@@ -360,6 +360,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 
     set(MOBILE_SOURCES
         src/mobile/main_mobile.cpp
+        src/mobile/ruby_log_recorder.cpp
         src/mobile/qt_zstd_feature_fix.cpp
         src/mobile/stb_image_impl.c
         src/mobile/av_math_stubs.cpp

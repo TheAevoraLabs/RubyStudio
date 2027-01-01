@@ -1,4 +1,5 @@
 #include "ruby_settings_bridge.h"
+#include "ruby_log_recorder.h"
 
 #include "tools/boulderx.h"   // ground-generator choice + its id table
 
@@ -578,6 +579,22 @@ void RubySettingsBridge::deleteCustomMeshPreset(int index) {
         s.setValue(QStringLiteral("ruby_mobile/custom_mesh_presets"), QJsonDocument(arr).toJson(QJsonDocument::Compact));
         emit customMeshPresetsChanged();
     }
+}
+
+void RubySettingsBridge::shareLastFiveMinutesLog() {
+    logs::shareLastFiveMinutesReport();
+}
+
+bool RubySettingsBridge::copyLastFiveMinutesLog() {
+    return logs::copyLastFiveMinutesReport();
+}
+
+QString RubySettingsBridge::saveLastFiveMinutesLog() {
+    return logs::saveLastFiveMinutesReport();
+}
+
+int RubySettingsBridge::logEntryCount() const {
+    return logs::entryCount();
 }
 
 } // namespace ruby::android

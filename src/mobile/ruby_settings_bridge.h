@@ -186,6 +186,12 @@ public:
     Q_INVOKABLE void saveCustomMeshPreset(const QString& name, const QString& topTex, const QString& groundTex);
     Q_INVOKABLE void deleteCustomMeshPreset(int index);
 
+    // ── Diagnostics / Last 5 Minutes Logs ─────────────────────────────────
+    Q_INVOKABLE void shareLastFiveMinutesLog();
+    Q_INVOKABLE bool copyLastFiveMinutesLog();
+    Q_INVOKABLE QString saveLastFiveMinutesLog();
+    Q_INVOKABLE int logEntryCount() const;
+
 signals:
     void userNameChanged(const QString& name);
     void userTitleChanged(const QString& title);

@@ -410,6 +410,94 @@ Item {
                 }
             }
 
+            // ── 3b. Diagnostics & Share Logs ───────────────────────────────
+            SectionCard {
+                width: parent.width
+                label: qsTr("Diagnostics & Logs (Last 5 Min)")
+                accentIcon: "info"
+
+                property string logStatusText: ""
+
+                Text {
+                    width: parent.width
+                    text: (typeof rubySettings !== "undefined" && rubySettings)
+                          ? qsTr("Backend: %1 • API: %2 • Vulkan Probe: %3\nIncludes Qt/QML ring buffer, CaverVulkan logcat (own PID), and crash trace.")
+                            .arg(rubySettings.activeViewportBackend)
+                            .arg(rubySettings.activeGraphicsApi)
+                            .arg(rubySettings.vulkanSupported ? qsTr("OK") : qsTr("Off/Failed"))
+                          : qsTr("Captures the last 5 minutes of runtime and Vulkan logs.")
+                    font.pixelSize: Theme.dp(Theme.fontXs)
+                    font.family: Theme.monoFamily
+                    color: Theme.textSecondary
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.35
+                }
+
+                Text {
+                    width: parent.width
+                    visible: typeof rubySettings !== "undefined" && rubySettings && rubySettings.vulkanLastError.length > 0
+                    text: (typeof rubySettings !== "undefined" && rubySettings)
+                          ? ("⚠ " + rubySettings.vulkanLastError) : ""
+                    font.pixelSize: Theme.dp(Theme.fontXs)
+                    font.family: Theme.monoFamily
+                    color: Theme.colorWarning
+                    wrapMode: Text.WordWrap
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.dp(Theme.spacingSm)
+
+                    PrimaryButton {
+                        text: qsTr("Share 5m Logs")
+                        iconName: "share"
+                        width: (parent.width - Theme.dp(Theme.spacingSm) * 2) * 0.48
+                        onClicked: {
+                            if (typeof rubySettings !== "undefined" && rubySettings) {
+                                rubySettings.shareLastFiveMinutesLog()
+                                parent.parent.logStatusText = qsTr("Opened Share Sheet (%1 buffered lines).").arg(rubySettings.logEntryCount())
+                            }
+                        }
+                    }
+
+                    PrimaryButton {
+                        text: qsTr("Copy")
+                        width: (parent.width - Theme.dp(Theme.spacingSm) * 2) * 0.26
+                        onClicked: {
+                            if (typeof rubySettings !== "undefined" && rubySettings) {
+                                var ok = rubySettings.copyLastFiveMinutesLog()
+                                parent.parent.logStatusText = ok
+                                    ? qsTr("Copied (%1 lines).").arg(rubySettings.logEntryCount())
+                                    : qsTr("Copy failed.")
+                            }
+                        }
+                    }
+
+                    PrimaryButton {
+                        text: qsTr("Save")
+                        width: (parent.width - Theme.dp(Theme.spacingSm) * 2) * 0.26
+                        onClicked: {
+                            if (typeof rubySettings !== "undefined" && rubySettings) {
+                                var p = rubySettings.saveLastFiveMinutesLog()
+                                parent.parent.logStatusText = p.length > 0
+                                    ? qsTr("Saved: %1").arg(p)
+                                    : qsTr("Save failed.")
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    visible: parent.logStatusText.length > 0
+                    text: parent.logStatusText
+                    font.pixelSize: Theme.dp(Theme.fontXs)
+                    font.family: Theme.monoFamily
+                    color: Theme.accentInk
+                    wrapMode: Text.WrapAnywhere
+                }
+            }
+
             // ── 4. Modding Pipeline & Compiler ──────────────────────────────
             SectionCard {
                 width: parent.width
