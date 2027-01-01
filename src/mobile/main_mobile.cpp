@@ -50,6 +50,9 @@ namespace {
 constexpr const char* kBackendKey = "ruby_mobile/viewport_backend";
 constexpr const char* kVulkanBootPendingKey = "ruby_mobile/vulkan_boot_pending";
 constexpr const char* kVulkanLastErrorKey = "ruby_mobile/vulkan_last_error";
+constexpr const char* kVulkanCapabilityStatusKey = "ruby_mobile/vulkan_capability_status";
+constexpr const char* kVulkanLastProbeResultKey = "ruby_mobile/vulkan_last_probe_result";
+constexpr const char* kVulkanLastGpuKey = "ruby_mobile/vulkan_last_gpu";
 
 void recordStartupError(const QString& msg) {
     qWarning("[VK-BOOT] %s", qUtf8Printable(msg));
@@ -59,8 +62,26 @@ void recordStartupError(const QString& msg) {
     s.sync();
 }
 
+void recordVulkanProbeResult(bool supported, const QString& summary, const QString& gpu0 = {}) {
+    QSettings s;
+    s.setValue(QLatin1String(kVulkanCapabilityStatusKey),
+               supported ? QStringLiteral("supported") : QStringLiteral("unsupported"));
+    s.setValue(QLatin1String(kVulkanLastProbeResultKey), summary);
+    if (!gpu0.isEmpty()) {
+        s.setValue(QLatin1String(kVulkanLastGpuKey), gpu0);
+    }
+    s.sync();
+    ruby::android::logs::setHeaderContext(
+        QStringLiteral("vulkanCapabilityStatus"),
+        supported ? QStringLiteral("supported") : QStringLiteral("unsupported"));
+    ruby::android::logs::setHeaderContext(QStringLiteral("vulkanLastProbeResult"), summary);
+    if (!gpu0.isEmpty()) {
+        ruby::android::logs::setHeaderContext(QStringLiteral("gpu0"), gpu0);
+    }
+}
+
 #ifdef CAVER_VULKAN
-bool initPersistentVulkanInstance(QVulkanInstance& instance, QString* outError) {
+bool initPersistentVulkanInstance(QVulkanInstance& instance, QString* outError, QString* outGpu0) {
     const QVersionNumber supportedApi = instance.supportedApiVersion();
     const auto supportedLayers = instance.supportedLayers();
     const auto supportedExts = instance.supportedExtensions();
@@ -161,8 +182,8 @@ bool initPersistentVulkanInstance(QVulkanInstance& instance, QString* outError) 
             .arg(props.driverVersion, 0, 16)
             .arg(qfCount);
         qInfo("[VK-BOOT] %s", qUtf8Printable(devSummary));
-        if (i == 0) {
-            ruby::android::logs::setHeaderContext(QStringLiteral("gpu0"), devSummary);
+        if (i == 0 && outGpu0) {
+            *outGpu0 = devSummary;
         }
     }
     return true;
@@ -189,6 +210,8 @@ int main(int argc, char* argv[]) {
     app.setApplicationName("Ruby Touch");
     app.setOrganizationName("Aevora");
 
+    // Rotate prior runtime log -> rubytouch_prev_session.log after appName/orgName are set.
+    ruby::android::logs::initPersistence();
     ruby::android::logs::setHeaderContext(QStringLiteral("qtVersion"), QStringLiteral(QT_VERSION_STR));
 #ifdef RUBYTOUCHSHELL_BUILD_IDENTITY
     qInfo("%s", RUBYTOUCHSHELL_RUNTIME_BANNER);
@@ -208,15 +231,25 @@ int main(int argc, char* argv[]) {
     QString savedBackend = settings.value(QLatin1String(kBackendKey),
                                           QStringLiteral("legacy")).toString().trimmed().toLower();
     const bool prevBootPending = settings.value(QLatin1String(kVulkanBootPendingKey), false).toBool();
-    qInfo("[VK-BOOT] envBackend='%s' savedBackend='%s' prevBootPending=%d",
-          qUtf8Printable(envBackend), qUtf8Printable(savedBackend), int(prevBootPending));
+    const QString prevCapabilityStatus = settings.value(QLatin1String(kVulkanCapabilityStatusKey),
+                                                        QStringLiteral("unknown")).toString();
+    const QString prevProbeResult = settings.value(QLatin1String(kVulkanLastProbeResultKey),
+                                                   QStringLiteral("Not probed yet")).toString();
+    const QString prevGpu0 = settings.value(QLatin1String(kVulkanLastGpuKey)).toString();
+    qInfo("[VK-BOOT] envBackend='%s' savedBackend='%s' prevBootPending=%d prevCapability='%s'",
+          qUtf8Printable(envBackend), qUtf8Printable(savedBackend),
+          int(prevBootPending), qUtf8Printable(prevCapabilityStatus));
 
     // Crash-safe boot guard: if a previous Vulkan launch stalled or crashed
     // before presenting its first frame, automatically recover to Legacy GLES
-    // so the app can never get stuck in a Vulkan bootloop.
+    // so the app can never get stuck in a Vulkan bootloop. Crucially, do NOT
+    // overwrite the persisted Vulkan trace file or mark device capability unsupported.
+    bool autoRecoveredFromVulkan = false;
     if (envBackend.isEmpty() && savedBackend == QLatin1String("recaver") && prevBootPending) {
+        autoRecoveredFromVulkan = true;
         recordStartupError(QStringLiteral(
-            "Previous ReCaver Vulkan launch did not finish starting; auto-recovered to Legacy GLES."));
+            "Previous ReCaver Vulkan launch did not finish starting; auto-recovered to Legacy GLES. "
+            "See LATEST VULKAN BOOT TRACE in diagnostics logs."));
         savedBackend = QStringLiteral("legacy");
         settings.setValue(QLatin1String(kBackendKey), QStringLiteral("legacy"));
         settings.setValue(QLatin1String(kVulkanBootPendingKey), false);
@@ -227,7 +260,7 @@ int main(int argc, char* argv[]) {
 
     QString activeBackend = QStringLiteral("legacy");
     QString activeGraphicsApi = QStringLiteral("OpenGL ES");
-    bool vulkanSupported = false;
+    bool vulkanProbedOk = false;
     bool vulkanBootGuardActive = false;
 
 #ifdef CAVER_VULKAN
@@ -236,11 +269,21 @@ int main(int argc, char* argv[]) {
 
     if (requestedBackend == QLatin1String("recaver")) {
         activeBackend = QStringLiteral("recaver");
+        // Rotate & open the unbuffered fsync-backed Vulkan boot trace + signal handler
+        // ONLY for actual Vulkan attempts so recovery launches preserve the dead PID's trace.
+        ruby::android::logs::beginVulkanBootTrace(
+            !envBackend.isEmpty() ? QStringLiteral("env:%1").arg(envBackend)
+                                  : QStringLiteral("saved_setting"));
 #ifdef CAVER_VULKAN
         QString vkErr;
-        if (initPersistentVulkanInstance(persistentVulkan, &vkErr)) {
-            vulkanSupported = true;
+        QString gpu0;
+        if (initPersistentVulkanInstance(persistentVulkan, &vkErr, &gpu0)) {
+            vulkanProbedOk = true;
             vulkanBootGuardActive = true;
+            const QString probeSummary = !gpu0.isEmpty()
+                ? QStringLiteral("OK (%1)").arg(gpu0)
+                : QStringLiteral("OK (api=%1)").arg(persistentVulkan.apiVersion().toString());
+            recordVulkanProbeResult(true, probeSummary, gpu0);
             settings.setValue(QLatin1String(kVulkanBootPendingKey), true);
             settings.setValue(QLatin1String(kVulkanLastErrorKey), QString());
             settings.sync();
@@ -249,6 +292,7 @@ int main(int argc, char* argv[]) {
             activeGraphicsApi = QStringLiteral("Vulkan");
             qInfo("[VK-BOOT] setGraphicsApi(Vulkan) + QSG_RHI_BACKEND=vulkan applied.");
         } else {
+            recordVulkanProbeResult(false, QStringLiteral("Failed: %1").arg(vkErr));
             recordStartupError(vkErr + QStringLiteral("; falling back to OpenGL ES."));
             settings.setValue(QLatin1String(kVulkanBootPendingKey), false);
             settings.sync();
@@ -257,6 +301,7 @@ int main(int argc, char* argv[]) {
             activeGraphicsApi = QStringLiteral("OpenGL ES");
         }
 #else
+        recordVulkanProbeResult(false, QStringLiteral("Binary built without CAVER_VULKAN"));
         qputenv("QSG_RHI_BACKEND", "opengl");
         QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
         qWarning("[VK-BOOT] Binary built without CAVER_VULKAN.");
@@ -266,14 +311,31 @@ int main(int argc, char* argv[]) {
         settings.sync();
         qputenv("QSG_RHI_BACKEND", "opengl");
         QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+        ruby::android::logs::setHeaderContext(QStringLiteral("vulkanCapabilityStatus"), prevCapabilityStatus);
+        ruby::android::logs::setHeaderContext(QStringLiteral("vulkanLastProbeResult"), prevProbeResult);
+        if (!prevGpu0.isEmpty()) {
+            ruby::android::logs::setHeaderContext(QStringLiteral("gpu0"), prevGpu0);
+        }
     }
 
+    const QString effectiveCapStatus = settings.value(QLatin1String(kVulkanCapabilityStatusKey),
+                                                      QStringLiteral("unknown")).toString();
+    ruby::android::logs::setHeaderContext(QStringLiteral("requestedBackend"), requestedBackend);
     ruby::android::logs::setHeaderContext(QStringLiteral("activeBackend"), activeBackend);
     ruby::android::logs::setHeaderContext(QStringLiteral("activeGraphicsApi"), activeGraphicsApi);
-    ruby::android::logs::setHeaderContext(QStringLiteral("vulkanSupported"),
-                                          vulkanSupported ? QStringLiteral("true") : QStringLiteral("false"));
-    qInfo("[VK-BOOT] active viewport backend: %s (%s) vulkanSupported=%d",
-          qUtf8Printable(activeBackend), qUtf8Printable(activeGraphicsApi), int(vulkanSupported));
+    ruby::android::logs::setHeaderContext(QStringLiteral("vulkanProbedThisSession"),
+                                          vulkanProbedOk ? QStringLiteral("true") : QStringLiteral("false"));
+    ruby::android::logs::setHeaderContext(QStringLiteral("autoRecoveredFromVulkan"),
+                                          autoRecoveredFromVulkan ? QStringLiteral("true") : QStringLiteral("false"));
+    ruby::android::logs::setHeaderContext(QStringLiteral("hasPersistedVulkanTrace"),
+                                          ruby::android::logs::hasPersistedVulkanTrace()
+                                              ? QStringLiteral("true") : QStringLiteral("false"));
+    qInfo("[VK-BOOT] active=%s (%s) probedThisSession=%d deviceCapability=%s autoRecovered=%d",
+          qUtf8Printable(activeBackend),
+          qUtf8Printable(activeGraphicsApi),
+          int(vulkanProbedOk),
+          qUtf8Printable(effectiveCapStatus),
+          int(autoRecoveredFromVulkan));
 
     // Register C++ Quick types
     qmlRegisterType<ruby::android::RubyQuickViewport>("Ruby", 1, 0, "RubyQuickViewport");
@@ -289,7 +351,7 @@ int main(int argc, char* argv[]) {
     ruby::android::RubyCodeBridge codeBridge;
     ruby::android::RubyToolsBridge toolsBridge;
     ruby::android::RubySettingsBridge settingsBridge;
-    settingsBridge.setRuntimeInfo(activeBackend, activeGraphicsApi, vulkanSupported);
+    settingsBridge.setRuntimeInfo(activeBackend, activeGraphicsApi, vulkanProbedOk, autoRecoveredFromVulkan);
     ruby::android::RubyAudioBridge audioBridge;
     ruby::android::SceneOrientation screenOrientation;
 
@@ -360,6 +422,7 @@ int main(int argc, char* argv[]) {
                         QSettings s;
                         s.setValue(QLatin1String(kVulkanBootPendingKey), false);
                         s.sync();
+                        ruby::android::logs::markVulkanBootSucceeded();
                         qInfo("[VK-BOOT] first Vulkan frame swapped; boot guard cleared!");
                     }
                 }, Qt::QueuedConnection);

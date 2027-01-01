@@ -354,9 +354,10 @@ Item {
                 SettingRow {
                     title: qsTr("Viewport Renderer")
                     description: (typeof rubySettings !== "undefined" && rubySettings)
-                                 ? qsTr("Active: %1 (%2) — restart app to apply backend change%3")
+                                 ? qsTr("Active: %1 (%2) • Device Vulkan: %3 — restart app to apply%4")
                                    .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
                                    .arg(rubySettings.activeGraphicsApi)
+                                   .arg(rubySettings.vulkanCapabilityStatus)
                                    .arg(rubySettings.vulkanLastError.length > 0 ? ("\n⚠ " + rubySettings.vulkanLastError) : "")
                                  : qsTr("Restart app to apply backend change")
                     leadingIcon: "layers"
@@ -412,6 +413,7 @@ Item {
 
             // ── 3b. Diagnostics & Share Logs ───────────────────────────────
             SectionCard {
+                id: diagnosticsCard
                 width: parent.width
                 label: qsTr("Diagnostics & Logs (Last 5 Min)")
                 accentIcon: "info"
@@ -421,10 +423,13 @@ Item {
                 Text {
                     width: parent.width
                     text: (typeof rubySettings !== "undefined" && rubySettings)
-                          ? qsTr("Backend: %1 • API: %2 • Vulkan Probe: %3\nIncludes Qt/QML ring buffer, CaverVulkan logcat (own PID), and crash trace.")
-                            .arg(rubySettings.activeViewportBackend)
+                          ? qsTr("Active: %1 (%2) • Auto-recovered: %3\nDevice Vulkan: %4 • Persisted trace: %5\nLast probe: %6")
+                            .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
                             .arg(rubySettings.activeGraphicsApi)
-                            .arg(rubySettings.vulkanSupported ? qsTr("OK") : qsTr("Off/Failed"))
+                            .arg(rubySettings.vulkanAutoRecovered ? qsTr("YES") : qsTr("no"))
+                            .arg(rubySettings.vulkanCapabilityStatus)
+                            .arg(rubySettings.vulkanHasPrevTrace ? qsTr("saved") : qsTr("none"))
+                            .arg(rubySettings.vulkanLastProbeResult)
                           : qsTr("Captures the last 5 minutes of runtime and Vulkan logs.")
                     font.pixelSize: Theme.dp(Theme.fontXs)
                     font.family: Theme.monoFamily
@@ -455,7 +460,7 @@ Item {
                         onClicked: {
                             if (typeof rubySettings !== "undefined" && rubySettings) {
                                 rubySettings.shareLastFiveMinutesLog()
-                                parent.parent.logStatusText = qsTr("Opened Share Sheet (%1 buffered lines).").arg(rubySettings.logEntryCount())
+                                diagnosticsCard.logStatusText = qsTr("Opened Share Sheet (%1 buffered lines).").arg(rubySettings.logEntryCount())
                             }
                         }
                     }
@@ -466,7 +471,7 @@ Item {
                         onClicked: {
                             if (typeof rubySettings !== "undefined" && rubySettings) {
                                 var ok = rubySettings.copyLastFiveMinutesLog()
-                                parent.parent.logStatusText = ok
+                                diagnosticsCard.logStatusText = ok
                                     ? qsTr("Copied (%1 lines).").arg(rubySettings.logEntryCount())
                                     : qsTr("Copy failed.")
                             }
@@ -479,7 +484,7 @@ Item {
                         onClicked: {
                             if (typeof rubySettings !== "undefined" && rubySettings) {
                                 var p = rubySettings.saveLastFiveMinutesLog()
-                                parent.parent.logStatusText = p.length > 0
+                                diagnosticsCard.logStatusText = p.length > 0
                                     ? qsTr("Saved: %1").arg(p)
                                     : qsTr("Save failed.")
                             }
@@ -487,10 +492,27 @@ Item {
                     }
                 }
 
+                Row {
+                    width: parent.width
+                    spacing: Theme.dp(Theme.spacingSm)
+
+                    PrimaryButton {
+                        text: qsTr("Retry Vulkan (Next Launch)")
+                        iconName: "refresh"
+                        width: parent.width
+                        onClicked: {
+                            if (typeof rubySettings !== "undefined" && rubySettings) {
+                                rubySettings.retryVulkan()
+                                diagnosticsCard.logStatusText = qsTr("Vulkan queued & boot guard cleared. Swipe Ruby Touch away from Recents, then reopen to test Vulkan.")
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     width: parent.width
-                    visible: parent.logStatusText.length > 0
-                    text: parent.logStatusText
+                    visible: diagnosticsCard.logStatusText.length > 0
+                    text: diagnosticsCard.logStatusText
                     font.pixelSize: Theme.dp(Theme.fontXs)
                     font.family: Theme.monoFamily
                     color: Theme.accentInk

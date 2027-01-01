@@ -66,7 +66,13 @@ class RubySettingsBridge : public QObject {
     Q_PROPERTY(QString activeViewportBackend READ activeViewportBackend CONSTANT)
     Q_PROPERTY(QString activeGraphicsApi READ activeGraphicsApi CONSTANT)
     Q_PROPERTY(bool vulkanSupported READ vulkanSupported CONSTANT)
-    Q_PROPERTY(QString vulkanLastError READ vulkanLastError CONSTANT)
+    Q_PROPERTY(QString vulkanCapabilityStatus READ vulkanCapabilityStatus NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(QString vulkanLastProbeResult READ vulkanLastProbeResult NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(QString vulkanLastGpu READ vulkanLastGpu NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(bool vulkanAutoRecovered READ vulkanAutoRecovered CONSTANT)
+    Q_PROPERTY(bool vulkanBootPending READ vulkanBootPending NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(bool vulkanHasPrevTrace READ vulkanHasPrevTrace NOTIFY vulkanStatusChanged)
+    Q_PROPERTY(QString vulkanLastError READ vulkanLastError NOTIFY vulkanStatusChanged)
     Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     // Provenance shown on the About card.  Kept here rather than hard-coded in
@@ -156,10 +162,19 @@ public:
     QString activeViewportBackend() const { return m_activeViewportBackend; }
     QString activeGraphicsApi() const { return m_activeGraphicsApi; }
     bool vulkanSupported() const { return m_vulkanSupported; }
+    QString vulkanCapabilityStatus() const;
+    QString vulkanLastProbeResult() const;
+    QString vulkanLastGpu() const;
+    bool vulkanAutoRecovered() const { return m_vulkanAutoRecovered; }
+    bool vulkanBootPending() const;
+    bool vulkanHasPrevTrace() const;
     QString vulkanLastError() const;
     int lightingMode() const;
     void setLightingMode(int mode);
-    void setRuntimeInfo(const QString& activeBackend, const QString& graphicsApi, bool vulkanSupported);
+    void setRuntimeInfo(const QString& activeBackend,
+                        const QString& graphicsApi,
+                        bool vulkanProbedOk,
+                        bool autoRecovered = false);
     QString qtVersion() const { return QStringLiteral(QT_VERSION_STR); }
 
     QString copyrightHolder() const { return QStringLiteral("MrSinup"); }
@@ -191,6 +206,7 @@ public:
     Q_INVOKABLE bool copyLastFiveMinutesLog();
     Q_INVOKABLE QString saveLastFiveMinutesLog();
     Q_INVOKABLE int logEntryCount() const;
+    Q_INVOKABLE void retryVulkan();
 
 signals:
     void userNameChanged(const QString& name);
@@ -210,6 +226,7 @@ signals:
     void groundGeneratorChanged(const QString& id);
     void runtimePluginChanged(const QString& id);
     void viewportBackendChanged(const QString& id);
+    void vulkanStatusChanged();
     void lightingModeChanged(int mode);
     void themeIdChanged(const QString& id);
     void customMeshPresetsChanged();
@@ -218,6 +235,7 @@ private:
     QString m_activeViewportBackend = QStringLiteral("legacy");
     QString m_activeGraphicsApi = QStringLiteral("OpenGL ES");
     bool m_vulkanSupported = false;
+    bool m_vulkanAutoRecovered = false;
 };
 
 } // namespace ruby::android

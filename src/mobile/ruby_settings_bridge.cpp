@@ -191,10 +191,42 @@ void RubySettingsBridge::setLightingMode(int mode) {
 
 void RubySettingsBridge::setRuntimeInfo(const QString& activeBackend,
                                         const QString& graphicsApi,
-                                        bool vulkanSupported) {
+                                        bool vulkanProbedOk,
+                                        bool autoRecovered) {
     m_activeViewportBackend = activeBackend;
     m_activeGraphicsApi = graphicsApi;
-    m_vulkanSupported = vulkanSupported;
+    m_vulkanSupported = vulkanProbedOk;
+    m_vulkanAutoRecovered = autoRecovered;
+}
+
+QString RubySettingsBridge::vulkanCapabilityStatus() const {
+    QSettings s;
+    const QString status = s.value(QStringLiteral("ruby_mobile/vulkan_capability_status"),
+                                   QStringLiteral("unknown")).toString().trimmed().toLower();
+    if (status == QLatin1String("supported") || status == QLatin1String("unsupported")) {
+        return status;
+    }
+    return QStringLiteral("unknown");
+}
+
+QString RubySettingsBridge::vulkanLastProbeResult() const {
+    QSettings s;
+    return s.value(QStringLiteral("ruby_mobile/vulkan_last_probe_result"),
+                   QStringLiteral("Not probed yet")).toString();
+}
+
+QString RubySettingsBridge::vulkanLastGpu() const {
+    QSettings s;
+    return s.value(QStringLiteral("ruby_mobile/vulkan_last_gpu")).toString();
+}
+
+bool RubySettingsBridge::vulkanBootPending() const {
+    QSettings s;
+    return s.value(QStringLiteral("ruby_mobile/vulkan_boot_pending"), false).toBool();
+}
+
+bool RubySettingsBridge::vulkanHasPrevTrace() const {
+    return logs::hasPersistedVulkanTrace();
 }
 
 QString RubySettingsBridge::vulkanLastError() const {
@@ -595,6 +627,23 @@ QString RubySettingsBridge::saveLastFiveMinutesLog() {
 
 int RubySettingsBridge::logEntryCount() const {
     return logs::entryCount();
+}
+
+void RubySettingsBridge::retryVulkan() {
+    QSettings s;
+    const QString prevBackend = s.value(QStringLiteral("ruby_mobile/viewport_backend"),
+                                        QStringLiteral("legacy")).toString();
+    s.setValue(QStringLiteral("ruby_mobile/vulkan_boot_pending"), false);
+    s.setValue(QStringLiteral("ruby_mobile/vulkan_last_error"), QString());
+    s.setValue(QStringLiteral("ruby_mobile/viewport_backend"), QStringLiteral("recaver"));
+    s.sync();
+    logs::append(QStringLiteral("VK-BOOT"),
+                 QStringLiteral("Retry Vulkan queued by user (boot_pending cleared; backend=%1 -> recaver).")
+                     .arg(prevBackend));
+    if (prevBackend != QLatin1String("recaver")) {
+        emit viewportBackendChanged(QStringLiteral("recaver"));
+    }
+    emit vulkanStatusChanged();
 }
 
 } // namespace ruby::android

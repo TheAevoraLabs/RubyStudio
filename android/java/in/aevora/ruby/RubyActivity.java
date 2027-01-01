@@ -163,13 +163,6 @@ public class RubyActivity extends QtActivity {
                     if (bestModeId != 0) {
                         lp.preferredDisplayModeId = bestModeId;
                     }
-                    try {
-                        java.lang.reflect.Field minRateField = lp.getClass().getField("preferredMinDisplayRefreshRate");
-                        minRateField.setFloat(lp, maxRate);
-                        java.lang.reflect.Field maxRateField = lp.getClass().getField("preferredMaxDisplayRefreshRate");
-                        maxRateField.setFloat(lp, maxRate);
-                    } catch (Throwable ignored) {}
-
                     getWindow().setAttributes(lp);
                     Log.i(TAG, "Successfully locked display refresh rate to " + maxRate + " Hz (Mode ID: " + bestModeId + ")");
                 }
