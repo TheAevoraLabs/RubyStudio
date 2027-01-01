@@ -74,5 +74,6 @@
         <file>qml/components/WaterMeshStudioPanel.qml</file>
         <file>qml/components/ProjectWorkcenter.qml</file>
         <file>qml/components/NewProjectDialog.qml</file>
+        <file>qml/components/RoleIcon.qml</file>
     </qresource>
 </RCC>

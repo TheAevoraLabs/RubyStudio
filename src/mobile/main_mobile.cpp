@@ -15,11 +15,18 @@
 #include "ruby_texture_provider.h"
 #include "ruby_highlighter_bridge.h"
 #include "ruby_quick_viewport.h"
+#include "ruby_recaver_viewport.h"
 #include "ruby_audio_bridge.h"
 #include "ruby_tools_bridge.h"
 #include "ruby_settings_bridge.h"
 #include "scene_orientation.h"
 #include "ruby/core/project/ruby_project.h"
+
+#include <QSettings>
+#ifdef CAVER_VULKAN
+#include <QVulkanInstance>
+#include <QVulkanFunctions>
+#endif
 
 #if __has_include("RubyTouchShellBuildIdentity.h")
 #include "RubyTouchShellBuildIdentity.h"
@@ -31,6 +38,34 @@
 
 // Defined for libswcore asset paths
 std::string g_instance_assets_dir = "assets";
+
+namespace {
+bool probeVulkanDeviceAvailable() {
+#ifdef CAVER_VULKAN
+    QVulkanInstance probe;
+    if (!probe.create()) {
+        qWarning("Ruby Touch: QVulkanInstance::create() failed; falling back to OpenGL ES.");
+        return false;
+    }
+    auto* funcs = probe.functions();
+    if (!funcs) {
+        qWarning("Ruby Touch: Vulkan functions unavailable; falling back to OpenGL ES.");
+        return false;
+    }
+    uint32_t gpuCount = 0;
+    const VkResult res = funcs->vkEnumeratePhysicalDevices(probe.vkInstance(), &gpuCount, nullptr);
+    if (res != VK_SUCCESS || gpuCount == 0) {
+        qWarning("Ruby Touch: no Vulkan physical device found (res=%d, count=%u); falling back to OpenGL ES.",
+                 int(res), gpuCount);
+        return false;
+    }
+    qInfo("Ruby Touch: Vulkan device probe succeeded (%u physical device(s)).", gpuCount);
+    return true;
+#else
+    return false;
+#endif
+}
+} // namespace
 
 int main(int argc, char* argv[]) {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
@@ -50,12 +85,37 @@ int main(int argc, char* argv[]) {
     // Enable Material 3 Style
     QQuickStyle::setStyle("Material");
 
-    // Baseline defaults to OpenGL ES so the restored SwordigoDesktop viewport
-    // renders identically while ReCaver Vulkan remains linked and dormant.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    // Determine requested viewport backend (env override > persisted setting > "legacy").
+    QSettings settings;
+    const QString envBackend = qEnvironmentVariable("RUBY_VIEWPORT_BACKEND").trimmed().toLower();
+    const QString savedBackend = settings.value(QStringLiteral("ruby_mobile/viewport_backend"),
+                                                QStringLiteral("legacy")).toString().trimmed().toLower();
+    const QString requestedBackend = !envBackend.isEmpty() ? envBackend : savedBackend;
+
+    QString activeBackend = QStringLiteral("legacy");
+    QString activeGraphicsApi = QStringLiteral("OpenGL ES");
+    bool vulkanSupported = false;
+
+    if (requestedBackend == QLatin1String("recaver")) {
+        activeBackend = QStringLiteral("recaver");
+        vulkanSupported = probeVulkanDeviceAvailable();
+        if (vulkanSupported) {
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+            activeGraphicsApi = QStringLiteral("Vulkan");
+        } else {
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+            activeGraphicsApi = QStringLiteral("OpenGL ES");
+        }
+    } else {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    }
+
+    qInfo("Ruby Touch active viewport backend: %s (%s)",
+          qUtf8Printable(activeBackend), qUtf8Printable(activeGraphicsApi));
 
     // Register C++ Quick types
     qmlRegisterType<ruby::android::RubyQuickViewport>("Ruby", 1, 0, "RubyQuickViewport");
+    qmlRegisterType<ruby::android::RubyRecaverViewport>("Ruby", 1, 0, "RubyRecaverViewport");
     qmlRegisterType<ruby::android::RubyHighlighterBridge>("Ruby", 1, 0, "RubyHighlighterBridge");
     qmlRegisterType<ruby::android::RubyAudioBridge>("Ruby", 1, 0, "RubyAudioBridge");
 
@@ -67,6 +127,7 @@ int main(int argc, char* argv[]) {
     ruby::android::RubyCodeBridge codeBridge;
     ruby::android::RubyToolsBridge toolsBridge;
     ruby::android::RubySettingsBridge settingsBridge;
+    settingsBridge.setRuntimeInfo(activeBackend, activeGraphicsApi, vulkanSupported);
     ruby::android::RubyAudioBridge audioBridge;
     // Runtime screen-orientation policy: the landscape-only scene editor asks
     // this to hold the activity in landscape and to hand portrait back on exit.

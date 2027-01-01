@@ -206,24 +206,46 @@ Item {
         onTriggered: root.toastText = ""
     }
 
-    // ── 3D viewport — the base layer ───────────────────────────────────────
-    RubyQuickViewport {
-        id: viewportItem
+    // ── 3D viewport — dynamic backend Loader (legacy GLES vs ReCaver VK) ────
+    readonly property bool useRecaverBackend:
+        (typeof rubySettings !== "undefined" && rubySettings && rubySettings.activeViewportBackend === "recaver")
+    readonly property var viewportItem: viewportLoader.item
+
+    Component {
+        id: legacyViewportComponent
+        RubyQuickViewport {
+            anchors.fill: parent
+            holdToSelect: (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.holdToSelect : false
+            onWidthChanged: updateExclusionTimer.restart()
+            onHeightChanged: updateExclusionTimer.restart()
+        }
+    }
+
+    Component {
+        id: recaverViewportComponent
+        RubyRecaverViewport {
+            anchors.fill: parent
+            holdToSelect: (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.holdToSelect : false
+            lightingMode: (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.lightingMode : 2
+            onWidthChanged: updateExclusionTimer.restart()
+            onHeightChanged: updateExclusionTimer.restart()
+        }
+    }
+
+    Loader {
+        id: viewportLoader
         anchors.fill: parent
-        holdToSelect: (typeof rubySettings !== "undefined" && rubySettings) ? rubySettings.holdToSelect : false
+        sourceComponent: root.useRecaverBackend ? recaverViewportComponent : legacyViewportComponent
+    }
 
-        onSceneLoaded: loadingDismissTimer.restart()
-        onModelLoaded: loadingDismissTimer.restart()
+    Connections {
+        target: viewportItem
+        ignoreUnknownSignals: true
 
-        // ── Touch selection (desktop single-click parity) ───────────────────
-        // Selection and framing are resolved in C++ straight from the raw touch
-        // stream (RubyQuickViewport::touchEvent): a tap picks the object under
-        // the finger exactly like a desktop left click, a tap on empty space
-        // deselects, and a second tap within the double-tap window frames the
-        // object. There is deliberately no QML TapHandler here any more — it
-        // used to swallow the tap and force selection onto a 0.45 s long-press,
-        // which is most of why selecting anything felt unreliable.
-        onObjectTapped: (index, doubleTap) => {
+        function onSceneLoaded() { loadingDismissTimer.restart() }
+        function onModelLoaded() { loadingDismissTimer.restart() }
+
+        function onObjectTapped(index, doubleTap) {
             if (index >= 0) {
                 var objData = viewportItem.getSelectedObjectData()
                 var name = objData.name || objData.template || qsTr("Object #%1").arg(index)
@@ -239,21 +261,18 @@ Item {
             }
         }
 
-        onMeshEditActiveChanged: {
-            if (viewportItem.meshEditActive) {
+        function onMeshEditActiveChanged() {
+            if (viewportItem && viewportItem.meshEditActive) {
                 root.outlinerOpen = false
                 root.inspectorOpen = false
                 root.waterStudioOpen = false
-                // A new edit starts with the style bar closed and pulls the
-                // tuning back from the viewport, so the steppers never show a
-                // value carried over from the previous object.
                 root.styleBarOpen = false
                 root.refreshZypherTuning()
             }
         }
 
-        onWaterEditActiveChanged: {
-            if (viewportItem.waterEditActive) {
+        function onWaterEditActiveChanged() {
+            if (viewportItem && viewportItem.waterEditActive) {
                 root.outlinerOpen = false
                 root.inspectorOpen = false
                 root.waterStudioOpen = false
@@ -261,94 +280,96 @@ Item {
             }
         }
 
-        onSceneSaved: (path) => root.showToast(qsTr("Saved %1").arg(root.sceneName), false)
-        onLastErrorChanged: {
-            if (viewportItem.lastError.length > 0)
+        function onSceneSaved(path) {
+            root.showToast(qsTr("Saved %1").arg(root.sceneName), false)
+        }
+
+        function onLastErrorChanged() {
+            if (viewportItem && viewportItem.lastError.length > 0)
                 root.showToast(viewportItem.lastError, true)
         }
 
-        function updateExclusionRects() {
-            viewportItem.clearTouchExclusionRects()
-            var padMargin = Theme.dp(16) // Generous finger boundary around controls
+        function onLightingModeChanged() {
+            if (viewportItem && root.useRecaverBackend)
+                root.showToast(qsTr("Lighting: %1").arg(viewportItem.lightingModeName), false)
+        }
+    }
 
-            // Bottom control deck (MovePad, Center mode pill, FlyPad)
-            if (controlDeck.visible) {
-                var pMove = controlDeck.mapToItem(viewportItem, movePad.x, movePad.y)
-                viewportItem.addTouchExclusionRect(pMove.x - padMargin, pMove.y - padMargin,
-                                                  movePad.width + padMargin * 2, movePad.height + padMargin * 2)
+    function updateExclusionRects() {
+        if (!viewportItem) return
+        viewportItem.clearTouchExclusionRects()
+        var padMargin = Theme.dp(16)
 
-                var pFly = controlDeck.mapToItem(viewportItem, flyPad.x, flyPad.y)
-                viewportItem.addTouchExclusionRect(pFly.x - padMargin, pFly.y - padMargin,
-                                                  flyPad.width + padMargin * 2, flyPad.height + padMargin * 2)
+        if (controlDeck.visible) {
+            var pMove = controlDeck.mapToItem(viewportItem, movePad.x, movePad.y)
+            viewportItem.addTouchExclusionRect(pMove.x - padMargin, pMove.y - padMargin,
+                                              movePad.width + padMargin * 2, movePad.height + padMargin * 2)
 
-                if (typeof centerGizmoBar !== "undefined" && centerGizmoBar.visible) {
-                    var pGizmoBar = controlDeck.mapToItem(viewportItem, centerGizmoBar.x, centerGizmoBar.y)
-                    viewportItem.addTouchExclusionRect(pGizmoBar.x - padMargin, pGizmoBar.y - padMargin,
-                                                      centerGizmoBar.width + padMargin * 2, centerGizmoBar.height + padMargin * 2)
-                }
-            }
+            var pFly = controlDeck.mapToItem(viewportItem, flyPad.x, flyPad.y)
+            viewportItem.addTouchExclusionRect(pFly.x - padMargin, pFly.y - padMargin,
+                                              flyPad.width + padMargin * 2, flyPad.height + padMargin * 2)
 
-            // Right-edge precision controls (D-Pad, Rotate buttons, Z-depth nudge buttons)
-            if (rightEdgeControls.visible) {
-                var pRight = rightEdgeControls.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pRight.x - padMargin, pRight.y - padMargin,
-                                                  rightEdgeControls.width + padMargin * 2, rightEdgeControls.height + padMargin * 2)
-            }
-
-            // Left-edge controls (Place, Delete, Back)
-            if (leftEdgeControls.visible) {
-                var pLeft = leftEdgeControls.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pLeft.x - padMargin, pLeft.y - padMargin,
-                                                  leftEdgeControls.width + padMargin * 2, leftEdgeControls.height + padMargin * 2)
-            }
-
-            // Top HUD identity & menu pills
-            if (leftHud.visible) {
-                var pLeftHud = leftHud.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pLeftHud.x - padMargin, pLeftHud.y - padMargin,
-                                                  leftHud.width + padMargin * 2, leftHud.height + padMargin * 2)
-            }
-            if (rightHud.visible) {
-                var pRightHud = rightHud.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pRightHud.x - padMargin, pRightHud.y - padMargin,
-                                                  rightHud.width + padMargin * 2, rightHud.height + padMargin * 2)
-            }
-            if (hudTogglePill.visible) {
-                var pHudToggle = hudTogglePill.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pHudToggle.x - padMargin, pHudToggle.y - padMargin,
-                                                  hudTogglePill.width + padMargin * 2, hudTogglePill.height + padMargin * 2)
-            }
-            if (meshEditToolbar.visible) {
-                var pMeshBar = meshEditToolbar.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pMeshBar.x - padMargin, pMeshBar.y - padMargin,
-                                                  meshEditToolbar.width + padMargin * 2, meshEditToolbar.height + padMargin * 2)
-            }
-            if (waterEditToolbar.visible) {
-                var pWaterBar = waterEditToolbar.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pWaterBar.x - padMargin, pWaterBar.y - padMargin,
-                                                  waterEditToolbar.width + padMargin * 2, waterEditToolbar.height + padMargin * 2)
-            }
-            if (animBar.visible) {
-                var pAnimBar = animBar.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pAnimBar.x - padMargin, pAnimBar.y - padMargin,
-                                                  animBar.width + padMargin * 2, animBar.height + padMargin * 2)
-            }
-            if (waterStudioPanel.open && waterStudioPanel.visible) {
-                var pWaterPanel = waterStudioPanel.mapToItem(viewportItem, 0, 0)
-                viewportItem.addTouchExclusionRect(pWaterPanel.x, pWaterPanel.y,
-                                                  waterStudioPanel.width, waterStudioPanel.height)
+            if (typeof centerGizmoBar !== "undefined" && centerGizmoBar.visible) {
+                var pGizmoBar = controlDeck.mapToItem(viewportItem, centerGizmoBar.x, centerGizmoBar.y)
+                viewportItem.addTouchExclusionRect(pGizmoBar.x - padMargin, pGizmoBar.y - padMargin,
+                                                  centerGizmoBar.width + padMargin * 2, centerGizmoBar.height + padMargin * 2)
             }
         }
 
-        onWidthChanged: updateExclusionTimer.restart()
-        onHeightChanged: updateExclusionTimer.restart()
+        if (rightEdgeControls.visible) {
+            var pRight = rightEdgeControls.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pRight.x - padMargin, pRight.y - padMargin,
+                                              rightEdgeControls.width + padMargin * 2, rightEdgeControls.height + padMargin * 2)
+        }
+
+        if (leftEdgeControls.visible) {
+            var pLeft = leftEdgeControls.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pLeft.x - padMargin, pLeft.y - padMargin,
+                                              leftEdgeControls.width + padMargin * 2, leftEdgeControls.height + padMargin * 2)
+        }
+
+        if (leftHud.visible) {
+            var pLeftHud = leftHud.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pLeftHud.x - padMargin, pLeftHud.y - padMargin,
+                                              leftHud.width + padMargin * 2, leftHud.height + padMargin * 2)
+        }
+        if (rightHud.visible) {
+            var pRightHud = rightHud.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pRightHud.x - padMargin, pRightHud.y - padMargin,
+                                              rightHud.width + padMargin * 2, rightHud.height + padMargin * 2)
+        }
+        if (hudTogglePill.visible) {
+            var pHudToggle = hudTogglePill.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pHudToggle.x - padMargin, pHudToggle.y - padMargin,
+                                              hudTogglePill.width + padMargin * 2, hudTogglePill.height + padMargin * 2)
+        }
+        if (meshEditToolbar.visible) {
+            var pMeshBar = meshEditToolbar.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pMeshBar.x - padMargin, pMeshBar.y - padMargin,
+                                              meshEditToolbar.width + padMargin * 2, meshEditToolbar.height + padMargin * 2)
+        }
+        if (waterEditToolbar.visible) {
+            var pWaterBar = waterEditToolbar.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pWaterBar.x - padMargin, pWaterBar.y - padMargin,
+                                              waterEditToolbar.width + padMargin * 2, waterEditToolbar.height + padMargin * 2)
+        }
+        if (animBar.visible) {
+            var pAnimBar = animBar.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pAnimBar.x - padMargin, pAnimBar.y - padMargin,
+                                              animBar.width + padMargin * 2, animBar.height + padMargin * 2)
+        }
+        if (waterStudioPanel.open && waterStudioPanel.visible) {
+            var pWaterPanel = waterStudioPanel.mapToItem(viewportItem, 0, 0)
+            viewportItem.addTouchExclusionRect(pWaterPanel.x, pWaterPanel.y,
+                                              waterStudioPanel.width, waterStudioPanel.height)
+        }
     }
 
     Timer {
         id: updateExclusionTimer
         interval: 100
         repeat: false
-        onTriggered: viewportItem.updateExclusionRects()
+        onTriggered: root.updateExclusionRects()
     }
 
     // ── Mesh Edit Floating Control Bar ─────────────────────────────────────
@@ -1296,6 +1317,82 @@ Item {
             id: rightHudRow
             anchors.centerIn: parent
             spacing: Theme.dp(Theme.spacingXs)
+
+            // Active backend badge (VK / GLES) + live GX lighting mode cycle pill
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                height: Theme.dp(26)
+                radius: Theme.dp(13)
+                width: backendBadgeText.implicitWidth + Theme.dp(12)
+                color: (root.useRecaverBackend && viewportItem && viewportItem.vulkanActive)
+                       ? Theme.alpha("#8cd3a4", 0.22) : Theme.surface2
+                border.width: 1
+                border.color: (root.useRecaverBackend && viewportItem && viewportItem.vulkanActive)
+                              ? "#8cd3a4" : Theme.borderSubtle
+
+                Text {
+                    id: backendBadgeText
+                    anchors.centerIn: parent
+                    text: root.useRecaverBackend
+                          ? ((viewportItem && viewportItem.vulkanActive) ? "VK" : "RC")
+                          : "GLES"
+                    font.pixelSize: Theme.dp(9)
+                    font.family: Theme.monoFamily
+                    font.weight: Font.Bold
+                    color: (root.useRecaverBackend && viewportItem && viewportItem.vulkanActive)
+                           ? "#8cd3a4" : Theme.textMuted
+                }
+            }
+
+            Rectangle {
+                visible: root.useRecaverBackend && Boolean(viewportItem)
+                anchors.verticalCenter: parent.verticalCenter
+                height: Theme.dp(26)
+                radius: Theme.dp(13)
+                width: lightingBadgeText.implicitWidth + Theme.dp(12)
+                color: Theme.alpha(Theme.accentInk, 0.16)
+                border.width: 1
+                border.color: Theme.alpha(Theme.accentInk, 0.45)
+
+                Text {
+                    id: lightingBadgeText
+                    anchors.centerIn: parent
+                    text: {
+                        if (!viewportItem || !root.useRecaverBackend) return "Studio"
+                        if (viewportItem.lightingMode === 0) return "Vanilla"
+                        if (viewportItem.lightingMode === 1) return "Bright"
+                        return "Studio"
+                    }
+                    font.pixelSize: Theme.dp(9)
+                    font.weight: Font.DemiBold
+                    color: Theme.accentInk
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        if (viewportItem && root.useRecaverBackend) {
+                            viewportItem.cycleLightingMode()
+                            if (typeof rubySettings !== "undefined" && rubySettings)
+                                rubySettings.lightingMode = viewportItem.lightingMode
+                        }
+                    }
+                }
+            }
+
+            IconButton {
+                visible: root.useRecaverBackend && Boolean(viewportItem) && !root.isModel
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: (viewportItem && viewportItem.isSimulating) ? "close" : "play"
+                buttonSize: Theme.dp(30)
+                iconSize: Theme.dp(15)
+                variant: (viewportItem && viewportItem.isSimulating) ? "danger" : "soft"
+                onClicked: {
+                    if (!viewportItem || !root.useRecaverBackend) return
+                    if (viewportItem.isSimulating) viewportItem.stopSimulation()
+                    else viewportItem.playSimulation()
+                }
+            }
 
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter

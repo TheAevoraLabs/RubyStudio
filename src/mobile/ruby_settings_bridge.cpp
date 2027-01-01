@@ -154,6 +154,48 @@ void RubySettingsBridge::setRuntimePlugin(const QString& /*id*/) {
     }
 }
 
+QString RubySettingsBridge::viewportBackend() const {
+    QSettings s;
+    const QString raw = s.value(QStringLiteral("ruby_mobile/viewport_backend"),
+                                QStringLiteral("legacy")).toString().trimmed().toLower();
+    return (raw == QLatin1String("recaver")) ? QStringLiteral("recaver") : QStringLiteral("legacy");
+}
+
+void RubySettingsBridge::setViewportBackend(const QString& id) {
+    const QString normalized = (id.trimmed().toLower() == QLatin1String("recaver"))
+        ? QStringLiteral("recaver") : QStringLiteral("legacy");
+    QSettings s;
+    if (s.value(QStringLiteral("ruby_mobile/viewport_backend")).toString() != normalized) {
+        s.setValue(QStringLiteral("ruby_mobile/viewport_backend"), normalized);
+        s.sync();
+        emit viewportBackendChanged(normalized);
+    }
+}
+
+int RubySettingsBridge::lightingMode() const {
+    QSettings s;
+    const int raw = s.value(QStringLiteral("ruby_mobile/lighting_mode"), 2).toInt();
+    return (raw >= 0 && raw <= 2) ? raw : 2;
+}
+
+void RubySettingsBridge::setLightingMode(int mode) {
+    const int clamped = (mode >= 0 && mode <= 2) ? mode : 2;
+    QSettings s;
+    if (s.value(QStringLiteral("ruby_mobile/lighting_mode"), 2).toInt() != clamped) {
+        s.setValue(QStringLiteral("ruby_mobile/lighting_mode"), clamped);
+        s.sync();
+        emit lightingModeChanged(clamped);
+    }
+}
+
+void RubySettingsBridge::setRuntimeInfo(const QString& activeBackend,
+                                        const QString& graphicsApi,
+                                        bool vulkanSupported) {
+    m_activeViewportBackend = activeBackend;
+    m_activeGraphicsApi = graphicsApi;
+    m_vulkanSupported = vulkanSupported;
+}
+
 QString RubySettingsBridge::themeId() const {
     QSettings s;
     QString id = s.value(QStringLiteral("ruby_mobile/theme_id"), QStringLiteral("obsidian")).toString().trimmed().toLower();

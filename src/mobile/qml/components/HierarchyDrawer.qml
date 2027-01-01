@@ -305,8 +305,18 @@ Item {
                     anchors.rightMargin: Theme.dp(Theme.spacingSm)
                     spacing: Theme.dp(Theme.spacingSm)
 
+                    RoleIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: Boolean(modelData && modelData.iconKey)
+                        width: Theme.dp(16)
+                        height: Theme.dp(16)
+                        iconKey: (modelData && modelData.iconKey) ? modelData.iconKey : "anchor"
+                        tintColor: (modelData && modelData.roleColor) ? modelData.roleColor : Theme.textMuted
+                    }
+
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: !(modelData && modelData.iconKey)
                         width: Theme.dp(24)
                         text: (modelData && modelData.index !== undefined ? modelData.index : "") + "."
                         font.pixelSize: Theme.dp(Theme.fontSm)

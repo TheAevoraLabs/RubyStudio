@@ -62,7 +62,11 @@ class RubySettingsBridge : public QObject {
     Q_PROPERTY(QString engineBuildIdentity READ engineBuildIdentity CONSTANT)
     Q_PROPERTY(QString runtimeBanner READ runtimeBanner CONSTANT)
     Q_PROPERTY(QString editionString READ editionString CONSTANT)
-    Q_PROPERTY(QString viewportBackend READ viewportBackend CONSTANT)
+    Q_PROPERTY(QString viewportBackend READ viewportBackend WRITE setViewportBackend NOTIFY viewportBackendChanged)
+    Q_PROPERTY(QString activeViewportBackend READ activeViewportBackend CONSTANT)
+    Q_PROPERTY(QString activeGraphicsApi READ activeGraphicsApi CONSTANT)
+    Q_PROPERTY(bool vulkanSupported READ vulkanSupported CONSTANT)
+    Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     // Provenance shown on the About card.  Kept here rather than hard-coded in
     // QML so the desktop and mobile About panels cannot drift apart.
@@ -140,14 +144,20 @@ public:
     QString engineBuildIdentity() const { return QStringLiteral(RUBY_CAVER_BUILD_IDENTITY); }
     QString runtimeBanner() const { return QStringLiteral(RUBYTOUCHSHELL_RUNTIME_BANNER); }
     QString editionString() const { return QStringLiteral(RUBYTOUCHSHELL_EDITION_STR); }
-    QString viewportBackend() const { return QStringLiteral(RUBY_TOUCH_VIEWPORT_BACKEND_STR); }
 #else
     QString shellBuildIdentity() const { return QString(); }
     QString engineBuildIdentity() const { return QString(); }
     QString runtimeBanner() const { return QStringLiteral("RubyTouchShell, Powered by Aevora's ReCaver RUNTIME"); }
     QString editionString() const { return QStringLiteral("ReCaver edition RUBY TOUCH"); }
-    QString viewportBackend() const { return QStringLiteral("legacy"); }
 #endif
+    QString viewportBackend() const;
+    void setViewportBackend(const QString& id);
+    QString activeViewportBackend() const { return m_activeViewportBackend; }
+    QString activeGraphicsApi() const { return m_activeGraphicsApi; }
+    bool vulkanSupported() const { return m_vulkanSupported; }
+    int lightingMode() const;
+    void setLightingMode(int mode);
+    void setRuntimeInfo(const QString& activeBackend, const QString& graphicsApi, bool vulkanSupported);
     QString qtVersion() const { return QStringLiteral(QT_VERSION_STR); }
 
     QString copyrightHolder() const { return QStringLiteral("MrSinup"); }
@@ -191,8 +201,15 @@ signals:
     void holdToSelectChanged(bool val);
     void groundGeneratorChanged(const QString& id);
     void runtimePluginChanged(const QString& id);
+    void viewportBackendChanged(const QString& id);
+    void lightingModeChanged(int mode);
     void themeIdChanged(const QString& id);
     void customMeshPresetsChanged();
+
+private:
+    QString m_activeViewportBackend = QStringLiteral("legacy");
+    QString m_activeGraphicsApi = QStringLiteral("OpenGL ES");
+    bool m_vulkanSupported = false;
 };
 
 } // namespace ruby::android

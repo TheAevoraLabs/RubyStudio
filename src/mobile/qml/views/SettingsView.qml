@@ -352,6 +352,45 @@ Item {
                 }
 
                 SettingRow {
+                    title: qsTr("Viewport Renderer")
+                    description: (typeof rubySettings !== "undefined" && rubySettings)
+                                 ? qsTr("Active: %1 (%2) — restart app to apply backend change")
+                                   .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
+                                   .arg(rubySettings.activeGraphicsApi)
+                                 : qsTr("Restart app to apply backend change")
+                    leadingIcon: "layers"
+                    choiceOptions: [
+                        { value: "legacy", label: qsTr("Legacy GLES") },
+                        { value: "recaver", label: qsTr("ReCaver VK") }
+                    ]
+                    choiceValue: (typeof rubySettings !== "undefined" && rubySettings)
+                                 ? rubySettings.viewportBackend : "legacy"
+                    onChoiceSelected: (value) => {
+                        if (typeof rubySettings !== "undefined" && rubySettings) {
+                            rubySettings.viewportBackend = value
+                        }
+                    }
+                }
+
+                SettingRow {
+                    title: qsTr("ReCaver Lighting Mode")
+                    description: qsTr("Inherited from Ruby GX ReCaver viewport backends")
+                    leadingIcon: "sun"
+                    choiceOptions: [
+                        { value: "2", label: qsTr("Studio") },
+                        { value: "1", label: qsTr("Bright") },
+                        { value: "0", label: qsTr("Vanilla") }
+                    ]
+                    choiceValue: (typeof rubySettings !== "undefined" && rubySettings)
+                                 ? String(rubySettings.lightingMode) : "2"
+                    onChoiceSelected: (value) => {
+                        if (typeof rubySettings !== "undefined" && rubySettings) {
+                            rubySettings.lightingMode = parseInt(value)
+                        }
+                    }
+                }
+
+                SettingRow {
                     title: qsTr("Ground Mesh Generator")
                     description: qsTr("Engine used to generate procedural ground meshes on edits")
                     leadingIcon: "cube"
@@ -599,7 +638,8 @@ Item {
                         Text {
                             visible: typeof rubySettings !== "undefined" && rubySettings && rubySettings.shellBuildIdentity.length > 0
                             text: (typeof rubySettings !== "undefined" && rubySettings)
-                                  ? (rubySettings.shellBuildIdentity + "\n" + rubySettings.engineBuildIdentity + "\nViewport: " + rubySettings.viewportBackend + " (ReCaver linked)") : ""
+                                  ? (rubySettings.shellBuildIdentity + "\n" + rubySettings.engineBuildIdentity
+                                     + "\nActive: " + rubySettings.activeViewportBackend + " (" + rubySettings.activeGraphicsApi + ")") : ""
                             font.pixelSize: Theme.dp(10)
                             font.family: Theme.monoFamily
                             color: Theme.textMuted

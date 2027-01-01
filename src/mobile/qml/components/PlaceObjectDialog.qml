@@ -456,10 +456,23 @@ Popup {
                             width: Theme.dp(28)
                             height: Theme.dp(28)
                             radius: Theme.radiusSm
-                            color: Theme.alpha(modelData && modelData.hasGround ? "#22c55e" : "#3b82f6", 0.15)
+                            color: Theme.alpha(
+                                (modelData && modelData.roleColor)
+                                ? modelData.roleColor
+                                : (modelData && modelData.hasGround ? "#22c55e" : "#3b82f6"), 0.16)
+
+                            RoleIcon {
+                                anchors.centerIn: parent
+                                visible: Boolean(modelData && modelData.iconKey)
+                                width: Theme.dp(15)
+                                height: Theme.dp(15)
+                                iconKey: (modelData && modelData.iconKey) ? modelData.iconKey : "anchor"
+                                tintColor: (modelData && modelData.roleColor) ? modelData.roleColor : "#86b7fa"
+                            }
 
                             Icon {
                                 anchors.centerIn: parent
+                                visible: !(modelData && modelData.iconKey)
                                 name: modelData && modelData.hasGround ? "layers" : (modelData && modelData.hasModel ? "cube" : "star")
                                 size: Theme.dp(14)
                                 color: modelData && modelData.hasGround ? "#22c55e" : (modelData && modelData.hasModel ? "#3b82f6" : "#eab308")
@@ -480,7 +493,10 @@ Popup {
                             }
 
                             Text {
-                                text: modelData ? ((modelData.kind || "") + (modelData.category ? (" • " + modelData.category) : "")) : ""
+                                text: modelData
+                                      ? ((modelData.roleLabel || modelData.kind || "")
+                                         + (modelData.category ? (" • " + modelData.category) : ""))
+                                      : ""
                                 font.pixelSize: Theme.dp(Theme.fontXs)
                                 color: Theme.textMuted
                             }

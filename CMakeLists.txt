@@ -369,6 +369,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         src/mobile/ruby_texture_provider.cpp
         src/mobile/ruby_highlighter_bridge.cpp
         src/mobile/ruby_quick_viewport.cpp
+        src/mobile/recaver_scene_bridge.cpp
+        src/mobile/ruby_recaver_viewport.cpp
         src/mobile/gles_shaders.cpp
         src/mobile/ruby_tools_bridge.cpp
         src/mobile/ruby_settings_bridge.cpp
