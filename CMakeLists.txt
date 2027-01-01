@@ -366,6 +366,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         src/mobile/ruby_texture_provider.cpp
         src/mobile/ruby_highlighter_bridge.cpp
         src/mobile/ruby_quick_viewport.cpp
+        src/mobile/gles_shaders.cpp
         src/mobile/ruby_tools_bridge.cpp
         src/mobile/ruby_settings_bridge.cpp
         src/mobile/scene_orientation.cpp
@@ -592,12 +593,31 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
         ${caver_protobuf}
     )
 
+    set(RUBY_TOUCH_VIEWPORT_BACKEND "legacy" CACHE STRING "Ruby Touch viewport backend (legacy or recaver)")
+    set_property(CACHE RUBY_TOUCH_VIEWPORT_BACKEND PROPERTY STRINGS legacy recaver)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    set(rubytouchshell_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/rubytouchshell_identity.py")
+        execute_process(
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/rubytouchshell_identity.py"
+                "${rubytouchshell_generated_dir}/RubyTouchShellBuildIdentity.h"
+                "${recaver_source}"
+                "${RUBY_TOUCH_VIEWPORT_BACKEND}"
+            RESULT_VARIABLE rubytouchshell_identity_rc
+        )
+        if(NOT rubytouchshell_identity_rc EQUAL 0)
+            message(WARNING "rubytouchshell_identity.py failed with code ${rubytouchshell_identity_rc}")
+        endif()
+    endif()
+    target_include_directories(ruby PRIVATE "${rubytouchshell_generated_dir}")
+
     target_compile_definitions(ruby PRIVATE
         SWORDIGO_NO_IMGUI
         BATCH_CONVERTER_NO_UI
         CAVER_MOBILE_EDITOR=1
         RUBY_CAVER=1
         CAVER_MOD_SUPPORT=1
+        RUBY_TOUCH_VIEWPORT_BACKEND="${RUBY_TOUCH_VIEWPORT_BACKEND}"
         RUBY_STUDIO_VERSION="${PROJECT_VERSION}"
     )
 

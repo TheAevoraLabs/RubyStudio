@@ -3,6 +3,8 @@
 // ============================================================================
 
 #include <QGuiApplication>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -18,6 +20,10 @@
 #include "scene_orientation.h"
 #include "ruby/core/project/ruby_project.h"
 
+#if __has_include("RubyTouchShellBuildIdentity.h")
+#include "RubyTouchShellBuildIdentity.h"
+#endif
+
 #if defined(Q_OS_ANDROID)
 #include <QJniObject>
 #endif
@@ -30,11 +36,22 @@ int main(int argc, char* argv[]) {
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName("Ruby GG");
+    app.setApplicationName("Ruby Touch");
     app.setOrganizationName("Aevora");
+
+#ifdef RUBYTOUCHSHELL_BUILD_IDENTITY
+    qInfo("%s", RUBYTOUCHSHELL_RUNTIME_BANNER);
+    qInfo("Shell: %s", RUBYTOUCHSHELL_BUILD_IDENTITY);
+    qInfo("Engine: %s", RUBY_CAVER_BUILD_IDENTITY);
+    qInfo("Viewport backend default: %s", RUBY_TOUCH_VIEWPORT_BACKEND_STR);
+#endif
 
     // Enable Material 3 Style
     QQuickStyle::setStyle("Material");
+
+    // Baseline defaults to OpenGL ES so the restored SwordigoDesktop viewport
+    // renders identically while ReCaver Vulkan remains linked and dormant.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     // Register C++ Quick types
     qmlRegisterType<ruby::android::RubyQuickViewport>("Ruby", 1, 0, "RubyQuickViewport");

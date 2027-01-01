@@ -4,6 +4,11 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
+#include <QtGlobal>
+
+#if __has_include("RubyTouchShellBuildIdentity.h")
+#include "RubyTouchShellBuildIdentity.h"
+#endif
 
 namespace ruby::android {
 
@@ -53,6 +58,12 @@ class RubySettingsBridge : public QObject {
     Q_PROPERTY(int nameDatabaseCount READ nameDatabaseCount CONSTANT)
     Q_PROPERTY(QString appName READ appName CONSTANT)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(QString shellBuildIdentity READ shellBuildIdentity CONSTANT)
+    Q_PROPERTY(QString engineBuildIdentity READ engineBuildIdentity CONSTANT)
+    Q_PROPERTY(QString runtimeBanner READ runtimeBanner CONSTANT)
+    Q_PROPERTY(QString editionString READ editionString CONSTANT)
+    Q_PROPERTY(QString viewportBackend READ viewportBackend CONSTANT)
+    Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     // Provenance shown on the About card.  Kept here rather than hard-coded in
     // QML so the desktop and mobile About panels cannot drift apart.
     Q_PROPERTY(QString copyrightHolder READ copyrightHolder CONSTANT)
@@ -116,12 +127,28 @@ public:
     void setThemeId(const QString& id);
 
     int nameDatabaseCount() const;
-    QString appName() const { return QStringLiteral("Ruby Touch (Ruby Mobile)"); }
-#ifdef RUBY_BUILD_VERSION
+    QString appName() const { return QStringLiteral("Ruby Touch"); }
+#ifdef RUBYTOUCHSHELL_VERSION_STR
+    QString appVersion() const { return QStringLiteral(RUBYTOUCHSHELL_VERSION_STR); }
+#elif defined(RUBY_BUILD_VERSION)
     QString appVersion() const { return QStringLiteral(RUBY_BUILD_VERSION); }
 #else
-    QString appVersion() const { return QStringLiteral("v1.4.5b (Ruby Mobile)"); }
+    QString appVersion() const { return QStringLiteral("2.0beta"); }
 #endif
+#ifdef RUBYTOUCHSHELL_BUILD_IDENTITY
+    QString shellBuildIdentity() const { return QStringLiteral(RUBYTOUCHSHELL_BUILD_IDENTITY); }
+    QString engineBuildIdentity() const { return QStringLiteral(RUBY_CAVER_BUILD_IDENTITY); }
+    QString runtimeBanner() const { return QStringLiteral(RUBYTOUCHSHELL_RUNTIME_BANNER); }
+    QString editionString() const { return QStringLiteral(RUBYTOUCHSHELL_EDITION_STR); }
+    QString viewportBackend() const { return QStringLiteral(RUBY_TOUCH_VIEWPORT_BACKEND_STR); }
+#else
+    QString shellBuildIdentity() const { return QString(); }
+    QString engineBuildIdentity() const { return QString(); }
+    QString runtimeBanner() const { return QStringLiteral("RubyTouchShell, Powered by Aevora's ReCaver RUNTIME"); }
+    QString editionString() const { return QStringLiteral("ReCaver edition RUBY TOUCH"); }
+    QString viewportBackend() const { return QStringLiteral("legacy"); }
+#endif
+    QString qtVersion() const { return QStringLiteral(QT_VERSION_STR); }
 
     QString copyrightHolder() const { return QStringLiteral("MrSinup"); }
     QString licenseName() const { return QStringLiteral("GNU General Public License v3.0"); }
