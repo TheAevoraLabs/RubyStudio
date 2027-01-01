@@ -1,5 +1,12 @@
 #include "recaver_scene_bridge.h"
 
+#ifndef BOOST_NO_AUTO_PTR
+#define BOOST_NO_AUTO_PTR
+#endif
+#ifndef BOOST_NO_CXX98_FUNCTION_BASE
+#define BOOST_NO_CXX98_FUNCTION_BASE
+#endif
+
 #include "caver/component/Component.h"
 #include "caver/component/GroundMeshComponent.h"
 #include "caver/component/GroundMeshGeneratorComponent.h"
@@ -17,12 +24,14 @@
 #include "caver/editor/SceneObjectRoles.h"
 #include "caver/editor/ViewportLighting.h"
 #include "caver/proto/Scene.pb.h"
-#include "caver/scene/Scene.h"
 #include "caver/scene/SceneObject.h"
 #include "caver/scripting/Program.h"
 
 #ifdef CAVER_VULKAN
+#pragma push_macro("slots")
+#undef slots
 #include "caver/render/vulkan/VulkanBackend.h"
+#pragma pop_macro("slots")
 #endif
 
 #include <QColor>

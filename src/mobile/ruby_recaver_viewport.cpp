@@ -29,6 +29,9 @@
 #ifndef BOOST_NO_AUTO_PTR
 #define BOOST_NO_AUTO_PTR
 #endif
+#ifndef BOOST_NO_CXX98_FUNCTION_BASE
+#define BOOST_NO_CXX98_FUNCTION_BASE
+#endif
 #include "caver/component/GroundMeshGeneratorComponent.h"
 #include "caver/component/GroundPolygonComponent.h"
 #include "caver/component/ModelComponent.h"
@@ -46,7 +49,10 @@
 #include <QSGSimpleTextureNode>
 #include <QSGTexture>
 #include <QVulkanInstance>
+#pragma push_macro("slots")
+#undef slots
 #include "caver/render/vulkan/VulkanBackend.h"
+#pragma pop_macro("slots")
 #endif
 
 #include <algorithm>
@@ -121,7 +127,6 @@ QByteArray buildWaterSceneTemplate(float x, float y, float width, float height, 
     auto* pos = obj->mutable_position();
     pos->set_x(x);
     pos->set_y(y);
-    pos->set_z(0.0f);
 
     // ShapeComponent (id=1)
     auto* shapeComp = obj->add_component();
@@ -1135,9 +1140,9 @@ QString RubyRecaverViewport::resolveResourcesDir(const QString& filePath) const 
 }
 
 int RubyRecaverViewport::currentTerrainGenerator() const {
-    const QString g = boulderx::ground_generator().c_str();
-    if (g.compare(QLatin1String("zypher"), Qt::CaseInsensitive) == 0) return 3;
-    if (g.compare(QLatin1String("boulderx"), Qt::CaseInsensitive) == 0) return 2;
+    const auto g = boulderx::ground_generator();
+    if (g == boulderx::GroundGenerator::Zypher) return 3;
+    if (g == boulderx::GroundGenerator::BoulderX) return 2;
     return 1;
 }
 
@@ -1845,7 +1850,7 @@ bool RubyRecaverViewport::hasGroundRelief() const {
 }
 
 bool RubyRecaverViewport::zypherActive() const {
-    return boulderx::ground_generator() == "zypher";
+    return boulderx::ground_generator() == boulderx::GroundGenerator::Zypher;
 }
 
 bool RubyRecaverViewport::setZypherLook(const QString& hatStyle, const QString& topStyle,
