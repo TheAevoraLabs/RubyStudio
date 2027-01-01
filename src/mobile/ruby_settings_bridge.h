@@ -66,6 +66,7 @@ class RubySettingsBridge : public QObject {
     Q_PROPERTY(QString activeViewportBackend READ activeViewportBackend CONSTANT)
     Q_PROPERTY(QString activeGraphicsApi READ activeGraphicsApi CONSTANT)
     Q_PROPERTY(bool vulkanSupported READ vulkanSupported CONSTANT)
+    Q_PROPERTY(QString vulkanLastError READ vulkanLastError CONSTANT)
     Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     // Provenance shown on the About card.  Kept here rather than hard-coded in
@@ -155,6 +156,7 @@ public:
     QString activeViewportBackend() const { return m_activeViewportBackend; }
     QString activeGraphicsApi() const { return m_activeGraphicsApi; }
     bool vulkanSupported() const { return m_vulkanSupported; }
+    QString vulkanLastError() const;
     int lightingMode() const;
     void setLightingMode(int mode);
     void setRuntimeInfo(const QString& activeBackend, const QString& graphicsApi, bool vulkanSupported);

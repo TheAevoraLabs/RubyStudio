@@ -142,6 +142,8 @@ Item {
     }
 
     function loadCurrentPath() {
+        if (!viewportItem)
+            return
         if (scenePath.length > 0 && scenePath !== lastLoadedPath) {
             lastLoadedPath = scenePath
             root.startLoading(qsTr("Loading 3D Geometry..."))
@@ -236,6 +238,10 @@ Item {
         id: viewportLoader
         anchors.fill: parent
         sourceComponent: root.useRecaverBackend ? recaverViewportComponent : legacyViewportComponent
+        onLoaded: {
+            root.loadCurrentPath()
+            updateExclusionTimer.restart()
+        }
     }
 
     Connections {

@@ -354,9 +354,10 @@ Item {
                 SettingRow {
                     title: qsTr("Viewport Renderer")
                     description: (typeof rubySettings !== "undefined" && rubySettings)
-                                 ? qsTr("Active: %1 (%2) — restart app to apply backend change")
+                                 ? qsTr("Active: %1 (%2) — restart app to apply backend change%3")
                                    .arg(rubySettings.activeViewportBackend === "recaver" ? qsTr("ReCaver") : qsTr("Legacy GLES"))
                                    .arg(rubySettings.activeGraphicsApi)
+                                   .arg(rubySettings.vulkanLastError.length > 0 ? ("\n⚠ " + rubySettings.vulkanLastError) : "")
                                  : qsTr("Restart app to apply backend change")
                     leadingIcon: "layers"
                     choiceOptions: [

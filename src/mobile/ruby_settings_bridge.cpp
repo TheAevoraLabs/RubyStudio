@@ -196,6 +196,11 @@ void RubySettingsBridge::setRuntimeInfo(const QString& activeBackend,
     m_vulkanSupported = vulkanSupported;
 }
 
+QString RubySettingsBridge::vulkanLastError() const {
+    QSettings s;
+    return s.value(QStringLiteral("ruby_mobile/vulkan_last_error")).toString();
+}
+
 QString RubySettingsBridge::themeId() const {
     QSettings s;
     QString id = s.value(QStringLiteral("ruby_mobile/theme_id"), QStringLiteral("obsidian")).toString().trimmed().toLower();

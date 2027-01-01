@@ -10,7 +10,7 @@ import "views"
 ApplicationWindow {
     id: window
 
-    visible: true
+    visible: false
     width: 412
     height: 915
     title: qsTr("Ruby Touch (Ruby Mobile)")

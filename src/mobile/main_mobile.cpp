@@ -23,6 +23,10 @@
 #include "ruby/core/project/ruby_project.h"
 
 #include <QSettings>
+#include <QVersionNumber>
+#include <QFile>
+#include <QDir>
+#include <QStandardPaths>
 #ifdef CAVER_VULKAN
 #include <QVulkanInstance>
 #include <QVulkanFunctions>
@@ -40,36 +44,58 @@
 std::string g_instance_assets_dir = "assets";
 
 namespace {
-bool probeVulkanDeviceAvailable() {
+constexpr const char* kBackendKey = "ruby_mobile/viewport_backend";
+constexpr const char* kVulkanBootPendingKey = "ruby_mobile/vulkan_boot_pending";
+constexpr const char* kVulkanLastErrorKey = "ruby_mobile/vulkan_last_error";
+
+void recordStartupError(const QString& msg) {
+    qWarning("Ruby Touch startup: %s", qUtf8Printable(msg));
+    QSettings s;
+    s.setValue(QLatin1String(kVulkanLastErrorKey), msg);
+    s.sync();
+}
+
 #ifdef CAVER_VULKAN
-    QVulkanInstance probe;
-    if (!probe.create()) {
-        qWarning("Ruby Touch: QVulkanInstance::create() failed; falling back to OpenGL ES.");
+bool initPersistentVulkanInstance(QVulkanInstance& instance, QString* outError) {
+    instance.setApiVersion(QVersionNumber(1, 0));
+    if (!instance.create()) {
+        if (outError) {
+            *outError = QStringLiteral("QVulkanInstance::create() failed (err=%1)").arg(int(instance.errorCode()));
+        }
         return false;
     }
-    auto* funcs = probe.functions();
+    auto* funcs = instance.functions();
     if (!funcs) {
-        qWarning("Ruby Touch: Vulkan functions unavailable; falling back to OpenGL ES.");
+        if (outError) *outError = QStringLiteral("Vulkan instance functions unavailable.");
+        instance.destroy();
         return false;
     }
     uint32_t gpuCount = 0;
-    const VkResult res = funcs->vkEnumeratePhysicalDevices(probe.vkInstance(), &gpuCount, nullptr);
+    const VkResult res = funcs->vkEnumeratePhysicalDevices(instance.vkInstance(), &gpuCount, nullptr);
     if (res != VK_SUCCESS || gpuCount == 0) {
-        qWarning("Ruby Touch: no Vulkan physical device found (res=%d, count=%u); falling back to OpenGL ES.",
-                 int(res), gpuCount);
+        if (outError) {
+            *outError = QStringLiteral("No Vulkan physical device found (res=%1, count=%2)")
+                            .arg(int(res)).arg(gpuCount);
+        }
+        instance.destroy();
         return false;
     }
-    qInfo("Ruby Touch: Vulkan device probe succeeded (%u physical device(s)).", gpuCount);
+    qInfo("Ruby Touch: persistent QVulkanInstance ready (%u physical device(s), api=%s).",
+          gpuCount, qUtf8Printable(instance.apiVersion().toString()));
     return true;
-#else
-    return false;
-#endif
 }
+#endif
 } // namespace
 
 int main(int argc, char* argv[]) {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+
+#if defined(Q_OS_ANDROID)
+    if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP"))
+        qputenv("QSG_RENDER_LOOP", "threaded");
+    qputenv("CAVER_PREFER_PNG", "1");
+#endif
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("Ruby Touch");
@@ -88,25 +114,58 @@ int main(int argc, char* argv[]) {
     // Determine requested viewport backend (env override > persisted setting > "legacy").
     QSettings settings;
     const QString envBackend = qEnvironmentVariable("RUBY_VIEWPORT_BACKEND").trimmed().toLower();
-    const QString savedBackend = settings.value(QStringLiteral("ruby_mobile/viewport_backend"),
-                                                QStringLiteral("legacy")).toString().trimmed().toLower();
+    QString savedBackend = settings.value(QLatin1String(kBackendKey),
+                                          QStringLiteral("legacy")).toString().trimmed().toLower();
+
+    // Crash-safe boot guard: if a previous Vulkan launch stalled or crashed
+    // before presenting its first frame, automatically recover to Legacy GLES
+    // so the app can never get stuck in a Vulkan bootloop.
+    if (envBackend.isEmpty() && savedBackend == QLatin1String("recaver") &&
+        settings.value(QLatin1String(kVulkanBootPendingKey), false).toBool()) {
+        recordStartupError(QStringLiteral(
+            "Previous ReCaver Vulkan launch did not finish starting; auto-recovered to Legacy GLES."));
+        savedBackend = QStringLiteral("legacy");
+        settings.setValue(QLatin1String(kBackendKey), QStringLiteral("legacy"));
+        settings.setValue(QLatin1String(kVulkanBootPendingKey), false);
+        settings.sync();
+    }
+
     const QString requestedBackend = !envBackend.isEmpty() ? envBackend : savedBackend;
 
     QString activeBackend = QStringLiteral("legacy");
     QString activeGraphicsApi = QStringLiteral("OpenGL ES");
     bool vulkanSupported = false;
+    bool vulkanBootGuardActive = false;
+
+#ifdef CAVER_VULKAN
+    QVulkanInstance persistentVulkan;
+#endif
 
     if (requestedBackend == QLatin1String("recaver")) {
         activeBackend = QStringLiteral("recaver");
-        vulkanSupported = probeVulkanDeviceAvailable();
-        if (vulkanSupported) {
+#ifdef CAVER_VULKAN
+        QString vkErr;
+        if (initPersistentVulkanInstance(persistentVulkan, &vkErr)) {
+            vulkanSupported = true;
+            vulkanBootGuardActive = true;
+            settings.setValue(QLatin1String(kVulkanBootPendingKey), true);
+            settings.setValue(QLatin1String(kVulkanLastErrorKey), QString());
+            settings.sync();
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
             activeGraphicsApi = QStringLiteral("Vulkan");
         } else {
+            recordStartupError(vkErr + QStringLiteral("; falling back to OpenGL ES."));
+            settings.setValue(QLatin1String(kVulkanBootPendingKey), false);
+            settings.sync();
             QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
             activeGraphicsApi = QStringLiteral("OpenGL ES");
         }
+#else
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#endif
     } else {
+        settings.setValue(QLatin1String(kVulkanBootPendingKey), false);
+        settings.sync();
         QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     }
 
@@ -138,7 +197,6 @@ int main(int argc, char* argv[]) {
     textureProvider->setBridge(&textureBridge);
     engine.addImageProvider(QStringLiteral("ruby_pvr"), textureProvider);
 
-
     engine.rootContext()->setContextProperty("rubyFileModel", &fileModel);
     engine.rootContext()->setContextProperty("textureBridge", &textureBridge);
     engine.rootContext()->setContextProperty("codeBridge", &codeBridge);
@@ -165,11 +223,38 @@ int main(int argc, char* argv[]) {
     });
 #endif
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-                     &app, [url](QObject *obj, const QUrl &objUrl) {
+                     &app, [url, &app, &vulkanBootGuardActive, activeGraphicsApi
+#ifdef CAVER_VULKAN
+                            , &persistentVulkan
+#endif
+                     ](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl) {
             qCritical("Ruby Touch: failed to load root QML %s", qUtf8Printable(objUrl.toString()));
             QCoreApplication::exit(-1);
         } else if (obj && url == objUrl) {
+            if (auto* win = qobject_cast<QQuickWindow*>(obj)) {
+#ifdef CAVER_VULKAN
+                if (activeGraphicsApi == QLatin1String("Vulkan") && persistentVulkan.isValid()) {
+                    win->setVulkanInstance(&persistentVulkan);
+                    qInfo("Ruby Touch: attached persistent QVulkanInstance to root QQuickWindow.");
+                }
+#endif
+                QObject::connect(win, &QQuickWindow::sceneGraphError, &app,
+                                 [](QQuickWindow::SceneGraphError err, const QString& msg) {
+                    recordStartupError(QStringLiteral("SceneGraphError(%1): %2").arg(int(err)).arg(msg));
+                });
+                QObject::connect(win, &QQuickWindow::frameSwapped, &app, [&vulkanBootGuardActive]() {
+                    if (vulkanBootGuardActive) {
+                        vulkanBootGuardActive = false;
+                        QSettings s;
+                        s.setValue(QLatin1String(kVulkanBootPendingKey), false);
+                        s.sync();
+                        qInfo("Ruby Touch: first Vulkan frame swapped; boot guard cleared.");
+                    }
+                }, Qt::QueuedConnection);
+                if (!win->isVisible())
+                    win->show();
+            }
 #if defined(Q_OS_ANDROID)
             // Signal to Java that Qt/QML is loaded so the splash screen smoothly fades out
             QJniObject::callStaticMethod<void>(
@@ -179,7 +264,7 @@ int main(int argc, char* argv[]) {
             );
 #endif
         }
-    }, Qt::QueuedConnection);
+    }, Qt::DirectConnection);
 
     engine.load(url);
 
